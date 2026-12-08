@@ -11,7 +11,7 @@ Two hazards this module exists to contain:
    supplement endpoint, which answers HTTP 500 at that rate. `rates` is
    therefore validated to be flat, with a test asserting the exact key set.
 2. **A settings object nobody passes is no better than a constant.** Every
-   command takes `Settings`, including `extract`, `show` and `list`.
+   command takes `Settings`, including `extractions run`, `extractions show` and `papers list`.
 """
 
 from __future__ import annotations
@@ -149,12 +149,12 @@ class Settings:
 
     @property
     def extractions(self) -> Path:
-        """Extraction results: tracked, so `publish` can build from the repo alone."""
+        """Extraction results: tracked, so `release build` can build from the repo alone."""
         return self.curated_dir / "extractions.jsonl"
 
     @property
     def normalized(self) -> Path:
-        """Ensembl's answers to normalization queries: tracked, so `publish` stays offline."""
+        """Ensembl's answers to normalization queries: tracked, so `release build` stays offline."""
         return self.curated_dir / "normalized.jsonl"
 
     @property

@@ -84,7 +84,7 @@ def _rec(**kw):
 
 
 def _answers(*records, client=None):
-    """What `normalize` would store for these records: asked lazily, as the command asks."""
+    """What `variants normalize` would store for these records: asked lazily, as the command asks."""
     client = client or FakeClient()
     answers: dict = {}
     normalize.normalize_records(list(records), answers, lambda q: normalize.ask(client, q, 116))

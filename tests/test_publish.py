@@ -1,4 +1,4 @@
-"""`publish`: built from tracked files alone, confident records by default, deterministic."""
+"""`release build`: built from tracked files alone, confident records by default, deterministic."""
 
 import csv
 import json
@@ -179,7 +179,7 @@ def test_a_placeholder_inside_the_data_is_left_alone(world, tmp_path):
 
 
 def test_normalization_columns_come_from_the_tracked_answers(world):
-    """`publish` reads Ensembl's stored answers and never asks Ensembl itself."""
+    """`release build` reads Ensembl's stored answers and never asks Ensembl itself."""
     from col4a1a2 import normalize
 
     st, _ = world

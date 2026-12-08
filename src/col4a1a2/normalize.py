@@ -12,9 +12,9 @@ Two halves, deliberately apart:
 - `query_for` and `ask` turn a record into a request and VEP's answer into a
   row of `data/curated/normalized.jsonl`. Rows are keyed by the request, so a
   variant reported in five papers is asked once, and the file is tracked so
-  `publish` builds offline.
+  `release build` builds offline.
 - `link` joins a record to its row and computes the published columns. It is
-  pure, so `publish` and the command's summary share it.
+  pure, so `release build` and the command's summary share it.
 
 What normalization can tell us is also a check on the extraction. A
 coding-DNA change VEP rejects because the reference base is wrong, or one

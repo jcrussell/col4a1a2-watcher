@@ -1,4 +1,9 @@
-"""Command-line interface: fetch-papers, extract, show."""
+"""Command-line interface: `col4a1a2 <noun> <verb>`, plus the whole-database views.
+
+`papers fetch`, `extractions run`, `challenges run`, `variants normalize` and
+`release build` write; `status`, `spend`, `ledger` and `check` read. The
+tools that measure the pipeline are `col4a1a2-dev`.
+"""
 
 from __future__ import annotations
 
@@ -1188,10 +1193,7 @@ NO_LLM_CACHE_HELP = ("call Claude even when an answer is cached or archived; the
                      "is appended and becomes the current row (costs money)")
 
 
-def main(argv: list[str] | None = None) -> int:
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
-    for name in ("httpx", "httpx2", "anthropic"):
-        logging.getLogger(name).setLevel(logging.WARNING)
+def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="col4a1a2", description="COL4A1/COL4A2 literature watcher")
     # Carried by every subcommand via parents=[common]. Deliberately NOT also on
     # the top-level parser: two parsers writing one dest means the later write
@@ -1297,8 +1299,14 @@ def main(argv: list[str] | None = None) -> int:
     k = verb(nouns, "", "check", cmd_check, [common],
              "verify keys, foreign keys and append-only logs (run by the pre-commit hook)")
     k.add_argument("--json", action="store_true", help="one finding per line as JSON")
+    return ap
 
-    a = ap.parse_args(argv)
+
+def main(argv: list[str] | None = None) -> int:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    for name in ("httpx", "httpx2", "anthropic"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+    a = build_parser().parse_args(argv)
     try:
         a.settings = load_settings(a.config, cache_dir=a.cache_dir)
     except ConfigError as e:

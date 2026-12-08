@@ -326,7 +326,7 @@ class ExtractionRow(Row):
     effort: str | None = None
     written_at: str
     # The snapshot whose papers.jsonl holds the text this row was extracted
-    # from; `challenge` reads it there, since the text itself is never tracked.
+    # from; `challenges run` reads it there, since the text itself is never tracked.
     snapshot: str
     prompt_version: str
     # Without it a paper cannot be told apart from the same paper whose

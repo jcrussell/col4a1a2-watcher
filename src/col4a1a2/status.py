@@ -18,23 +18,16 @@ from col4a1a2.publish import variants as variants_mod
 Table = tuple[list[str], list[list]]
 
 
-def _flags(e: dict) -> list[str]:
-    return [f for f in e["review_flags"].split(", ") if f]
-
-
 def _blockers(e: dict) -> set[str]:
-    """Everything keeping a record out of the confident set; empty when it is in."""
-    reasons = set(_flags(e))
-    if e["reviewer_verdict"] != "upheld":
-        reasons.add(e["reviewer_verdict"])
-    return reasons
+    """Why an evidence row is out of the confident set, by the rule `release build` applies."""
+    return rows_mod.blockers(e["reviewer_verdict"], [f for f in e["review_flags"].split(", ") if f])
 
 
 def tables(st: Settings) -> dict[str, Table]:
     s = Ledger(st.curated_dir / "ledger.jsonl").summary()
     rel = publish.gather(st, include_all=True)
     ev = rel.evidence
-    conf = [e for e in ev if rows_mod.is_confident(e["reviewer_verdict"], _flags(e))]
+    conf = [e for e in ev if not _blockers(e)]
     out: dict[str, Table] = {}
 
     out["papers"] = (["papers", "count"], [
@@ -71,7 +64,7 @@ def tables(st: Settings) -> dict[str, Table]:
         for r in jsonl.read_tolerant(name, what=name.stem):
             if r.get("requested_model") != st.extract_model:
                 labels.setdefault(r.get("requested_model") or "?", [0, 0])[i] += 1
-    # Rows from `extract --model X`; answers from outside the API live in the
+    # Rows from `extractions run --model X`; answers from outside the API live in the
     # gitignored data/validation/ and are not counted here at all.
     if labels:
         out["comparison rows, never counted"] = (["requested model", "extractions", "challenges"],

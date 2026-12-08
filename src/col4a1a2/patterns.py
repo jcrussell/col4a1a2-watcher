@@ -38,7 +38,7 @@ CLINICAL_RE = re.compile(
     re.IGNORECASE)
 
 # A variant written as bare genomic coordinates on chromosome 13 with no
-# build, e.g. "13: 110804862: C: T" or "chr13:110804862 C>T". `normalize`
+# build, e.g. "13: 110804862: C: T" or "chr13:110804862 C>T". `variants normalize`
 # infers the build from the reference base.
 GENOMIC_AS_WRITTEN = re.compile(r"^(?:chr)?(13)[\s:]+(\d[\d,]*)[\s:]+([ACGT])[\s:>/]+([ACGT])$", re.IGNORECASE)
 

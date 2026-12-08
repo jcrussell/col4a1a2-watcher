@@ -1,7 +1,7 @@
 """Which stored rows count as current, defined once.
 
 `extractions.jsonl` and `challenges.jsonl` accumulate rows from retired
-prompts, comparison models (`extract --model X`), superseded text and
+prompts, comparison models (`extractions run --model X`), superseded text and
 `--no-llm-cache` re-runs. Every reader needs the same answer to "which of these
 is the result", and two copies of one such rule drift apart. So `cli` and
 `check` import these and restate nothing.
@@ -111,7 +111,7 @@ def review_flags(variant: dict, grounding: dict, verdict: str, *, duplicate: boo
 
 def record_review(key: str, variant: dict, grounding: dict, challenge: dict | None, *,
                   title_only: bool = False) -> tuple[str, list[str]]:
-    """A record's checked review verdict and its flags, as `review` and `publish` both see them.
+    """A record's checked review verdict and its flags, as `status` and `release build` both see them.
 
     `title_only` is a paper with neither full text nor abstract. Its quotes
     ground against the title, which proves nothing, so the record is flagged
@@ -123,6 +123,12 @@ def record_review(key: str, variant: dict, grounding: dict, challenge: dict | No
     return verdict, [*flags, "title_only"] if title_only else flags
 
 
+def blockers(verdict: str, flags: list[str]) -> set[str]:
+    """Everything keeping a record out of the confident set: each flag, and the
+    verdict unless it is `upheld`. Empty for a confident record."""
+    return set(flags) | ({verdict} if verdict != "upheld" else set())
+
+
 def is_confident(verdict: str, flags: list[str]) -> bool:
-    """Upheld by the checked review and nothing flags it: what `publish` releases by default."""
-    return verdict == "upheld" and not flags
+    """Upheld by the checked review and nothing flags it: what `release build` releases by default."""
+    return not blockers(verdict, flags)

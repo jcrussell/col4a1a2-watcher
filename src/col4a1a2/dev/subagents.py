@@ -272,6 +272,10 @@ def gate(api: dict[str, str], runs: list[dict[str, str]], minimum: int) -> tuple
     return match >= minimum and not missing, lines
 
 
+# Sub-verbs that write, and so hold the pipeline's lock.
+WRITING = frozenset({"import"})
+
+
 def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="col4a1a2-dev subagents", description=__doc__.split("\n\n")[0])
     common = argparse.ArgumentParser(add_help=False)
@@ -322,6 +326,7 @@ def main(argv: list[str] | None = None) -> int:
                   "tracked; write them outside it or under its gitignored data/", file=sys.stderr)
             return 2
         return (export_extractions if a.kind == "extractions" else export_challenges)(a, st, snap, out)
+    assert a.verb in WRITING
     try:
         lock = hold_lock(st.lock_file)  # noqa: F841  (held until return)
     except LockHeld as e:

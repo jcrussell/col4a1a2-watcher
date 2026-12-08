@@ -27,7 +27,7 @@ Tracked files (always):
 
 Snapshots under `data/raw/` (when present; a fresh clone and CI have none):
 - every snapshot has a valid manifest, and its JSONL files validate;
-- every extraction row's snapshot is present, or `challenge` cannot read its text.
+- every extraction row's snapshot is present, or `challenges run` cannot read its text.
 """
 
 from __future__ import annotations
@@ -306,7 +306,7 @@ class Checker:
         if textless:
             self.add("WARN", "extraction-without-text", root,
                      f"extraction rows name snapshots not on this machine ({', '.join(textless[:5])}); "
-                     "`challenge` cannot read their text here")
+                     "`challenges run` cannot read their text here")
 
     def responses(self) -> None:
         root = self.st.responses_dir

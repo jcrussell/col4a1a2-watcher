@@ -148,7 +148,7 @@ def main(argv: list[str] | None = None) -> int:
         score("adopted: Haiku or PubTator-linked variant",
               lambda _p, s: bool(s["llm_keep"]) or s["pt_linked"], sig, truth)
     else:
-        print("\n(no recorded Haiku decisions; run fetch-papers with a key, or pass --llm)")
+        print("\n(no recorded Haiku decisions; run `papers fetch` with a key, or pass --llm)")
 
     if a.llm:
         from col4a1a2.cli import make_anthropic

@@ -143,7 +143,7 @@ def paper_status(state: dict, *, extracted: bool = False) -> str:
 
     `kept_not_read` and `kept_pending` together are the backlog the ledger
     summary reports as `kept_not_extracted`: the first has no open full text
-    to read, the second has one and is waiting for `extract`.
+    to read, the second has one and is waiting for `extractions run`.
     """
     triage = state.get("triage") or {}
     if state.get("dropped_at"):
