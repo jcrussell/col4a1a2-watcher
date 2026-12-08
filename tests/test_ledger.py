@@ -268,3 +268,18 @@ def test_every_status_a_paper_can_have_is_explained():
              paper_status({"triage": {"keep": True}}),
              paper_status({"triage": {"keep": True}, "is_open_access": True, "has_pmcid": True})}
     assert seen == set(STATUS_MEANINGS)
+
+
+def test_sources_that_found_a_paper_accumulate(tmp_path):
+    """A paper found by search in one run and by ClinVar in the next was found
+    by both; recording only the newest source would hide each one's yield."""
+    path = tmp_path / "l.jsonl"
+    led = Ledger(path)
+    kw = dict(doi=None, title="T", journal="J", first_pub_date="2020-01-01",
+              is_open_access=True, has_pmcid=True)
+    led.record_candidate(pmid="1", found_by={"europepmc", "pubtator"}, **kw)
+    led.record_candidate(pmid="1", found_by={"clinvar"}, **kw)
+    assert Ledger(path).fold()["1"]["found_by"] == ["clinvar", "europepmc", "pubtator"]
+    n = len(path.read_text().splitlines())
+    led.record_candidate(pmid="1", found_by={"pubtator"}, **kw)
+    assert len(path.read_text().splitlines()) == n, "a source already recorded is not news"

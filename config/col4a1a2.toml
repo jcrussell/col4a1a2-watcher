@@ -28,16 +28,28 @@ user_agent = "col4a1a2-watcher/{version} ({repository}; joncrussell@gmail.com)"
 # transcription-factor papers and a 1950 laboratory method; "HANAC syndrome"
 # matches neither.
 #
-# Protein-name clauses ("collagen type IV alpha 1" and the rest) were measured
-# and rejected: they add 63 papers for one relevant hit we already hold, nearly
-# all of it collagen-IV cell biology.
+# Broad protein-name clauses ("collagen type IV alpha 1" and the rest) were
+# measured and rejected: they add 63 papers for one relevant hit we already
+# hold, nearly all of it collagen-IV cell biology.
 #
 # Measured: symbols alone match 1,469 papers; with the disease names 1,485, so
 # +16, of which 3 are open access (docs/measurements.md).
 #
-# Editing this string changes `query_hash` and so re-opens every discovery
-# slice, by design: stale coverage must not be left behind silently.
-query = '(TITLE:COL4A1 OR TITLE:COL4A2 OR ABSTRACT:COL4A1 OR ABSTRACT:COL4A2 OR TITLE:"Gould syndrome" OR ABSTRACT:"Gould syndrome" OR TITLE:PADMAL OR ABSTRACT:PADMAL OR TITLE:"HANAC syndrome" OR ABSTRACT:"HANAC syndrome")'
+# Added 2026-11-04, after comparing the ledger with the papers ClinVar, NCBI
+# Gene and our own papers' reference lists cite (docs/measurements.md):
+# - CHEM: and KW:, Europe PMC's gene-substance and keyword fields: +70 and +14.
+#   They catch case reports with no abstract and abstracts that name the gene
+#   nowhere, which a TITLE/ABSTRACT match cannot; 58 of the 84 are papers those
+#   reference sets cite. About 30 are canstatin and arresten biology, which
+#   triage drops.
+# - Five narrow protein phrases ("collagen IV A1", "collagen type IV genes"):
+#   +33, including the 2006 porencephaly and stroke paper in Annals of
+#   Neurology and a 2025 small-vessel-disease exome cohort.
+# - "retinal arteriolar tortuosity" and "retinal arterial tortuosity": +68,
+#   mostly noise but about 15 familial case reports. Porencephaly alone, at
+#   +383, was not worth the noise.
+#
+query = '(TITLE:COL4A1 OR TITLE:COL4A2 OR ABSTRACT:COL4A1 OR ABSTRACT:COL4A2 OR TITLE:"Gould syndrome" OR ABSTRACT:"Gould syndrome" OR TITLE:PADMAL OR ABSTRACT:PADMAL OR TITLE:"HANAC syndrome" OR ABSTRACT:"HANAC syndrome" OR CHEM:COL4A1 OR CHEM:COL4A2 OR KW:COL4A1 OR KW:COL4A2 OR TITLE:"collagen IV A1" OR ABSTRACT:"collagen IV A1" OR TITLE:"collagen IV A2" OR ABSTRACT:"collagen IV A2" OR TITLE:"collagen type IV alpha 1" OR ABSTRACT:"collagen type IV alpha 1" OR TITLE:"collagen type IV alpha 2" OR ABSTRACT:"collagen type IV alpha 2" OR ABSTRACT:"collagen type IV genes" OR TITLE:"retinal arteriolar tortuosity" OR ABSTRACT:"retinal arteriolar tortuosity" OR TITLE:"retinal arterial tortuosity" OR ABSTRACT:"retinal arterial tortuosity")'
 page_size = 100
 
 [pubtator]
@@ -46,6 +58,19 @@ page_size = 100
 gene_ids = ["1282", "1284"]            # NCBI Gene: COL4A1, COL4A2
 queries = ["@GENE_COL4A1 AND @VARIANT", "@GENE_COL4A2 AND @VARIANT"]
 page_size = 100
+
+[clinvar]
+# Papers that ClinVar's COL4A1/COL4A2 records cite, as a third discovery
+# source beside the two text searches. It finds what no title or abstract
+# query can: exome and panel cohorts built around another gene that report our
+# genes only in a table, and case reports with no abstract. Measured
+# 2026-11-04: 226 cited papers, of which 116 were not in the ledger; 36 of those
+# were relevant or likely so, and the rest mostly guidelines and tool papers
+# that submitters cite for every gene, which triage drops.
+#
+# Single-gene records only: a copy-number record spanning 13q34 cites papers
+# about every gene in it.
+terms = ['COL4A1[gene] AND "single gene"[prop]', 'COL4A2[gene] AND "single gene"[prop]']
 
 # Per-host request rate limits, in requests per second. Anything unlisted
 # defaults to 1/s.
@@ -105,6 +130,11 @@ figure_effort = "low"
 # decisions, and an older model's price would overstate it tenfold.
 "claude-opus-5-5" = { input = 4.0, output = 20.0, cache_read = 0.20, cache_write = 5.0 }
 "claude-haiku-5-5" = { input = 0.10, output = 0.50, cache_read = 0.01, cache_write = 0.125 }
+# The refusal fallback ("default" routing) serves some extraction turns on
+# Claude Opus 5; without its price a budgeted run stops at the first one
+# (2026-11-05, after 49 papers). Standard multipliers: reads 0.1x, 5-minute
+# writes 1.25x.
+"claude-opus-5" = { input = 5.0, output = 25.0, cache_read = 0.50, cache_write = 6.25 }
 
 # Every setting in [figures] and [supplements] changes the assembled paper text,
 # therefore its hash, therefore whether a paper is re-extracted. Each is
@@ -115,7 +145,13 @@ max_per_paper = 3
 max_tokens = 4000
 
 [supplements]
-max_chars_per_paper = 24000
-max_rows_per_sheet = 200
+# Raised from 24000 and 200 (2026-11-04): 25 papers overflowed the character
+# cap and 13 of them lost rows naming COL4A1/COL4A2, 362 rows in all. A file
+# that still does not fit is cut to the rows naming our genes before anything is
+# left out (`tabular.gene_rows_only`), so a paper that fits renders unchanged.
+max_chars_per_paper = 60000
+max_rows_per_sheet = 500
 keep_all_below_rows = 60
-bundle_deadline_s = 60.0
+# Raised from 60: seven bundles timed out mid-transfer. Only a bundle not yet on
+# disk is fetched, so this costs wall clock on those papers alone.
+bundle_deadline_s = 180.0

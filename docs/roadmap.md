@@ -12,7 +12,7 @@ The audience is a patient foundation following these genes, clinicians and resea
 
 In place:
 
-- Rate-limited, cached HTTP client; time-sliced Europe PMC discovery, PubTator 3 and NCBI sources; JATS to text; supplementary files parsed and figures transcribed.
+- Rate-limited, cached HTTP client; time-sliced Europe PMC discovery, PubTator 3, ClinVar citations and NCBI sources; JATS to text; supplementary files, archives inside them and tables published as images parsed or transcribed.
 - Haiku triage gate, cached by prompt version and model, with a keyword fallback for offline runs.
 - Extraction (prompt v1), quote grounding with computed provenance, deterministic checks, adversarial review (prompt c1), and the spot-check queue.
 - Every raw Claude response archived; schema-validated files throughout; the ledger as denominator; `col4a1a2 check` in the pre-commit hook. Tests run offline.
@@ -38,8 +38,9 @@ Not yet: the human spot-check, the deduplication signals that would narrow the r
 
 ## Known gaps
 
-- **Closed-access papers yield title and abstract only**, and more of the relevant literature is closed than open: the gate keeps about a third of closed-access candidates against about 9% of open-access ones. Those with an abstract are extracted from it and marked `abstract_only` in the release, which gives about 0.28 confident records per paper; the 48 with a title only stay triaged and kept, not extracted.
-- **Some supplements and figures stay out of reach**: supplements the publisher hosts and PMC does not, bundles the Europe PMC endpoint fails to deliver (most requests; successes are kept and reused), scanned PDFs (detected and recorded, never guessed at), and TIFF figures, which the vision API does not accept. Figures are transcribed only for papers whose text does not already name its variants.
+- **Closed-access papers yield title and abstract only**, and more of the relevant literature is closed than open: the gate keeps about a third of closed-access candidates against about 9% of open-access ones. Those with an abstract are extracted from it and marked `abstract_only` in the release, which gives about 0.28 confident records per paper against about 0.9 from full text; the 48 with a title only were extracted too and yield nothing confident. Measured, this is the largest gap, about 125 confident records across 214 papers, and our rules leave it closed: the text is on publisher sites. 27 more papers have a PMCID whose XML the publisher withholds.
+- **Some supplements and figures stay out of reach**: supplements the publisher hosts and PMC does not, bundles the Europe PMC endpoint fails to deliver (most requests; successes are kept and reused), author-manuscript bundles that are not ZIPs, and scanned PDFs (detected and recorded, never guessed at). Figures are transcribed only for papers whose text does not already name its variants, and a figure-sourced record is never confident.
+- **Discovery is bounded by wording.** Papers that name neither gene nor disease in title, abstract or index fields, and that no ClinVar record cites, are not found; the audit against reference sets estimates a few dozen in the window (`docs/measurements.md`, 2026-11-04). Triage cannot keep a paper whose abstract hides the gene unless PubTator's snippet or ClinVar vouches for it, so an estimated 25 to 55 relevant open-access papers remain rejected.
 - **No precision estimate exists**, for extraction or for review, because `data/curated/gold/` is empty. `col4a1a2 review` emits the queue; filling it is human work and the one thing blocking a stated accuracy figure.
 - **`missed_variants` needs a relevance filter** before its count can be read as recall: common SNPs from association sections ground correctly but should never be records.
 - **`variant_type` has no class for a copy-number gain**; `derive.py` flags gains typed `deletion_cnv`, and the fix waits for a prompt revision that is worth re-extracting for.

@@ -57,3 +57,22 @@ def test_a_failing_full_text_source_falls_back_and_is_named():
     assert _full_text(Hosts(b"no such article"), "PMC1", "x@example.org") == (None, None, ["europepmc"]), \
         "a failure is not an absence, even when the other source has nothing"
     assert _full_text(Hosts(None), "PMC1", "x@example.org") == (None, None, ["europepmc", "ncbi"])
+
+
+def test_pubtator_search_asks_for_full_pages():
+    """The API honours `size` and ignores `page_size`, serving 10 per page."""
+    import json as _json
+
+    class Pages:
+        def __init__(self):
+            self.params = []
+
+        def get(self, url, params=None, ttl=None):
+            self.params.append(params)
+            body = {"results": [{"pmid": int(params["page"])}], "total_pages": 2}
+            return Response(url=url, status=200, headers={}, body=_json.dumps(body).encode(),
+                            from_cache=False, fetched_at=0.0)
+
+    host = Pages()
+    assert [r["pmid"] for r in pubtator.search(host, "@GENE_COL4A1", page_size=100)] == [1, 2]
+    assert all(p["size"] == "100" and "page_size" not in p for p in host.params)

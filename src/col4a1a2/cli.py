@@ -24,10 +24,10 @@ from col4a1a2.extract import rows as rows_mod
 from col4a1a2.extract.challenge import records_digest
 from col4a1a2.extract.llm import Policy, ResponseArchive, SpendMeter
 from col4a1a2.extract.prompt import PaperInput
-from col4a1a2.extract.triage import TRIAGE_PROMPT_VERSION, TriageCache, keyword_signals, llm_verdict
+from col4a1a2.extract.triage import TRIAGE_PROMPT_VERSION, TriageCache, decide, keyword_signals, llm_verdict
 from col4a1a2.http import PoliteClient, TooManyFailures
 from col4a1a2.ledger import Ledger
-from col4a1a2.sources import europepmc, ncbi, pubtator
+from col4a1a2.sources import clinvar, europepmc, ncbi, pubtator
 from col4a1a2.sources.europepmc import citation
 from col4a1a2.sources.fulltext import TextRegion, jats_inventory, jats_to_text
 
@@ -143,6 +143,7 @@ def _enrich(
         return e
 
     figs, sups = jats_inventory(xml)
+    sup.expand_archives(bundle)
     sup.classify(bundle, figs, sups)
     # Summarise after classifying, or every member still counts as unmatched.
     e.bundle_summary = bundle.summary()
@@ -163,25 +164,41 @@ def _enrich(
                 label_for.setdefault(base, label)
                 label_for.setdefault(Path(base).stem, label)
         for m in bundle.by_kind("supplement"):
+            outer = m.archive or m.name
             meta = {"member": m.name, "ext": m.ext, "bytes": m.size,
-                    "label": label_for.get(m.name) or label_for.get(m.stem, ""),
+                    "label": label_for.get(outer) or label_for.get(Path(outer).stem, ""),
                     "sheets": [], "skip_reason": ""}
+            if m.archive:
+                meta["archive"] = m.archive
+            if m.ext == "zip" and not m.archive:
+                meta["skip_reason"] = "archive; its members are read separately"
+                e.supplement_meta.append(meta)
+                continue
             if m.ext not in tabular.SUPPORTED:
                 meta["skip_reason"] = f"unsupported extension {m.ext!r}"
                 e.supplement_meta.append(meta)
                 continue
             try:
-                sheets = tabular.filter_sheets(tabular.parse(m.data, m.ext),
-                                               keep_all_below=st.supplements_keep_all_below_rows,
-                                               max_rows=st.supplements_max_rows_per_sheet)
+                parsed = tabular.parse(m.data, m.ext)
             except tabular.UnsupportedSupplement as exc:
                 meta["skip_reason"] = str(exc)
                 e.supplement_meta.append(meta)
                 continue
-            sheets = [sh for sh in sheets if sh.rows]
+            sheets = [sh for sh in tabular.filter_sheets(parsed, keep_all_below=st.supplements_keep_all_below_rows,
+                                                         max_rows=st.supplements_max_rows_per_sheet) if sh.rows]
             if sheets:
                 text, rendered = tabular.sheets_to_text(
                     meta["label"], m.name, sheets, max_chars=char_budget)
+                if rendered < len(sheets):
+                    # A file that does not fit is cut to the rows naming our
+                    # genes before any sheet is left out; one that fits is
+                    # rendered as before, so its text and hash do not change.
+                    strict = tabular.gene_rows_only(parsed, max_rows=st.supplements_max_rows_per_sheet)
+                    if strict:
+                        sheets = strict
+                        text, rendered = tabular.sheets_to_text(
+                            meta["label"], m.name, sheets, max_chars=char_budget)
+                        meta["gene_rows_only"] = True
                 # Record only the sheets that actually reached the prompt; claiming
                 # the rest would be exactly the silent truncation this guards against.
                 meta["sheets"] = [sh.summary() for sh in sheets[:rendered]]
@@ -319,7 +336,14 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
             )
     log.info("Europe PMC: %d results, %d with PMID", len(epmc), len(by_pmid))
 
+    # Every source that returned each PMID, so the ledger can say "both" and
+    # the marginal yield of each source can be measured.
+    found: dict[str, set[str]] = {p: {"europepmc"} for p in by_pmid}
     pubtator_hits: dict[str, dict] = {}
+    # Each search hit carries a sentence of full text with PubTator's
+    # annotations; triage reads it, since it is the only full-text evidence
+    # for a paper that has not been downloaded.
+    snippets: dict[str, list[str]] = {}
     n_lookup_requested = n_lookup_resolved = 0
     if not a.skip_pubtator:
         for q in st.pubtator_queries:
@@ -334,26 +358,46 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
                 if a.date_to and date and date > a.date_to:
                     continue
                 pubtator_hits.setdefault(pmid, r)
+                found.setdefault(pmid, set()).add("pubtator")
+                if r.get("text_hl"):
+                    snippets.setdefault(pmid, []).append(r["text_hl"])
         log.info("PubTator: %d PMIDs in window", len(pubtator_hits))
-    # PMIDs only PubTator found: look them up in Europe PMC to get PMCID/OA/abstract.
-    missing = [p for p in pubtator_hits if p not in by_pmid]
+    clinvar_pmids: set[str] = set()
+    clinvar_counts: dict = {}
+    if st.clinvar_terms and not a.skip_clinvar:
+        clinvar_pmids, clinvar_counts = clinvar.cited_pmids(client, st.clinvar_terms, email)
+    # PMIDs only PubTator or ClinVar found: look them up in Europe PMC to get PMCID/OA/abstract.
+    missing = [p for p in sorted(set(pubtator_hits) | clinvar_pmids) if p not in by_pmid]
     resolved = europepmc.lookup_pmids(client, missing)
+    n_clinvar_out_of_window = 0
     for pmid, m in resolved.items():
-        if pmid not in by_pmid:
-            m.source = "pubtator"
-            by_pmid[pmid] = m
+        if pmid in by_pmid:
+            continue
+        if pmid not in pubtator_hits:
+            # ClinVar's links carry no date, so its papers are windowed here.
+            date = m.first_pub_date or ""
+            if (a.date_from and date and date < a.date_from) or (a.date_to and date and date > a.date_to):
+                n_clinvar_out_of_window += 1
+                clinvar_pmids.discard(pmid)
+                continue
+        m.source = "pubtator" if pmid in pubtator_hits else "clinvar"
+        by_pmid[pmid] = m
     for pmid in missing:
-        if pmid not in by_pmid:
-            # Nothing is known about this paper beyond PubTator's own row, so
-            # `is_open_access=False` here means "not retrieved". `metadata_source`
-            # carries that distinction to the open-access filter and the ledger,
-            # so it is never recorded as closed access on no evidence.
-            r = pubtator_hits[pmid]
-            by_pmid[pmid] = europepmc.PaperMeta(pmid=pmid, pmcid=None, doi=r.get("doi"), title=r.get("title", ""),
-                                                journal=r.get("journal"), pub_year=None,
-                                                first_pub_date=(r.get("date") or "")[:10] or None,
-                                                is_open_access=False, abstract=None, source="pubtator",
-                                                metadata_source="pubtator_only")
+        if pmid in by_pmid or pmid not in (pubtator_hits.keys() | clinvar_pmids):
+            continue
+        # Nothing is known about this paper beyond the finding source's own
+        # row, so `is_open_access=False` here means "not retrieved".
+        # `metadata_source` carries that distinction to the open-access filter
+        # and the ledger, so it is never recorded as closed access on no evidence.
+        r = pubtator_hits.get(pmid, {})
+        by_pmid[pmid] = europepmc.PaperMeta(pmid=pmid, pmcid=None, doi=r.get("doi"), title=r.get("title", ""),
+                                            journal=r.get("journal"), pub_year=None,
+                                            first_pub_date=(r.get("date") or "")[:10] or None,
+                                            is_open_access=False, abstract=None,
+                                            source="pubtator" if r else "clinvar",
+                                            metadata_source="pubtator_only" if r else "clinvar_only")
+    for pmid in clinvar_pmids:
+        found.setdefault(pmid, set()).add("clinvar")
     n_lookup_requested, n_lookup_resolved = len(missing), len(resolved)
 
     metas = list(by_pmid.values())
@@ -372,7 +416,7 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
             ledger.record_candidate(
                 pmid=m.pmid, doi=m.doi, title=m.title, journal=m.journal,
                 first_pub_date=m.first_pub_date, is_open_access=m.is_open_access,
-                has_pmcid=bool(m.pmcid), found_by={m.source}, citation=citation(m),
+                has_pmcid=bool(m.pmcid), found_by=found.get(m.pmid, {m.source}), citation=citation(m),
                 dropped_at=("no_metadata" if m.metadata_source != "europepmc" else "oa_filter"),
                 snapshot=snap.name,
             )
@@ -407,25 +451,23 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
         hints = pubtator.annotations(doc) if m.pmid in annots else []
         linked = pubtator.gene_linked_variants(doc, gene_ids) if doc else []
         tr = keyword_signals(m.title, m.abstract, hints=hints, linked=linked,
-                             search_hit=m.pmid in pubtator_hits, gene_ids=gene_ids)
+                             search_hit=m.pmid in pubtator_hits, gene_ids=gene_ids,
+                             snippet_carrier=pubtator.snippet_carrier(snippets.get(m.pmid, []), gene_ids),
+                             clinvar_cited=m.pmid in clinvar_pmids)
         if use_llm:
             cached = llm_verdict(acl, tcache, meter, triage_llm, m.pmid, m.title, m.abstract)
             if cached is None:
                 # No verdict rather than a guessed one; the next run with budget
-                # asks. A PubTator-linked variant keeps a paper whatever the model
-                # says, so that one is kept now. Any other stays untriaged in the
-                # ledger.
+                # asks. Evidence from beyond the abstract keeps a paper now; any
+                # other stays untriaged in the ledger.
                 n_triage_deferred += 1
-                tr["keep"] = bool(tr["pubtator_gene_linked_variant"])
-                tr["deferred"] = not tr["keep"]
+                tr["deferred"] = not decide(tr)
                 triaged.append((m, hints, tr))
                 continue
             tr["llm_keep"] = bool(cached["read_full_text"])
             tr["llm_reason"] = cached.get("reason", "")
             tr["triage_prompt_version"] = cached.get("triage_prompt_version", TRIAGE_PROMPT_VERSION)
-            # A PubTator variant mention normalised to COL4A1/COL4A2 scored precision
-            # 1.00 on the snapshot, so it overrides a negative model decision.
-            tr["keep"] = tr["llm_keep"] or tr["pubtator_gene_linked_variant"]
+            decide(tr)
         else:
             tr["keep"] = tr["keyword_keep"]
         triaged.append((m, hints, tr))
@@ -449,13 +491,16 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
         ledger.record_candidate(
             pmid=m.pmid, doi=m.doi, title=m.title, journal=m.journal,
             first_pub_date=m.first_pub_date, is_open_access=m.is_open_access,
-            has_pmcid=bool(m.pmcid), found_by={m.source}, citation=citation(m),
+            has_pmcid=bool(m.pmcid), found_by=found.get(m.pmid, {m.source}), citation=citation(m),
             dropped_at="", snapshot=snap.name,
         )
         if m.pmid and not tr.get("deferred"):
-            ledger.record_triage(m.pmid, {k: tr.get(k) for k in
-                                          ("keep", "llm_keep", "llm_reason",
-                                           "pubtator_gene_linked_variant")})
+            verdict = {k: tr.get(k) for k in ("keep", "llm_keep", "llm_reason", "pubtator_gene_linked_variant")}
+            # Only when it decided the paper, so the verdicts the promoters leave
+            # alone are unchanged and not recorded again.
+            if tr.get("promoted_by"):
+                verdict["promoted_by"] = tr["promoted_by"]
+            ledger.record_triage(m.pmid, verdict)
     n_triaged = len(triaged)
     if a.limit:
         triaged = triaged[: a.limit]
@@ -569,6 +614,8 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
         # here. A drop in the ratio is the first sign of a break.
         "pmid_lookup_requested": n_lookup_requested,
         "pmid_lookup_resolved": n_lookup_resolved,
+        **clinvar_counts,
+        "clinvar_out_of_window": n_clinvar_out_of_window,
         "pubtator_export_requested": n_pubtator_requested,
         "pubtator_export_resolved": len(annots),
         # Anything that changes the assembled text changes the resume key, so
@@ -1185,6 +1232,7 @@ def main(argv: list[str] | None = None) -> int:
     f.add_argument("--max-search", type=int, help="cap search results per query (dev)")
     f.add_argument("--oa-only", action="store_true", help="keep only open-access papers with a PMCID")
     f.add_argument("--skip-pubtator", action="store_true")
+    f.add_argument("--skip-clinvar", action="store_true", help="do not add the papers ClinVar records cite")
     f.add_argument("--fetch-all-texts", action="store_true", help="download full text even for triage-rejected papers")
     f.add_argument("--no-supplements", action="store_true",
                    help="skip downloading and parsing supplementary files")

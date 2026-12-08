@@ -48,3 +48,22 @@ ACCESSION = re.compile(r"(N[MPRC]_\d+|ENS[TP]\d+)(?:\.(\d+))?")
 # unique; a wrong residue gets a translation mismatch. Measured on release 116.
 VEP_PROTEIN_NOT_UNIQUE = re.compile(r"Could not uniquely determine nucleotide change")
 VEP_REFERENCE_MISMATCH = re.compile(r"does not match (?:reference allele|input sequence)")
+
+
+# PubTator search snippets (`text_hl`): a sentence of full text in which
+# PubTator marks a gene or variant as `@GENE_<id>` or `@VARIANT_tmVar:...`,
+# then the mention between `@@@` markers. Only search hits carry one, which is
+# the one window into the full text of a paper triage rejected on its abstract.
+SNIPPET_ANNOTATION = re.compile(r"@\S+")
+SNIPPET_TMVAR = re.compile(r"@VARIANT_tmVar:(\S+)")
+# A sentence about people: who carries the variant.
+SNIPPET_CARRIER = re.compile(
+    r"patients?|probands?|famil(y|ies)|carriers?|carrying|carried|de novo|heterozygous|(likely )?pathogenic|"
+    r"novel|harbou?r|individuals?|cases?|sibling|child|fetus|fetal", re.IGNORECASE)
+# A sentence about something else: expression, association, animals, tumours,
+# or the Alport genes.
+SNIPPET_ELSEWHERE = re.compile(
+    r"express|GWAS|genome-wide association|polymorphism|\bSNPs?\b|\brs\d|mice|mouse|murine|zebrafish|\brats?\b|"
+    r"cell line|tumou?r|cancer|carcinoma|methylat|differentially|hub gene|transcript|Mendelian random|COL4A[345]",
+    re.IGNORECASE)
+

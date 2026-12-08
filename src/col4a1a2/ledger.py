@@ -259,11 +259,15 @@ class Ledger:
         # Nothing new to say about this candidate: skip rather than append. The
         # fold is unchanged either way, and the file stays a log of changes
         # rather than of runs.
+        # Sources accumulate: a paper one run found by search and the next by
+        # ClinVar was found by both.
+        found = sorted(set(prev_state.get("found_by") or []) | set(found_by or [])) or None
         prev = prev_state or None
         if prev is not None and all(
             prev.get(k) == v for k, v in (
                 ("dropped_at", dropped_at),
                 ("is_open_access", bool(is_open_access)), ("has_pmcid", bool(has_pmcid)),
+                ("found_by", found),
             )
         ):
             self.skipped_unchanged += 1
@@ -273,7 +277,7 @@ class Ledger:
             title=(title or "")[:300] or None, journal=journal,
             first_pub_date=first_pub_date, citation=citation,
             is_open_access=bool(is_open_access), has_pmcid=bool(has_pmcid),
-            found_by=sorted(found_by) if found_by else None,
+            found_by=found,
             dropped_at=dropped_at, stage="candidate",
             snapshot=snapshot,
         )

@@ -32,7 +32,7 @@ log = logging.getLogger("col4a1a2")
 # the snapshot directory is the better store. Re-fetch is avoided instead by the
 # marker that `write_members` leaves behind.
 MARKER = ".fetched"
-BUNDLE_DEADLINE_S = 60.0
+BUNDLE_DEADLINE_S = 180.0
 BUNDLE_READ_TIMEOUT_S = 20.0
 # A bundle is optional enrichment, not essential input, and this endpoint fails
 # or stalls for roughly half of requests. Retrying it would let those papers
@@ -62,6 +62,7 @@ class BundleMember:
     data: bytes | None = None
     kind: str = "unmatched"        # figure | supplement | unmatched
     skip_reason: str = ""
+    archive: str = ""              # the ZIP member this came out of; "" for a top-level member
 
 
 @dataclass
@@ -162,41 +163,80 @@ def fetch_bundle(
         b.skip_reason = f"bundle too large ({b.n_bytes} bytes > {max_bundle_bytes})"
         return b
 
-    try:
-        zf = zipfile.ZipFile(BytesIO(resp.body))
-    except zipfile.BadZipFile:
-        b.skip_reason = "not a zip archive"
+    members, _, why = _open_zip(resp.body, max_member_bytes=max_member_bytes, budget=max_total_uncompressed)
+    if why:
+        b.skip_reason = why
         return b
+    b.members = members
+    return b
 
+
+def _open_zip(data: bytes, *, max_member_bytes: int, budget: int,
+              prefix: str = "") -> tuple[list[BundleMember], int, str]:
+    """Members of one ZIP, checked for path escape and size, in name order.
+
+    Returns the members, the uncompressed bytes they used, and a reason when
+    the archive itself could not be opened.
+    """
+    try:
+        zf = zipfile.ZipFile(BytesIO(data))
+    except zipfile.BadZipFile:
+        return [], 0, "not a zip archive"
+    members: list[BundleMember] = []
     total = 0
     # Sorted so two fetches of the same bundle produce the same ordering, which
     # keeps the assembled prompt text deterministic.
     for info in sorted(zf.infolist(), key=lambda i: i.filename):
         base = safe_member_name(info.filename)
         if base is None:
-            b.members.append(BundleMember(name=info.filename, stem="", ext="", size=info.file_size,
-                                          skip_reason="unsafe member name"))
+            members.append(BundleMember(name=prefix + info.filename, stem="", ext="", size=info.file_size,
+                                        skip_reason="unsafe member name"))
             continue
+        name = prefix + base
         ext = base.rsplit(".", 1)[-1].lower() if "." in base else ""
-        stem = base.rsplit(".", 1)[0] if "." in base else base
-        m = BundleMember(name=base, stem=stem, ext=ext, size=info.file_size)
+        stem = name.rsplit(".", 1)[0] if "." in base else name
+        m = BundleMember(name=name, stem=stem, ext=ext, size=info.file_size)
         if info.file_size > max_member_bytes:
             m.skip_reason = f"member too large ({info.file_size} bytes)"
-            b.members.append(m)
-            continue
-        if total + info.file_size > max_total_uncompressed:
+        elif total + info.file_size > budget:
             m.skip_reason = "total uncompressed cap reached"
-            b.members.append(m)
+        else:
+            try:
+                m.data = zf.read(info)
+                total += len(m.data)
+            except Exception as e:  # corrupt member; keep the rest of the bundle  # noqa: BLE001
+                m.skip_reason = f"unreadable member: {type(e).__name__}"
+        members.append(m)
+    return members, total, ""
+
+
+def expand_archives(bundle: Bundle, *, max_member_bytes: int = MAX_MEMBER_BYTES,
+                    max_total_uncompressed: int = MAX_TOTAL_UNCOMPRESSED) -> int:
+    """Open ZIP members one level deep and add what they hold, in place.
+
+    Authors often deposit their supplementary tables as a single archive.
+    Expansion runs in memory, after either a fetch or a reload from disk, so
+    the archive is the one thing stored and nothing is counted twice. Nested
+    members are named `<archive stem>__<basename>`, which cannot collide with a
+    top-level name, and fall under the same per-member and total caps as the
+    bundle itself. Returns how many members were added.
+    """
+    used = sum(len(m.data) for m in bundle.members if m.data is not None and not m.archive)
+    added: list[BundleMember] = []
+    for m in bundle.members:
+        if m.ext != "zip" or m.data is None or m.skip_reason or m.archive:
             continue
-        try:
-            m.data = zf.read(info)
-        except Exception as e:  # corrupt member; keep the rest of the bundle  # noqa: BLE001
-            m.skip_reason = f"unreadable member: {type(e).__name__}"
-            b.members.append(m)
+        inner, n, why = _open_zip(m.data, max_member_bytes=max_member_bytes,
+                                  budget=max(0, max_total_uncompressed - used), prefix=f"{m.stem}__")
+        if why:
+            m.skip_reason = f"archive: {why}"
             continue
-        total += len(m.data)
-        b.members.append(m)
-    return b
+        used += n
+        for x in inner:
+            x.archive = m.name
+        added.extend(inner)
+    bundle.members.extend(added)
+    return len(added)
 
 
 def classify(bundle: Bundle, figures: list[FigureRef], supplements: list[SupplementRef]) -> None:
@@ -220,6 +260,12 @@ def classify(bundle: Bundle, figures: list[FigureRef], supplements: list[Supplem
     }
     for m in bundle.members:
         if m.skip_reason:
+            continue
+        if m.archive:
+            # Inside an archive the article declares nothing, so anything with a
+            # data extension is a supplement candidate and the rest is counted.
+            if m.ext in DATA_EXTS:
+                m.kind = "supplement"
             continue
         if m.stem in fig_stems:
             m.kind = "figure"
@@ -247,7 +293,7 @@ def write_members(bundle: Bundle, dest: Path) -> list[Path]:
     # marker-without-members (reports success, silently empty).
     (dest / MARKER).unlink(missing_ok=True)
     for m in bundle.members:
-        if m.data is None or m.skip_reason:
+        if m.data is None or m.skip_reason or m.archive:
             continue
         p = dest / m.name
         p.write_bytes(m.data)

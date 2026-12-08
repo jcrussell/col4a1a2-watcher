@@ -125,12 +125,21 @@ def llm_verdict(client, cache: TriageCache, meter, policy, pmid: str, title: str
 
 
 def keyword_signals(title: str, abstract: str | None, *, hints: list[dict], linked: list[dict],
-                    search_hit: bool, gene_ids: set[str]) -> dict:
+                    search_hit: bool, gene_ids: set[str], snippet_carrier: bool = False,
+                    clinvar_cited: bool = False) -> dict:
     """The keyword triage signals and the rule built from them.
 
     The rule is the fallback when the model gate is unavailable, and the
     signals are recorded for every paper either way, so the dev triage tool can
     score the rule that is actually deployed.
+
+    `promote` is the evidence from beyond the abstract that keeps a paper
+    whatever the model says, because the model sees only the abstract:
+    a PubTator full-text snippet showing a carrier (`pubtator.snippet_carrier`),
+    or a ClinVar COL4A1/COL4A2 record citing the paper with a clinical keyword in
+    its abstract. Measured on the ClinVar-cited papers discovery had missed, the
+    keyword kept all 36 relevant ones and 42 of the rest, which are mostly
+    guidelines and tool papers that submitters cite for every gene.
     """
     ta = f"{title} {abstract or ''}"
     tr = {
@@ -141,7 +150,29 @@ def keyword_signals(title: str, abstract: str | None, *, hints: list[dict], link
         "pubtator_gene_linked_variant": bool(linked),
         "pubtator_linked_hgvs": [v["hgvs"] for v in linked if v.get("hgvs")],
         "pubtator_search_hit": search_hit,
+        "pubtator_snippet_carrier": snippet_carrier,
+        "clinvar_cited": clinvar_cited,
     }
-    tr["keyword_keep"] = (tr["pubtator_search_hit"] or tr["pubtator_gene_variant"]
+    tr["promote"] = snippet_carrier or (clinvar_cited and tr["clinical_keyword"])
+    tr["keyword_keep"] = (tr["pubtator_search_hit"] or tr["pubtator_gene_variant"] or tr["promote"]
                           or (tr["title_abstract_mention"] and tr["clinical_keyword"]))
     return tr
+
+
+def decide(tr: dict) -> bool:
+    """Keep or not, from the model's answer and the promoters, in place.
+
+    A PubTator variant mention linked to our genes in the abstract no longer
+    overrides a negative answer: measured, all 47 papers it kept against the
+    model yielded no variant; 35 linked only an rs number and the rest were
+    mouse alleles mapped to the human gene, a review and a COL4A5 paper. It
+    still keeps a paper the budget left unasked, when written as HGVS.
+    """
+    if tr.get("deferred") or tr.get("llm_keep") is None:
+        tr["keep"] = bool(tr["pubtator_linked_hgvs"]) or tr["promote"]
+    else:
+        tr["keep"] = tr["llm_keep"] or tr["promote"]
+    if tr["keep"] and not tr.get("llm_keep"):
+        tr["promoted_by"] = ("pubtator_snippet" if tr["pubtator_snippet_carrier"]
+                             else "clinvar" if tr["promote"] else "pubtator_linked_variant")
+    return tr["keep"]

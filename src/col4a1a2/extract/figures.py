@@ -19,12 +19,14 @@ from __future__ import annotations
 
 import base64
 import logging
+import re
 from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, Field
 
 from col4a1a2.digest import sha256_bytes
 from col4a1a2.extract.cache import KeyedCache
+from col4a1a2.patterns import HGVS_LIKE
 from col4a1a2.sources.fulltext import FigureRef, rows_to_text, text_deficit
 
 if TYPE_CHECKING:
@@ -35,6 +37,9 @@ log = logging.getLogger("col4a1a2")
 FIGURE_PROMPT_VERSION = "f1"
 MAX_FIGURES_PER_PAPER = 3
 MAX_FIGURE_TOKENS = 4000
+
+VARIANT_CAPTION = re.compile(r"\b(variants?|mutations?|genotypes?|HGVS|pathogenic)\b", re.IGNORECASE)
+PEDIGREE = re.compile(r"\bpedigrees?\b", re.IGNORECASE)
 
 MEDIA_TYPES = {
     "jpg": "image/jpeg", "jpeg": "image/jpeg",
@@ -90,16 +95,28 @@ def select_figures(
         gate["selected_reason"] = "text already names variants"
         return [], gate
 
-    cited = [f for f in figures if f.cited_near_variant_text]
+    # A table published as an image is where a deficit paper's variants most
+    # often are, so a variant-cited or variant-captioned one goes first.
+    tables = [f for f in figures if f.kind == "table"
+              and (f.cited_near_variant_text or VARIANT_CAPTION.search(f.caption))]
+    cited = [f for f in figures if f.cited_near_variant_text and f not in tables]
     titled = [
         f for f in figures
-        if f not in cited and f.caption_title
+        if f not in cited and f not in tables and f.caption_title
         and any(k in f.caption_title.lower() for k in ("variant", "mutation", "genetic", "pedigree", "domain", "spectrum"))
     ]
-    chosen = (cited + titled)[:max_figures]
-    gate["selected_reason"] = "cited in variant context" if cited else ("caption title" if titled else "none matched")
+    # Only when nothing else matched: a caption printing variant nomenclature or
+    # naming a pedigree. Not caption keywords in general, which over-select
+    # imaging figures ("in a patient with a COL4A1 variant").
+    fallback = [] if (tables or cited or titled) else [
+        f for f in figures if f.kind == "figure" and (HGVS_LIKE.search(f.caption) or PEDIGREE.search(f.caption))]
+    chosen = (tables + cited + titled + fallback)[:max_figures]
+    gate["selected_reason"] = ("table image" if tables else "cited in variant context" if cited
+                               else "caption title" if titled else "caption names variants" if fallback
+                               else "none matched")
     gate["n_cited"] = len(cited)
     gate["n_titled"] = len(titled)
+    gate["n_tables"] = len(tables)
     return chosen, gate
 
 

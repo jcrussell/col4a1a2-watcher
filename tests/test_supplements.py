@@ -286,3 +286,61 @@ def test_enrich_honours_the_configured_supplement_cap(tmp_path):
                          want_supplements=True, want_figures=False, force_figures=False)
     assert "c.50G>A" in wide.supplements[0][1]
     assert "c.50G>A" not in narrow.supplements[0][1], "the configured row cap must apply"
+
+
+_ARCHIVE_JATS = b"""<article><front><article-meta><article-title>T</article-title></article-meta></front>
+  <body><sec><p>x</p><supplementary-material id="S1"><label>Additional file 1</label>
+    <media xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="add1.zip"/>
+  </supplementary-material></sec></body></article>"""
+
+
+def test_an_archive_inside_the_bundle_is_read_and_stored_once(tmp_path):
+    """Authors often deposit their tables as one ZIP. Its members are read in
+    memory, labelled with the archive's label, and only the archive is stored,
+    so reloading from disk and expanding again gives the same text."""
+    from col4a1a2 import cli
+    from col4a1a2.sources.fulltext import jats_to_text
+
+    inner = _zip({"tables/S1.csv": b"gene,variant\nCOL4A1,c.2263G>A\n", "../evil.csv": b"x"})
+    body = _zip({"add1.zip": inner})
+    dest = tmp_path / "PMC9"
+    e = cli._enrich(FakeClient(body), jats_to_text(_ARCHIVE_JATS), _ARCHIVE_JATS, "PMC9", dest,
+                    st=_settings(), want_supplements=True, want_figures=False, force_figures=False)
+    assert [lbl for lbl, _ in e.supplements] == ["Additional file 1"]
+    assert "c.2263G>A" in e.supplements[0][1]
+    metas = {m["member"]: m for m in e.supplement_meta}
+    assert metas["add1__S1.csv"]["archive"] == "add1.zip"
+    assert "archive" in metas["add1.zip"]["skip_reason"]
+    assert sorted(p.name for p in dest.iterdir() if p.name != sup.MARKER) == ["add1.zip"]
+    again = cli._enrich(FakeClient(b""), jats_to_text(_ARCHIVE_JATS), _ARCHIVE_JATS, "PMC9", dest,
+                        st=_settings(), want_supplements=True, want_figures=False, force_figures=False)
+    assert again.supplements == e.supplements
+
+
+def test_archive_members_obey_the_bundle_caps():
+    b = sup.Bundle(pmcid="PMC1", status=200, members=[
+        sup.BundleMember(name="a.zip", stem="a", ext="zip", size=0,
+                         data=_zip({"big.csv": b"x" * 5000, "small.csv": b"y"}))])
+    sup.expand_archives(b, max_member_bytes=1000)
+    got = {m.name: m for m in b.members}
+    assert "too large" in got["a__big.csv"].skip_reason
+    assert got["a__small.csv"].data == b"y" and got["a__small.csv"].archive == "a.zip"
+
+
+def test_a_file_over_the_cap_is_cut_to_rows_naming_our_genes(tmp_path):
+    """A variant table across hundreds of genes keeps nearly every row under the
+    HGVS filter; when it does not fit, the rows naming COL4A1/COL4A2 go in
+    instead of nothing."""
+    from col4a1a2 import cli
+    from col4a1a2.sources.fulltext import jats_to_text
+
+    rows = [f"GENE{i},c.{i}G>A,proband {i}" for i in range(1, 400)]
+    rows.insert(350, "COL4A2,c.4150G>A,proband X")
+    jats = _ARCHIVE_JATS.replace(b"add1.zip", b"t.csv")
+    body = _zip({"t.csv": ("gene,variant,who\n" + "\n".join(rows)).encode()})
+    e = cli._enrich(FakeClient(body), jats_to_text(jats), jats, "PMC9", tmp_path / "a",
+                    st=_settings(supplements_max_chars_per_paper=3000),
+                    want_supplements=True, want_figures=False, force_figures=False)
+    text = e.supplements[0][1]
+    assert "c.4150G>A" in text and "GENE1," not in text
+    assert e.supplement_meta[0]["gene_rows_only"] is True

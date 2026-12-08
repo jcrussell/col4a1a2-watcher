@@ -63,6 +63,18 @@
           "default": null,
           "title": "N Hgvs"
         },
+        "n_tables": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "N Tables"
+        },
         "n_titled": {
           "anyOf": [
             {
@@ -106,6 +118,18 @@
     "FigureMeta": {
       "additionalProperties": false,
       "properties": {
+        "archive": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Archive"
+        },
         "contains_variant_labels": {
           "anyOf": [
             {
@@ -134,6 +158,18 @@
           ],
           "default": null,
           "title": "Figure Prompt Version"
+        },
+        "gene_rows_only": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gene Rows Only"
         },
         "image_sha256": {
           "default": "",
@@ -209,6 +245,18 @@
           "title": "Label",
           "type": "string"
         },
+        "n_tables": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "N Tables"
+        },
         "start": {
           "title": "Start",
           "type": "integer"
@@ -258,6 +306,18 @@
     "SupplementMeta": {
       "additionalProperties": false,
       "properties": {
+        "archive": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Archive"
+        },
         "bytes": {
           "default": 0,
           "title": "Bytes",
@@ -267,6 +327,18 @@
           "default": "",
           "title": "Ext",
           "type": "string"
+        },
+        "gene_rows_only": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gene Rows Only"
         },
         "label": {
           "default": "",
@@ -310,7 +382,7 @@
     },
     "TriageVerdict": {
       "additionalProperties": false,
-      "description": "Both forms of the triage verdict.\n\n`papers.jsonl` stores all twelve fields; the ledger stores the four that\ndescribe the decision rather than the signals behind it. One model with\noptional fields covers both, and forbids a fifth spelling of either.",
+      "description": "Both forms of the triage verdict.\n\n`papers.jsonl` stores every field; the ledger stores the four that\ndescribe the decision rather than the signals behind it, and\n`promoted_by` when evidence beyond the abstract decided it. One model with\noptional fields covers both, and forbids a fifth spelling of either.",
       "properties": {
         "clinical_keyword": {
           "anyOf": [
@@ -323,6 +395,18 @@
           ],
           "default": null,
           "title": "Clinical Keyword"
+        },
+        "clinvar_cited": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clinvar Cited"
         },
         "deferred": {
           "anyOf": [
@@ -384,6 +468,30 @@
           "default": null,
           "title": "Llm Reason"
         },
+        "promote": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Promote"
+        },
+        "promoted_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Promoted By"
+        },
         "pubtator_gene_linked_variant": {
           "anyOf": [
             {
@@ -426,6 +534,18 @@
           ],
           "default": null,
           "title": "Pubtator Search Hit"
+        },
+        "pubtator_snippet_carrier": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pubtator Snippet Carrier"
         },
         "title_abstract_mention": {
           "anyOf": [

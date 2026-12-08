@@ -106,3 +106,30 @@ def test_cache_keys_on_image_content_and_prompt_version(tmp_path):
     assert FigureTranscription.model_validate(got["transcription"]).items == ["c.1A>T"]
     # Different image bytes must miss, so a replaced figure is re-read.
     assert reread.get(c.digest(b"otherbytes"), "m") is None
+
+
+DEFICIT = "TITLE: x\n\nBODY:\nWe studied 44 patients."
+
+
+def test_a_table_published_as_an_image_is_offered_first():
+    xml = (b'<article xmlns:xlink="http://www.w3.org/1999/xlink"><body><sec><p>Variants are in '
+           b'<xref ref-type="table" rid="T1">Table 1</xref>.</p>'
+           b'<table-wrap id="T1"><label>Table 1</label><caption><p>Clinical data</p></caption>'
+           b'<graphic xlink:href="tab1.jpg"/></table-wrap>'
+           b'<table-wrap id="T2"><label>Table 2</label><table><tr><td>text</td></tr></table></table-wrap>'
+           b'<fig id="F1"><label>Figure 1</label><caption><title>Pedigree and variant</title></caption>'
+           b'<graphic xlink:href="f1.jpg"/></fig></sec></body></article>')
+    figs, _ = jats_inventory(xml)
+    tables = [f for f in figs if f.kind == "table"]
+    assert [(t.fig_id, t.graphic_hrefs, t.cited_near_variant_text) for t in tables] == [("T1", ["tab1.jpg"], True)]
+    chosen, gate = select_figures(figs, DEFICIT)
+    assert [f.fig_id for f in chosen] == ["T1", "F1"] and gate["selected_reason"] == "table image"
+
+
+def test_a_caption_naming_variants_is_the_last_resort():
+    imaging = FigureRef("F1", "Figure 1", "MRI of a patient with a COL4A1 variant", "", ["a.jpg"], False)
+    pedigree = FigureRef("F2", "Figure 2", "Family pedigree; the proband carries c.2263G>A", "", ["b.jpg"], False)
+    chosen, gate = select_figures([imaging, pedigree], DEFICIT)
+    assert chosen == [pedigree] and gate["selected_reason"] == "caption names variants"
+    titled = _fig("F3", "Figure 3", title="Variant spectrum")
+    assert select_figures([pedigree, titled], DEFICIT)[0] == [titled]

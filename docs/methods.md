@@ -4,21 +4,22 @@ How a paper becomes rows in the evidence table. Field-level rules are in `docs/c
 
 ## Finding candidates
 
-Two searches run for each window and the union of PMIDs is taken.
+Three sources run for each window and the union of PMIDs is taken, with every source that found each paper recorded in the ledger's `found_by`.
 
-The Europe PMC query requires COL4A1, COL4A2 or one of the three disease names to appear in the **title or abstract**. An unrestricted full-text match returns roughly ten times as many papers, mostly cancer, fibrosis and omics work that lists the gene in passing.
+The Europe PMC query requires COL4A1, COL4A2 or one of the three disease names to appear in the **title or abstract**, or the gene in Europe PMC's substance (`CHEM:`) or keyword (`KW:`) fields, which catch case reports with no abstract. An unrestricted full-text match returns roughly ten times as many papers, mostly cancer, fibrosis and omics work that lists the gene in passing.
 
-The disease names are there because the gene symbols alone have a measured blind spot: 16 papers say "Gould syndrome", PADMAL or "HANAC syndrome" and never name the gene, among them case reports and imaging series of exactly the kind this project exists for. The acronyms are matched as phrases: a bare HANAC also matches plant NAC transcription-factor papers and a 1950 laboratory method. Protein-name clauses are left out: "collagen type IV alpha 1" and its variants add 63 papers for one relevant hit already in the corpus. PubTator 3 contributes papers where it tagged both the gene and a variant mention, which catches clinical papers that name the gene only in the body.
+The disease names are there because the gene symbols alone have a measured blind spot: 16 papers say "Gould syndrome", PADMAL or "HANAC syndrome" and never name the gene, among them case reports and imaging series of exactly the kind this project exists for. The acronyms are matched as phrases: a bare HANAC also matches plant NAC transcription-factor papers and a 1950 laboratory method. Broad protein-name clauses are left out, since "collagen type IV alpha 1" and its variants in every field add 63 papers for one relevant hit; five narrow phrases ("collagen IV A1", "collagen type IV genes" and the like) add 33 and two relevant papers. "Retinal arteriolar tortuosity" is matched for its familial case reports. PubTator 3 contributes papers where it tagged both the gene and a variant mention, which catches clinical papers that name the gene only in the body. ClinVar contributes the papers its single-gene COL4A1 and COL4A2 records cite, which catches what no text query can: exome and panel cohorts built around another gene that list our genes only in a table.
 
-PubTator returns PMIDs with no open-access status and no PMCID, so each
-PubTator-only PMID is looked up in Europe PMC before the open-access filter can
+PubTator and ClinVar return PMIDs with no open-access status and no PMCID, so each
+PMID only they found is looked up in Europe PMC before the open-access filter can
 judge it. **That lookup decides the size of the corpus**: it resolves about 98%
 of its input, and a lookup that silently resolves a fraction would shrink the
 corpus with no error. So it queries `EXT_ID` (Europe PMC has no `PMID` field),
 drops the PMC-keyed duplicates that `EXT_ID` also matches, and records resolved
 against requested in the manifest, warning when the ratio collapses. A PMID that
-does not resolve is marked `metadata_source="pubtator_only"` and recorded as
-`no_metadata`, never as closed access.
+does not resolve is marked `metadata_source="pubtator_only"` (or `clinvar_only`) and recorded as
+`no_metadata`, never as closed access. ClinVar's links carry no date, so its papers are windowed on
+the date the lookup returns.
 
 The query is deliberately broad, and we do not tighten it. Whatever a query excludes, we never see, so recall lost at search time is permanently unmeasurable. Filtering happens later, where the decision is recorded and auditable.
 
@@ -30,20 +31,21 @@ Haiku answers it for about a hundredth of a cent per paper. The prompt is explic
 
 ```mermaid
 flowchart TD
-  CAND["Candidate paper<br/>title + abstract only"] --> PTV{"PubTator variant<br/>linked to COL4A1/COL4A2?"}
-  PTV -- yes --> KEEP["Keep: download full text,<br/>queue for extraction"]
-  PTV -- no --> KEY{"API key available?"}
+  CAND["Candidate paper<br/>title + abstract"] --> KEY{"API key available?"}
   KEY -- no --> KW{"Keyword rule:<br/>gene + clinical term"}
   KEY -- yes --> LLM{"Haiku: variants in<br/>specific individuals?"}
-  LLM -- yes --> KEEP
-  LLM -- no --> SKIP["Skip: record decision<br/>and reason, no download"]
+  LLM -- yes --> KEEP["Keep: download full text,<br/>queue for extraction"]
+  LLM -- no --> PRO{"Evidence beyond the abstract:<br/>PubTator snippet shows a carrier,<br/>or ClinVar cites it + clinical term?"}
+  PRO -- yes --> KEEP
+  PRO -- no --> SKIP["Skip: record decision<br/>and reason, no download"]
   KW -- yes --> KEEP
   KW -- no --> SKIP
 ```
 
-Two refinements sit around the gate:
+Three refinements sit around the gate:
 
-- A **PubTator variant mention normalised to COL4A1 or COL4A2** overrides a negative decision. PubTator's annotations carry the gene a variant belongs to, which makes this near-proof of relevance. It scores perfect precision but low recall, because PubTator usually annotates only the title and abstract, so it is a promoter and never a gate.
+- **Evidence from beyond the abstract** overrides a negative decision, because the model sees only the abstract and the papers it misses are the ones whose abstract does not mention our genes. PubTator's search returns a sentence of full text with its gene and variant annotations for each hit; `pubtator.snippet_carrier` keeps a paper when that sentence ties a human HGVS variant to COL4A1 or COL4A2, or annotates the gene beside words about patients or carriers and none about expression, association, animals, tumours or the Alport genes. Measured, it recovers 15 of 20 verified false negatives for 71 extra reads. A ClinVar citation keeps a paper when its abstract carries a clinical keyword, which separates cohorts from the guidelines submitters cite for every gene. The ledger records which promoter decided (`promoted_by`).
+- A PubTator variant linked to our genes **in the abstract** used to override the model too. It no longer does: all 47 papers it kept against the model yielded no variant, being rs numbers, mouse alleles mapped to the human gene, a review and a COL4A5 paper. It still keeps a paper the budget left unasked.
 - A **keyword rule** is the fallback when no API key is present, via `--no-llm-triage`.
 
 ## Extraction
@@ -60,17 +62,17 @@ Variant data often is not in the article body. One 44-patient cohort in the corp
 
 One request per paper to Europe PMC's `supplementaryFiles` endpoint returns a ZIP holding both the supplementary files and the figure image renditions, so no publisher site is ever contacted. That endpoint builds its ZIP on demand, which makes it far more expensive to serve than a metadata call; at the host's normal rate it starts returning errors, so it has its own bucket at 0.25 requests per second. Downloads are streamed under a byte cap and a total wall-clock deadline, because some bundles send a few megabytes and then stall, which a per-read timeout cannot catch. Each bundle gets exactly one attempt per run: retrying an optional enrichment lets a few bad papers dominate a run's wall clock.
 
-The ZIP is untrusted third-party data whose member names would otherwise be written straight to disk, so each member is checked for path escape and size before it is read.
+The ZIP is untrusted third-party data whose member names would otherwise be written straight to disk, so each member is checked for path escape and size before it is read. Authors often deposit their tables as a ZIP of their own; those are opened one level deep, in memory, under the same checks and caps, and only the outer archive is stored.
 
 Members are stored outside any snapshot, keyed by PMCID, and reused by every later run. That matters more than it sounds: the endpoint succeeds for roughly one request in five, so a per-snapshot store would throw away each success and re-attempt every paper from scratch.
 
 **Supplements are parsed deterministically**: spreadsheets, Word documents, delimited files and PDFs all render into the same `[TABLE]` plus pipe-joined-rows format the article body uses, so they look identical to the model. A PDF yielding almost no text is probably scanned; that is recorded, never guessed at, and no OCR is attempted.
 
-Row filtering keeps this affordable. A typical gene-panel supplement holds thousands of cells across many sheets, of which a couple of rows mention COL4A1 or COL4A2; appending it whole spends thousands of input tokens to convey two useful rows. So the first few rows of every sheet are kept unconditionally, because multi-row headers are the norm, then only rows naming our genes or something variant-shaped; small sheets pass through whole, since that is cheaper than risking the filter dropping the answer. Filtering is never silent: the rendered text says how many rows were kept of how many, and the counts are recorded per sheet. A quietly truncated cohort table would make the model confidently undercount, which is a correctness failure rather than a cost one.
+Row filtering keeps this affordable. A typical gene-panel supplement holds thousands of cells across many sheets, of which a couple of rows mention COL4A1 or COL4A2; appending it whole spends thousands of input tokens to convey two useful rows. So the first few rows of every sheet are kept unconditionally, because multi-row headers are the norm, then only rows naming our genes or something variant-shaped; small sheets pass through whole, since that is cheaper than risking the filter dropping the answer. Filtering is never silent: the rendered text says how many rows were kept of how many, and the counts are recorded per sheet. A quietly truncated cohort table would make the model confidently undercount, which is a correctness failure rather than a cost one. A paper's supplements share one character budget. A file that does not fit is first cut to the rows naming COL4A1 or COL4A2, or every variant row of a sheet whose name or header names them, because the files that overflow are variant tables across hundreds of genes where nearly every row looks like a variant; a file that fits is rendered unchanged.
 
 **Figures are transcribed to text before extraction, never passed as images to it.** Grounding matches quotes against the exact string sent to the model, and an image has no string, so a fact read straight from one could never be verified. Transcribing first keeps grounding intact and leaves the transcription on disk as an auditable artefact. The transcription itself is a structured record rather than prose, for two reasons: asked for prose, the model will *infer* which panel of a schematic belongs to which gene, which would silently misassign every variant in it, and the rendered text is what quotes are matched against, so it must not vary with the model's prose style. The figure's own caption is supplied alongside the image so the model need not guess.
 
-Vision is gated twice. Per paper: a paper whose text already names variants gains nothing from its figures and should not have model-transcribed evidence injected into it, so transcription runs only where the text names no variant while the paper claims a cohort. Per figure within those papers: figures cited from a paragraph that discusses variants are preferred. Caption keywords alone over-select badly, because imaging captions routinely say "in a patient with a COL4A1 variant" and some publishers emit no caption title at all. On the committed fixtures these two gates together select exactly one figure from the cohort paper and none from the case report.
+Vision is gated twice. Per paper: a paper whose text already names variants gains nothing from its figures and should not have model-transcribed evidence injected into it, so transcription runs only where the text names no variant while the paper claims a cohort. Per figure within those papers: figures cited from a paragraph that discusses variants are preferred. Caption keywords alone over-select badly, because imaging captions routinely say "in a patient with a COL4A1 variant" and some publishers emit no caption title at all. On the committed fixtures these two gates together select exactly one figure from the cohort paper and none from the case report. A table published only as an image has no text for the parser to keep, so a variant-cited or variant-captioned one is offered first; and when nothing else matches, a figure whose caption prints variant nomenclature or names a pedigree is taken.
 
 ## Grounding
 

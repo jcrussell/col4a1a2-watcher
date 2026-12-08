@@ -536,3 +536,36 @@ Effect on the release: evidence rows 213 to 252, variants 180 to 211. Re-extract
 **A title is not evidence.** The three title-only records ground, because their quotes are the title, and only the model's own low confidence kept them out of the release. Fetch now records `has_abstract`, and `publish` flags `title_only` on every record from a paper with neither full text nor abstract, so none can be confident. The re-fetch wrote `has_abstract` for all 3,139 papers once: 121 have none.
 
 Known and not fixed here: a somatic COL4A1-VEGFD fusion in myofibroma (33830670) is counted as 2 probands, and a duplication of both genes (31719132) is filed under COL4A1 alone. Both are extraction-prompt questions.
+
+## What the API approach misses: a coverage audit (2026-11-04)
+
+Three read-only audits of the v0.2.0 data, each against something other than our own pipeline: discovery against the papers ClinVar, NCBI Gene and our kept papers' reference lists cite; triage against PubTator's full-text search snippets, already in the HTTP cache; and fetched content against the XML and bundles on disk. 695 network requests, all through `PoliteClient`; no Claude calls.
+
+**Discovery lost nothing to slicing or paging.** Every reference-set paper the query matches is in the ledger. Of 2,031 reference-set PMIDs, 1,603 were not: 204 predate the window (13 describe families before the gene was known, none with variants), about 1,347 are off topic (canstatin, Alport, GWAS, guidelines), and 52 in the window are relevant or likely so. All 52 are misses of wording: the gene named as a protein phrase (2), no abstract or one that never names the gene (8), the gene only in the body or a table of an exome or panel cohort (32), or a disease named without the gene (10). PubTator's search had not returned them either.
+
+| Change | Adds | Catches |
+|---|---|---|
+| `CHEM:` and `KW:` gene fields | 84 candidates | case reports with no abstract |
+| Five narrow protein phrases | 33 | e.g. the 2006 porencephaly and stroke paper, a 2025 exome cohort |
+| Retinal arteriolar or arterial tortuosity | 68 | about 15 familial case reports |
+| ClinVar single-gene records' citations, a third source | 116 not in the ledger, 36 relevant | cohorts reporting our genes in a table |
+
+Porencephaly (+383) was left out. Of 149 `no_pmid` drops, 6 of 7 relevant preprints already had their published version in the ledger; the seventh (39743006) is matched by "collagen type IV genes". PubTator's search ignores `page_size` and serves 10 per page; `size` is honoured, which takes the COL4A1 query from 180 requests to 18.
+
+**Triage misses what the abstract does not say.** Of 2,797 rejects, 331 were judged by hand from abstracts and snippets. No abstract was misread. 20 verified false negatives, all open access, are cohort or diagnostic screens built around another gene whose COL4A1/COL4A2 carriers appear only in the body (36035189, an HTRA1 cohort listing 3 COL4A1 and 1 COL4A2 pathogenic variants, is the clearest). Estimate for the whole reject pile: 25 to 55. `pubtator.snippet_carrier` reads the snippet and flags 71 rejects, among them 15 of the 20 (11 of the 13 with an explicit carrier).
+
+The PubTator abstract-linked variant, which overrode the model, kept 47 papers the model rejected. All 47 yielded no variant: 35 linked only an rs number, and the rest were mouse alleles mapped to the human gene, a review and a COL4A5 paper. It no longer overrides an answer.
+
+**Fetched content: two parser bugs.** `jats_to_text` looked for `<body>` only under the root, and NCBI efetch wraps the article in `<pmc-articleset>`, so all 24 texts from the NCBI fallback lost their bodies and were extracted from the abstract under a full-text label. It also rendered only the `<sec>` children of a body, dropping paragraphs beside them. Over the 306 stored texts, the fix changes 78 (24 wrapped, 54 with loose paragraphs), every one gaining text, and leaves 228 byte-identical; 35150448, 36 fetuses with COL4A1/COL4A2 variants, had yielded nothing.
+
+| Gap | Papers | Confident records lost (estimated) | Fixed |
+|---|---|---|---|
+| Closed access, no PMCID | 214 | about 125 | no: needs publisher sites |
+| efetch stub ("publisher does not allow downloading") | 27 | about 17 | no |
+| NCBI wrapper and loose paragraphs | 24 + 54 | 8 to 33 | yes |
+| Supplement cap reached; 362 rows naming our genes lost in 13 | 25 | 30 to 90 | yes: caps raised, and a file that still does not fit is cut to rows naming our genes |
+| ZIP files inside the bundle never opened | 11 | 5 to 15 | yes |
+| Tables published only as images | 13 | 5 to 30, none confident, being figure-sourced | yes, through the figure gate |
+| Bundle download timed out | 7 | small | deadline raised to 180 s |
+
+Two known limitations were stale: the 48 title-only papers had all been extracted (3 records, none confident), and no body figure is lost to TIFF, since every one has a JPG or WebP rendition.

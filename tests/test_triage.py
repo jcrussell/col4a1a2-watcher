@@ -65,3 +65,57 @@ def test_a_spent_budget_defers_new_verdicts_but_still_serves_cached_ones(fake_an
     assert len(client.calls) == 1, "no call once the budget is spent"
     assert llm_verdict(client, cache, meter, policy, "1", "T", "A")["read_full_text"] is True, \
         "a cached verdict costs nothing and is served whatever the budget"
+
+
+SNIPPET_COHORT = (
+    "we excluded pathogenic <m>variants</m> of other causative genes, including 3 pathogenic <m>variants</m> "
+    "(@VARIANT_p.T1144R_COL4A1_human @VARIANT_tmVar:c|SUB|C|3431|G;HGVS:c.3431C>G;VariantGroup:6;"
+    "CorrespondingGene:1282;RS#:769021800;CorrespondingSpecies:9606 @@@c.3431C>G@@@) in "
+    "@<m>GENE_COL4A1</m> @GENE_1282 @@@COL4A1@@@.")
+
+
+def test_a_snippet_naming_a_human_variant_in_our_gene_shows_a_carrier():
+    from col4a1a2.sources.pubtator import snippet_carrier
+
+    genes = {"1282", "1284"}
+    assert snippet_carrier([SNIPPET_COHORT], genes)
+    mouse = SNIPPET_COHORT.replace("CorrespondingSpecies:9606", "CorrespondingSpecies:10090")
+    assert not snippet_carrier([mouse.replace("@GENE_1282", "@GENE_12826")], genes)
+    words = "Two patients carried a de novo @GENE_COL4A2 @GENE_1284 @@@COL4A2@@@ <m>variant</m>."
+    assert snippet_carrier([words], genes)
+    assert not snippet_carrier([words.replace("patients", "mice")], genes)
+    assert not snippet_carrier(["@GENE_COL4A1 @GENE_1282 @@@COL4A1@@@ expression rose in patients"], genes)
+    assert not snippet_carrier([], genes)
+
+
+def _signals(**kw):
+    from col4a1a2.extract.triage import keyword_signals
+
+    return keyword_signals(kw.pop("title", "T"), kw.pop("abstract", ""), hints=[], gene_ids={"1282"},
+                           search_hit=False, **{"linked": [], **kw})
+
+
+def test_evidence_beyond_the_abstract_overrides_a_negative_answer():
+    from col4a1a2.extract.triage import decide
+
+    tr = {**_signals(snippet_carrier=True), "llm_keep": False}
+    assert decide(tr) and tr["promoted_by"] == "pubtator_snippet"
+    tr = {**_signals(clinvar_cited=True, abstract="Exome sequencing of 200 families found pathogenic variants."), "llm_keep": False}
+    assert decide(tr) and tr["promoted_by"] == "clinvar"
+    tr = {**_signals(clinvar_cited=True, abstract="Standards for the interpretation of sequence data."),
+          "llm_keep": False}
+    assert not decide(tr), "a ClinVar citation needs a clinical abstract: guidelines are cited for every gene"
+
+
+def test_an_abstract_linked_variant_no_longer_overrides_the_model():
+    """Measured: 0 of 47 papers it kept against the model yielded a variant."""
+    from col4a1a2.extract.triage import decide
+
+    linked = [{"text": "G498V", "hgvs": "p.G498V", "gene_id": "1282", "rsid": None}]
+    tr = {**_signals(linked=linked), "llm_keep": False}
+    assert not decide(tr) and "promoted_by" not in tr
+    assert decide({**_signals(linked=linked), "llm_keep": True})
+    deferred = {**_signals(linked=linked), "deferred": True}
+    assert decide(deferred) and deferred["promoted_by"] == "pubtator_linked_variant"
+    rs_only = [{"text": "rs3742207", "hgvs": None, "gene_id": "1282", "rsid": "rs3742207"}]
+    assert not decide({**_signals(linked=rs_only), "deferred": True})

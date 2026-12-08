@@ -31,8 +31,8 @@ EXTRA_VARIANT_RE = re.compile(r"\b[A-Z]\d{2,5}[A-Z]\b|\bGly\d+[A-Z][a-z]{2}\b|\b
 
 HEADER_ROWS = 3        # multi-row headers are the norm in supplement tables
 KEEP_ALL_BELOW = 60    # small sheets are cheaper to include whole than to reason about
-MAX_ROWS_PER_SHEET = 200
-MAX_CHARS_PER_PAPER = 24_000
+MAX_ROWS_PER_SHEET = 500
+MAX_CHARS_PER_PAPER = 60_000
 MAX_PDF_PAGES = 30
 MIN_PDF_CHARS = 200    # below this a PDF is probably scanned
 
@@ -203,6 +203,28 @@ def filter_sheets(
     total = sum(sh.rows_total for sh in sheets)
     bypass = 0 if total > max_total_rows else keep_all_below
     return [filter_rows(sh, keep_all_below=bypass, max_rows=max_rows) for sh in sheets]
+
+
+def gene_rows_only(sheets: list[Sheet], *, header_rows: int = HEADER_ROWS,
+                   max_rows: int = MAX_ROWS_PER_SHEET) -> list[Sheet]:
+    """The stricter filter for a file too large for the character cap: rows
+    that name COL4A1/COL4A2, plus every variant row of a sheet whose name or
+    header names them (a per-gene sheet seldom repeats the gene on each row).
+
+    Measured: the files that overflowed the cap were variant tables across
+    hundreds of genes, where `HGVS_LIKE` keeps nearly every row and the 362
+    rows naming our genes came after the cap.
+    """
+    out: list[Sheet] = []
+    for sh in sheets:
+        head = sh.rows[:header_rows]
+        about_ours = bool(GENE_IN_CELL.search(" ".join([sh.name, *(" ".join(r) for r in head)])))
+        body = [r for r in sh.rows[header_rows:]
+                if GENE_IN_CELL.search(" ".join(r)) or (about_ours and is_relevant(r))]
+        if body:
+            out.append(Sheet(name=sh.name, rows=head + body[:max_rows], rows_total=sh.rows_total,
+                             truncated=len(body) > max_rows))
+    return out
 
 
 def sheets_to_text(

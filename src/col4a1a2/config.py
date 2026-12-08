@@ -92,6 +92,9 @@ class Settings:
 
     prices: dict[str, Prices] = field(default_factory=dict)
 
+    # ClinVar searches whose records' cited papers are discovery candidates.
+    clinvar_terms: tuple[str, ...] = ()
+
     figures_max_per_paper: int = MAX_FIGURES_PER_PAPER
     figures_max_tokens: int = MAX_FIGURE_TOKENS
 
@@ -190,6 +193,7 @@ def load_settings(
     sup = raw.get("supplements", {})
     epmc = raw.get("europepmc", {})
     pt = raw.get("pubtator", {})
+    cv = raw.get("clinvar", {})
 
     prices = {}
     for model, spec in (raw.get("prices") or {}).items():
@@ -210,6 +214,7 @@ def load_settings(
         pubtator_queries=tuple(pt.get("queries", ())),
         pubtator_gene_ids=frozenset(str(g) for g in pt.get("gene_ids", ())),
         pubtator_page_size=int(pt.get("page_size", 100)),
+        clinvar_terms=tuple(cv.get("terms", ())),
         rates=_check_rates(raw.get("rates", {}), path),
         cache_dir=_resolve(root, str(cache_dir)) if cache_dir else _resolve(root, paths.get("cache_dir", "data/cache")),
         snapshot_root=_resolve(root, paths.get("snapshot_root", "data/raw")),

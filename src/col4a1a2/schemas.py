@@ -69,8 +69,9 @@ class ChallengeUsage(Usage):
 class TriageVerdict(Row):
     """Both forms of the triage verdict.
 
-    `papers.jsonl` stores all twelve fields; the ledger stores the four that
-    describe the decision rather than the signals behind it. One model with
+    `papers.jsonl` stores every field; the ledger stores the four that
+    describe the decision rather than the signals behind it, and
+    `promoted_by` when evidence beyond the abstract decided it. One model with
     optional fields covers both, and forbids a fifth spelling of either.
     """
 
@@ -85,6 +86,12 @@ class TriageVerdict(Row):
     pubtator_gene_linked_variant: bool | None = None
     pubtator_linked_hgvs: list[str] = Field(default_factory=list)
     pubtator_search_hit: bool | None = None
+    pubtator_snippet_carrier: bool | None = None
+    clinvar_cited: bool | None = None
+    promote: bool | None = None
+    # Which evidence kept a paper the model did not: pubtator_snippet, clinvar,
+    # or pubtator_linked_variant (a paper the budget left unasked).
+    promoted_by: str | None = None
     # The model was not asked, because the run's budget was spent.
     deferred: bool | None = None
 
@@ -117,6 +124,8 @@ class SupplementMeta(Row):
     sheets: list[Loose] = Field(default_factory=list)
     skip_reason: str = ""
     sheets_dropped_at_cap: int | None = None
+    gene_rows_only: bool | None = None   # cut to rows naming our genes to fit the character cap
+    archive: str | None = None           # the ZIP member this file was read from
 
 
 class FigureMeta(Row):
@@ -124,6 +133,8 @@ class FigureMeta(Row):
     label: str = ""
     member: str = ""
     selected: bool = False
+    gene_rows_only: bool | None = None   # cut to rows naming our genes to fit the character cap
+    archive: str | None = None           # the ZIP member this file was read from
     select_reason: str = ""
     transcribed: bool = False
     skip_reason: str = ""
@@ -142,6 +153,7 @@ class FigureGate(Row):
     selected_reason: str | None = None
     n_cited: int | None = None
     n_titled: int | None = None
+    n_tables: int | None = None
 
 
 class Region(Row):
@@ -149,6 +161,7 @@ class Region(Row):
     grounding tell a figure transcript from the author's own words."""
 
     kind: str
+    n_tables: int | None = None
     label: str
     start: int
     end: int
@@ -384,6 +397,9 @@ class ManifestRow(Row):
     candidates_cut_by_limit: int | None = None
     europepmc_hits_without_pmid: int | None = None
     pmid_lookup_requested: int | None = None
+    clinvar_records: int | None = None
+    clinvar_cited_pmids: int | None = None
+    clinvar_out_of_window: int | None = None
     pubtator_export_requested: int | None = None
     pubtator_export_resolved: int | None = None
     text_affecting: dict[str, float] | None = None
@@ -625,7 +641,9 @@ class LiteratureRow(Row):
     citation: str = Field(description="Short citation")
     open_access: bool | None = Field(description="Open access as recorded at discovery (see status for whether a "
                                                  "full text was available to read)")
-    found_by: str = Field(description="How the paper was found: europepmc, pubtator, or both")
+    found_by: str = Field(description="Every source that found the paper, comma-separated: europepmc (title or "
+                                      "abstract search), pubtator (full-text gene and variant annotations), "
+                                      "clinvar (cited by a COL4A1/COL4A2 ClinVar record)")
     gate_kept: bool | None = Field(description="The triage gate judged the paper worth reading; empty if not triaged")
     gate_reason: str = Field(description="The gate's one-line reason, machine-written")
     status: str = Field(description="extracted; kept_not_read (the gate kept it and no open full text exists to "

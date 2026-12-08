@@ -84,6 +84,42 @@
       "default": null,
       "title": "Claude Spend Usd"
     },
+    "clinvar_cited_pmids": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Clinvar Cited Pmids"
+    },
+    "clinvar_out_of_window": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Clinvar Out Of Window"
+    },
+    "clinvar_records": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Clinvar Records"
+    },
     "date_from": {
       "anyOf": [
         {

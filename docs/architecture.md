@@ -7,6 +7,7 @@ flowchart LR
   subgraph sources["External sources (rate-limited)"]
     EPMC["Europe PMC<br/>search · full text · references"]
     PT["PubTator 3<br/>annotations"]
+    CV["ClinVar<br/>cited papers"]
     EUT["NCBI E-utilities<br/>full-text fallback"]
   end
 
@@ -22,6 +23,7 @@ flowchart LR
 
   EPMC --> FETCH
   PT --> FETCH
+  CV --> FETCH
   EUT --> FETCH
   FETCH --> GATE
   GATE -- keep --> SNAP
@@ -36,7 +38,7 @@ Rejected candidates are still recorded in the snapshot and the ledger, with the 
 
 ## Stages
 
-**`fetch-papers`** searches Europe PMC (in date slices, recorded in `discovery.jsonl`) and PubTator 3 for a date window, takes the union of PMIDs, triages the candidates, and downloads open-access full text only for the ones that survive. For those it also fetches the article's file bundle, parses any supplementary tables, and transcribes figures where the text looks to be missing its variants. It writes `papers.jsonl`, the raw JATS XML and bundle members per paper, and a `manifest.json` recording the queries, window, counts, request totals, rate-limiter sleep and what the supplement and figure stages cost.
+**`fetch-papers`** searches Europe PMC (in date slices, recorded in `discovery.jsonl`) and PubTator 3 for a date window, adds the papers ClinVar's COL4A1 and COL4A2 records cite, takes the union of PMIDs, triages the candidates, and downloads open-access full text only for the ones that survive. For those it also fetches the article's file bundle, parses any supplementary tables, and transcribes figures where the text looks to be missing its variants. It writes `papers.jsonl`, the raw JATS XML and bundle members per paper, and a `manifest.json` recording the queries, window, counts, request totals, rate-limiter sleep and what the supplement and figure stages cost.
 
 **`extract`** sends each kept paper to Claude and stores one structured record per paper in the tracked `data/curated/extractions.jsonl`, naming the snapshot that holds its text, together with the served and requested model, effort, prompt version, schema version, token usage and a quote-grounding report. Papers already extracted at the current prompt version, requested model and text hash are skipped, so the command is safe to re-run; `--budget-usd` caps one run's spend.
 
@@ -54,7 +56,8 @@ Rejected candidates are still recorded in the snapshot and the ledger, with the 
 |---|---|
 | `http.py` | The only network client for non-Anthropic hosts. Per-host token bucket, serial requests, retry with backoff on 429 and 5xx, SQLite response cache, contact-bearing User-Agent. |
 | `sources/europepmc.py` | Search with cursor pagination, paper metadata including authors and affiliation, a prepared citation line, open-access full text, and the reference list for a paper. |
-| `sources/pubtator.py` | Entity-aware search, BioC annotations, and variant mentions normalised to a specific gene. |
+| `sources/pubtator.py` | Entity-aware search, BioC annotations, variant mentions normalised to a specific gene, and the search snippet's evidence of a carrier. |
+| `sources/clinvar.py` | The PubMed IDs that single-gene ClinVar records cite, through E-utilities. |
 | `sources/ncbi.py` | Full-text fallback via E-utilities when Europe PMC has no XML. |
 | `sources/fulltext.py` | JATS XML to plain text. Keeps table cells as rows, preserves tail text around removed inline elements, drops bibliographies and acknowledgements. Also owns the prompt layout, the labelled text regions grounding uses, the figure and supplement inventory, and the figure cost gate. |
 | `sources/supplements.py` | The article's file bundle: one streamed, size- and deadline-bounded request, ZIP member safety checks, and classification into figure renditions versus supplements. |

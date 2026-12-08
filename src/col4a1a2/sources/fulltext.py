@@ -50,6 +50,7 @@ class FigureRef:
     caption_title: str
     graphic_hrefs: list[str]              # content-type="image" first, thumbnails last
     cited_near_variant_text: bool
+    kind: str = "figure"                  # figure | table (a table published only as an image)
 
 
 @dataclass(frozen=True)
@@ -272,7 +273,7 @@ def jats_inventory(xml: bytes) -> tuple[list[FigureRef], list[SupplementRef]]:
 
     # Which figure ids are cited from a paragraph that discusses variants.
     variant_cited: set[str] = set()
-    for xref in root.xpath("//xref[@ref-type='fig']"):
+    for xref in root.xpath("//xref[@ref-type='fig' or @ref-type='table']"):
         rid = xref.get("rid") or ""
         if not rid:
             continue
@@ -304,6 +305,25 @@ def jats_inventory(xml: bytes) -> tuple[list[FigureRef], list[SupplementRef]]:
             caption_title=_text_of(title_el) if title_el is not None else "",
             graphic_hrefs=_graphic_hrefs(fig),
             cited_near_variant_text=bool(fig_id) and fig_id in variant_cited,
+        ))
+
+    # A table published as a picture has no text for `jats_to_text` to keep, so
+    # it is offered to the figure gate. One with any <table> markup is text.
+    for tw in root.iter("table-wrap"):
+        if tw.find(".//table") is not None or tw.find(".//graphic") is None:
+            continue
+        tw_id = tw.get("id") or ""
+        label_el = tw.find("label")
+        caption_el = tw.find("caption")
+        title_el = caption_el.find("title") if caption_el is not None else None
+        figures.append(FigureRef(
+            fig_id=tw_id,
+            label=_text_of(label_el) if label_el is not None else "",
+            caption=_text_of(caption_el) if caption_el is not None else "",
+            caption_title=_text_of(title_el) if title_el is not None else "",
+            graphic_hrefs=_graphic_hrefs(tw),
+            cited_near_variant_text=bool(tw_id) and tw_id in variant_cited,
+            kind="table",
         ))
 
     supplements: list[SupplementRef] = []

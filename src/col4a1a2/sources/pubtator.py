@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import logging
+import re
 
 from col4a1a2.http import PoliteClient
+from col4a1a2.patterns import SNIPPET_ANNOTATION, SNIPPET_CARRIER, SNIPPET_ELSEWHERE, SNIPPET_TMVAR
 
 log = logging.getLogger("col4a1a2")
 
@@ -26,7 +28,9 @@ def search(
     while True:
         resp = client.get(
             f"{BASE}/search/",
-            params={"text": text, "page_size": str(page_size), "page": str(page)},
+            # `size`, not `page_size`: measured 2026-11-04, the API ignores
+            # `page_size` and serves 10 per page, ten times the requests.
+            params={"text": text, "size": str(page_size), "page": str(page)},
             ttl=ttl,
         )
         data = resp.require_ok("PubTator search").json()
@@ -118,3 +122,33 @@ def gene_linked_variants(doc: dict, gene_ids: set[str] | set[int]) -> list[dict]
             out.append({"text": a.get("text"), "hgvs": inf.get("hgvs"),
                         "gene_id": str(inf.get("gene_id") or ""), "rsid": inf.get("rsid")})
     return out
+
+
+def snippet_carrier(snippets: list[str], gene_ids: set[str] | set[int]) -> bool:
+    """Does a search snippet show a person carrying a COL4A1/COL4A2 variant?
+
+    Either a variant tmVar tied to one of `gene_ids` in a human, written as
+    HGVS rather than an rs number; or a sentence that annotates the gene, talks
+    about patients or carriers, and is not about expression, association,
+    animals, tumours or the Alport genes.
+
+    Measured on the 2,797 papers triage had rejected: it flags 71, among them
+    15 of the 20 verified false negatives (11 of the 13 with an explicit
+    carrier). The 20 are cohort and diagnostic screens built around another
+    gene, whose abstracts never name ours, so no abstract-level rule could.
+    """
+    want = {str(g) for g in gene_ids}
+    gene = re.compile(r"@GENE_(" + "|".join(sorted(want)) + r")\b") if want else None
+    for t in snippets:
+        for m in SNIPPET_TMVAR.finditer(t):
+            fields = dict(kv.split(":", 1) for kv in m.group(1).split(";") if ":" in kv)
+            if (fields.get("CorrespondingGene") in want and fields.get("CorrespondingSpecies", "9606") == "9606"
+                    and "HGVS" in fields):
+                return True
+        if gene is None or not gene.search(t):
+            continue
+        words = SNIPPET_ANNOTATION.sub("", t)
+        if SNIPPET_CARRIER.search(words) and not SNIPPET_ELSEWHERE.search(words):
+            return True
+    return False
+
