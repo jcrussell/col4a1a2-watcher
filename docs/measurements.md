@@ -612,7 +612,34 @@ The samples differ, so the columns are context, not a paired comparison. The sub
 - **Disputes:** 7 of the 9 are `n_families` on carriers found by cohort screening, where the prompt's definition makes the count 0. One is an `n_tested` denominator, and one is a de novo call the paper attributes to parental mosaicism.
 - **Missed variants:** 124 of the 155 come from two papers. 30413629 has a transcribed figure listing about 70 variants without per-patient data. 38392956 has supplementary tables of previously published variants. Most of the rest are previously reported variants cited for context, or common SNPs.
 
-The 163 extracted papers with no records were not challenged here; for those, the challenge only looks for missed variants.
+**Paired comparison with the API reviewer.** The subagent reviewer reran on 25 papers the API reviewer had already judged on identical text and records: 82 records. 12 papers were picked because the API had not upheld everything there; the other 13 were drawn at random from the clean pool. The verdicts stay in the scratch directory and were not imported, because these records already have an API review.
+
+| API verdict | Subagent verdict | Records |
+|---|---|---|
+| upheld | upheld | 27 |
+| upheld | unverifiable | 2 |
+| unverifiable | unverifiable | 22 |
+| unverifiable | upheld | 27 |
+| disputed | disputed | 3 |
+| disputed | unverifiable | 1 |
+
+- **Overall:** agreement is 52/82, and missed variants overlap 16 of the API's 30 and the subagent's 26, with none invented.
+- **Leniency:** the subagent reviewer is more lenient, but in one specific way. It never upheld a record the API disputed. It upheld 27 of the 49 the API called unverifiable, and 25 of those are in one paper, 42099677. That paper's 38 records come mostly from a transcribed figure, and the API marked every one unverifiable; the subagent upheld 25, keeping unverifiable for the 13 whose labels the transcription itself flags as low confidence.
+- **Without 42099677:** the two reviewers agree on 39 of 44 records, and the disagreements run both ways (2 more lenient, 3 stricter).
+
+So the difference is a policy on figure-sourced records, not general laxity. Since `review_flags` already flags figure-sourced records, a subagent `upheld` on one would not make it confident anyway. That is evidence, not a decision. The rows stay out of `is_confident` until someone chooses otherwise.
+
+**The 163 papers with no records** were reviewed in a second pass: 36 subagents, up to 8 papers each, all imported and complete. For these papers the review can only report missed variants.
+
+- **Totals:** 151 missed variants were reported, all of them found verbatim in the source (none invented), from just 12 papers.
+- **Where they come from:** 134 of the 151 are from three secondary sources that re-list published variants. 35699195 is a systematic review whose supplementary tables lost their gene headings, so its 100 entries are assigned to COL4A1/COL4A2 only by inference. 36270382 is a cerebral palsy variant database with 21 entries, and 27794444 is a genotype-phenotype review with 13. The rest are common GWAS SNPs, variants cited from other papers, and two human glycine substitutions tested in zebrafish (41248836).
+- **What it means for the extraction:** no paper with a newly reported patient had a variant printed in its text that the extraction missed. So on this corpus, a zero-record extraction is an empty paper, not a total miss.
+
+The reviewers also named a gap that string-matching cannot see: variants that exist but are not in our text.
+- **Variants only in figures or supplements we did not read:** 35150448 reports 36 fetuses with COL4A1/COL4A2 variants, listed only in Figure 2 and Supporting information S1. 25590979 (Table S7), 37152446 (eTable 2) and 40290421 (Table S3) are the same kind. The parsed eTable 3 of 37495379 stops before its small-vessel rows, where its 40 COL4A2 carriers would be.
+- **Title-only records:** 30389176, 26967753, 33080177, 37481450, 41196254 and 42687455 are about familial retinal arteriolar tortuosity, a COL4A1 phenotype, and we hold only a title for each.
+
+These are the next coverage work, and none of them needs the API to find.
 
 ## Three loose ends from the coverage run (2026-11-05)
 
