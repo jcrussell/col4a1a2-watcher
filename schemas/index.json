@@ -109,6 +109,11 @@
     "model": "LabelSample",
     "schema": "schemas/sample.schema.json"
   },
+  "survey-audit.json": {
+    "format": "json",
+    "model": "SurveyAudit",
+    "schema": "schemas/survey-audit.schema.json"
+  },
   "triage.json": {
     "format": "json",
     "model": "TriageLabels",

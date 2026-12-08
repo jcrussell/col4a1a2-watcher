@@ -724,6 +724,48 @@ class ApiResponse(Row):
     response: Loose
 
 
+class SurveyPair(Row):
+    """One (variant, cited paper) pair from a survey's table, and what our records make of it."""
+
+    survey: str
+    gene: str | None
+    as_written: str
+    c: str | None
+    p: str | None
+    alt_c: str | None
+    rs: str | None
+    cnv: bool
+    ref_label: str | None
+    ref_citation: str
+    pmid: str
+    resolved_by: str
+    category: str
+    text_kind: Literal["full_text", "abstract_only", "title_only", "unknown"] | None
+    matched_record: str | None
+    hand_check: str | None
+    in_ledger: bool
+    title: str | None
+    found_in_extracted_text: list[str]
+    pool_key: list[str]
+
+
+class SurveyAudit(Row):
+    """`col4a1a2-dev survey`: three surveys' variant tables against our current records.
+
+    Written to data/validation/survey/ (gitignored). Holds designations and
+    citations only; `pairs` is the evidence, the rest tallies it.
+    """
+
+    about: str
+    extract_model: str
+    n_current_extractions: int
+    surveys: dict[str, Loose]
+    pooled: Loose
+    top_missing_texts: list[Loose]
+    unresolved_refs: list[Loose]
+    pairs: list[SurveyPair]
+
+
 class BatchRequest(Row):
     """One request in a batch: what `llm.call` would have archived it under."""
 
@@ -970,6 +1012,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "missed_labels.jsonl": MissedLabelRow,
     "paper_labels.jsonl": PaperLabelRow,
     "labels-page.json": LabelsPage,
+    "survey-audit.json": SurveyAudit,
 }
 
 # Files matched by suffix rather than name, one per call or per batch.

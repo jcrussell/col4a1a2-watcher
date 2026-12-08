@@ -1,0 +1,262 @@
+{
+  "$defs": {
+    "Loose": {
+      "additionalProperties": true,
+      "description": "Shapes owned by an upstream API or a parsed document.",
+      "properties": {},
+      "title": "Loose",
+      "type": "object"
+    },
+    "SurveyPair": {
+      "additionalProperties": false,
+      "description": "One (variant, cited paper) pair from a survey's table, and what our records make of it.",
+      "properties": {
+        "alt_c": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Alt C"
+        },
+        "as_written": {
+          "title": "As Written",
+          "type": "string"
+        },
+        "c": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "C"
+        },
+        "category": {
+          "title": "Category",
+          "type": "string"
+        },
+        "cnv": {
+          "title": "Cnv",
+          "type": "boolean"
+        },
+        "found_in_extracted_text": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Found In Extracted Text",
+          "type": "array"
+        },
+        "gene": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Gene"
+        },
+        "hand_check": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Hand Check"
+        },
+        "in_ledger": {
+          "title": "In Ledger",
+          "type": "boolean"
+        },
+        "matched_record": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Matched Record"
+        },
+        "p": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "P"
+        },
+        "pmid": {
+          "title": "Pmid",
+          "type": "string"
+        },
+        "pool_key": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Pool Key",
+          "type": "array"
+        },
+        "ref_citation": {
+          "title": "Ref Citation",
+          "type": "string"
+        },
+        "ref_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ref Label"
+        },
+        "resolved_by": {
+          "title": "Resolved By",
+          "type": "string"
+        },
+        "rs": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rs"
+        },
+        "survey": {
+          "title": "Survey",
+          "type": "string"
+        },
+        "text_kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "full_text",
+                "abstract_only",
+                "title_only",
+                "unknown"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Text Kind"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Title"
+        }
+      },
+      "required": [
+        "survey",
+        "gene",
+        "as_written",
+        "c",
+        "p",
+        "alt_c",
+        "rs",
+        "cnv",
+        "ref_label",
+        "ref_citation",
+        "pmid",
+        "resolved_by",
+        "category",
+        "text_kind",
+        "matched_record",
+        "hand_check",
+        "in_ledger",
+        "title",
+        "found_in_extracted_text",
+        "pool_key"
+      ],
+      "title": "SurveyPair",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The whole document survey-audit.json. `col4a1a2-dev survey`: three surveys' variant tables against our current records.",
+  "properties": {
+    "about": {
+      "title": "About",
+      "type": "string"
+    },
+    "extract_model": {
+      "title": "Extract Model",
+      "type": "string"
+    },
+    "n_current_extractions": {
+      "title": "N Current Extractions",
+      "type": "integer"
+    },
+    "pairs": {
+      "items": {
+        "$ref": "#/$defs/SurveyPair"
+      },
+      "title": "Pairs",
+      "type": "array"
+    },
+    "pooled": {
+      "$ref": "#/$defs/Loose"
+    },
+    "surveys": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Loose"
+      },
+      "title": "Surveys",
+      "type": "object"
+    },
+    "top_missing_texts": {
+      "items": {
+        "$ref": "#/$defs/Loose"
+      },
+      "title": "Top Missing Texts",
+      "type": "array"
+    },
+    "unresolved_refs": {
+      "items": {
+        "$ref": "#/$defs/Loose"
+      },
+      "title": "Unresolved Refs",
+      "type": "array"
+    }
+  },
+  "required": [
+    "about",
+    "extract_model",
+    "n_current_extractions",
+    "surveys",
+    "pooled",
+    "top_missing_texts",
+    "unresolved_refs",
+    "pairs"
+  ],
+  "title": "SurveyAudit",
+  "type": "object"
+}
