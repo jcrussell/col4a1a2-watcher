@@ -130,7 +130,7 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
                 "paper_type": r["extraction"].get("paper_type"),
                 "citation": meta.get("citation"), "year": (meta.get("first_pub_date") or "")[:4],
                 "quotes_grounded": v["as_written"] not in ungrounded,
-                "figure_sourced": v["as_written"] in (g.get("figure_sourced") or []),
+                "figure_sourced": rows_mod.is_figure_sourced(v, g),
                 "abstract_only": facts.get("abstract_only"),
                 "reviewer_verdict": verdict,
                 "reviewer_problem": ((verdict_by_key.get(key) or {}).get("problem")

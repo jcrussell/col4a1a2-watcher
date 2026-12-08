@@ -550,12 +550,15 @@ class RecordLabelRow(Row):
     written_at: str
 
 
+MISS_MAX = 120  # a designation, not a sentence
+
+
 class LabelMiss(Row):
     """A variant the person found that no record covers. `as_written` is the
     designation as the text writes it, never a sentence; offsets are code
     points, located by `col4a1a2-dev labels import`, never typed."""
 
-    as_written: str = Field(max_length=120)
+    as_written: str = Field(max_length=MISS_MAX)
     start: int
     end: int
     region: str
@@ -573,7 +576,11 @@ class MissedLabelRow(Row):
     # Records of this paper the person also found, searching without seeing
     # Claude's list: how thoroughly the paper was read, beside what Claude missed.
     found_records: list[str] = []
-    n_reported: int  # distinct misses the challenge reported, to score how many were real
+    # What the person typed for each entry that matched a record, so the match
+    # can be redone when matching improves. Absent on rows imported before
+    # 2026-12-08, whose matched entries were not kept.
+    found_as_written: list[str] | None = None
+    n_reported: int  # distinct variants the challenge reported missed that occur in the text
     annotated_at: str
     written_at: str
 
@@ -626,12 +633,8 @@ class PagePaper(Row):
     citation: str
     pmc_url: str
     pubmed_url: str
-    stratum: Literal["with_records", "without_records"]
     scope: Literal["abstract", "full_text"] = Field(description="What Claude read: the abstract only, or the "
                                                                 "full text; misses are sought in that much")
-    record_keys: list[str]
-    candidates: list[str] = Field(description="Variant-like strings in the text that no record covers, "
-                                              "and the challenge's reported misses")
 
 
 class LabelsPage(Row):
@@ -642,7 +645,6 @@ class LabelsPage(Row):
 
     about: str = Field(alias="_about")
     generated_from: str = Field(description="The sample's written_at")
-    phenotype_systems: dict[str, str] = Field(description="Each token and what it includes, as the model was told")
     judgments: list[str]
     records: list[PageRecord]
     papers: list[PagePaper]

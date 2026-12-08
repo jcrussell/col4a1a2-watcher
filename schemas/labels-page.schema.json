@@ -3,14 +3,6 @@
     "PagePaper": {
       "additionalProperties": false,
       "properties": {
-        "candidates": {
-          "description": "Variant-like strings in the text that no record covers, and the challenge's reported misses",
-          "items": {
-            "type": "string"
-          },
-          "title": "Candidates",
-          "type": "array"
-        },
         "citation": {
           "title": "Citation",
           "type": "string"
@@ -27,13 +19,6 @@
           "title": "Pubmed Url",
           "type": "string"
         },
-        "record_keys": {
-          "items": {
-            "type": "string"
-          },
-          "title": "Record Keys",
-          "type": "array"
-        },
         "scope": {
           "description": "What Claude read: the abstract only, or the full text; misses are sought in that much",
           "enum": [
@@ -42,14 +27,6 @@
           ],
           "title": "Scope",
           "type": "string"
-        },
-        "stratum": {
-          "enum": [
-            "with_records",
-            "without_records"
-          ],
-          "title": "Stratum",
-          "type": "string"
         }
       },
       "required": [
@@ -57,10 +34,7 @@
         "citation",
         "pmc_url",
         "pubmed_url",
-        "stratum",
-        "scope",
-        "record_keys",
-        "candidates"
+        "scope"
       ],
       "title": "PagePaper",
       "type": "object"
@@ -218,14 +192,6 @@
       "title": "Papers",
       "type": "array"
     },
-    "phenotype_systems": {
-      "additionalProperties": {
-        "type": "string"
-      },
-      "description": "Each token and what it includes, as the model was told",
-      "title": "Phenotype Systems",
-      "type": "object"
-    },
     "records": {
       "items": {
         "$ref": "#/$defs/PageRecord"
@@ -237,7 +203,6 @@
   "required": [
     "_about",
     "generated_from",
-    "phenotype_systems",
     "judgments",
     "records",
     "papers"

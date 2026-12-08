@@ -1,13 +1,12 @@
 <title>COL4A1/2 Record Review</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
 <style>
 /* Layout: one column, one record at a time; a compact bar to move through the queue; nothing floats over the content. */
 :root {
   --bg: #f6f7f9; --panel: #ffffff; --ink: #1b2230; --muted: #5d6779; --line: #dde1e8;
   --accent: #3a4fb8; --accent-ink: #ffffff; --mark: #fff1b8; --mark-ink: #1b2230;
   --ok: #1f7a4d; --bad: #a3303a; --soft: #eef0f5;
-  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #12151c; --panel: #1a1f29; --ink: #e5e8ef; --muted: #9aa3b5; --line: #2c3342;
@@ -54,9 +53,6 @@ form { display: grid; gap: 14px; }
 .count .hint { grid-column: 1 / -1; }
 @media (max-width: 480px) { .count { grid-template-columns: minmax(0, 160px) auto; } .count > .lbl { grid-column: 1 / -1; } }
 .kw { font-weight: 600; text-decoration: underline 2px var(--accent); text-underline-offset: 2px; }
-.systems { display: grid; gap: 6px; }
-.systems .choice { text-align: left; display: grid; gap: 2px; }
-.systems .choice small { font-size: 12px; opacity: .8; }
 .abst { font-size: 13px; padding: 5px 10px; }
 .count .abst { justify-self: start; }
 .stepper.off { opacity: .4; }
@@ -83,8 +79,6 @@ textarea { resize: vertical; }
 .msg.err { color: var(--bad); }
 .msg.ok { color: var(--ok); }
 .rec { font-family: var(--mono); font-size: 14px; overflow-wrap: anywhere; }
-.cands { display: flex; flex-wrap: wrap; gap: 6px; }
-.cands button { font-family: var(--mono); font-size: 12px; padding: 3px 8px; border-radius: 6px; border: 1px dashed var(--line); background: none; color: var(--ink); cursor: pointer; }
 .foot { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: space-between; }
 .foot button { font: inherit; font-size: 12px; background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -169,10 +163,19 @@ textarea { resize: vertical; }
     if (!db) { status("Saving in this browser only; download your labels when done.", "err"); return; }
     S.db = db;
     const timer = setTimeout(() => status("The label store is slow to answer; saving still works.", "err"), 10000);
+    // Labels saved in this browser while the store was unreachable: on the first answer, each one the store
+    // lacks, or holds an older version of, is written to it rather than dropped.
+    const local = { [REC]: { ...S.rec }, [PAP]: { ...S.pap } };
     const listen = (name, into) => db.collection(name).onSnapshot((snap) => {
       clearTimeout(timer);
       for (const k of Object.keys(into)) delete into[k];
       for (const d of snap.docs) into[d.id] = d.data();
+      for (const [id, doc] of Object.entries(local[name] || {})) {
+        if (!into[id] || String(into[id].annotated_at) < String(doc.annotated_at)) {
+          into[id] = doc; db.collection(name).doc(id).set(doc).catch(() => {});
+        }
+      }
+      delete local[name];
       status("Labels are saved as you go.", "ok");
       if (!S.dirty) render(); else renderBar();
     }, (e) => { clearTimeout(timer); status("Label store error (" + (e?.code || "unknown") + "); download your labels to keep them.", "err"); });
@@ -287,10 +290,10 @@ textarea { resize: vertical; }
   function renderRecord(r) {
     const saved = S.rec[r.record_key];
     const ab = new Set(saved?.abstained || []);
-    const d = S.draft = saved ? { ...saved, phenotype_systems: [...(saved.phenotype_systems || [])], abstained: ab,
+    const d = S.draft = saved ? { ...saved, abstained: ab,
         variant_ok: ab.has("variant") ? AB : saved.variant_ok,
         same_family_as_prior_report: ab.has("same_family_as_prior_report") ? AB : saved.same_family_as_prior_report }
-      : { judgment: null, variant_ok: null, hgvs_fix: "", phenotype_systems: [], same_family_as_prior_report: null, note: "", abstained: ab };
+      : { judgment: null, variant_ok: null, hgvs_fix: "", same_family_as_prior_report: null, note: "", abstained: ab };
     const setAb = (k, on) => { on ? d.abstained.add(k) : d.abstained.delete(k); S.dirty = true; };
     if (saved) {
       d.par = ab.has("inh_de_novo_confirmed") ? AB : saved.inh_de_novo_confirmed === 1 ? "none"
@@ -308,9 +311,9 @@ textarea { resize: vertical; }
     // One patient: did the paper test the parents, and if not, any other relative?
     // Several: a count for each.
     const inhBox = el("div", { id: "inhbox", class: "row" });
-    // The parents-then-relatives questions unless the count says several patients: almost every record has one,
-    // and the counts must not greet a record whose patient count is still blank.
-    const onePatient = () => { const n = parseCount($("n_probands")?.value ?? d.n_probands); return d.abstained.has("n_probands") || n === null || n <= 1; };
+    // The parents-then-relatives questions for one patient, and while the count is still blank, since almost
+    // every record has one. Any other count, or an abstention on it, asks for the counts instead.
+    const onePatient = () => { const n = parseCount($("n_probands")?.value ?? d.n_probands); return !d.abstained.has("n_probands") && (n === null || n === 1); };
     const relRow = () => el("div", { class: "row", id: "relrow", hidden: d.par !== "no" }, [
       el("div", { class: "lbl" }, ["Is the paper a case report about this one patient, or did it test or examine any other relatives? ",
         el("span", { class: "hint", text: "Relatives: siblings, children, grandparents. A patient found by screening a group, with no relative tested, is No. A family-history column alone doesn't count." })]),
@@ -362,7 +365,7 @@ textarea { resize: vertical; }
     if (d.variant_ok === AB) abst.push("variant");
     const doc = { record_key: r.record_key, judgment: d.judgment, variant_ok: d.variant_ok === AB ? null : d.variant_ok,
       hgvs_fix: d.variant_ok === false ? $("hgvs_fix").value.trim() : "",
-      n_probands: null, n_families: null, inh_de_novo_confirmed: null, inh_inherited: null, phenotype_systems: null, same_family_as_prior_report: null,
+      n_probands: null, n_families: null, inh_de_novo_confirmed: null, inh_inherited: null, same_family_as_prior_report: null,
       abstained: abst, note: $("note").value.trim(), annotated_at: now() };
     if (d.variant_ok === false && !doc.hgvs_fix) return err("Type the right gene and variant, or choose another answer above.");
     if (d.judgment === "ok") {
@@ -457,7 +460,9 @@ textarea { resize: vertical; }
 
   $("download").addEventListener("click", async () => {
     const keys = new Set(S.data.records.map((r) => r.record_key)), pm = new Set(S.data.papers.map((p) => p.pmid));
-    const data = JSON.stringify({ records: Object.values(S.rec).filter((d) => keys.has(d.record_key)), papers: Object.values(S.pap).filter((d) => pm.has(d.pmid)) }, null, 1);
+    // A paper saved by the first version of the page holds `misses`, not `found`; import reads only `found`.
+    const paper = ({ misses, ...d }) => (d.found || !misses ? d : { ...d, found: misses.map((m) => (typeof m === "string" ? m : m.as_written)).filter(Boolean) });
+    const data = JSON.stringify({ records: Object.values(S.rec).filter((d) => keys.has(d.record_key)), papers: Object.values(S.pap).filter((d) => pm.has(d.pmid)).map(paper) }, null, 1);
     const filename = "labels-" + now().slice(0, 10) + ".json";
     let dl = null; try { dl = await window.claude?.use?.("downloads"); } catch {}
     try {

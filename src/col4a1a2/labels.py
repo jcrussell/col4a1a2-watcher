@@ -49,7 +49,7 @@ from col4a1a2.extract import rows as rows_mod
 from col4a1a2.extract.challenge import record_key
 from col4a1a2.extract.schema import PHENOTYPE_SYSTEMS
 from col4a1a2.extract.verify import locate, locate_all, normalise
-from col4a1a2.normalize import designation_keys, load_answers, record_keys
+from col4a1a2.normalize import designation_keys, load_answers, record_keys, same_variant_groups, written_gene
 from col4a1a2.patterns import HGVS_LIKE
 from col4a1a2.sources.fulltext import TextRegion
 
@@ -77,7 +77,6 @@ RECALL_WITH = 13     # papers with records, read in full
 RECALL_WITHOUT = 7   # extracted papers with no record
 MIN_CANDIDATE = 5    # shorter matches ("c.1") are truncations, not designations
 CONTEXT_MAX = 1200   # characters of paragraph shown around a quote
-MISS_MAX = 120       # a designation, not a sentence
 
 ABOUT = ("Machine-extracted records, extracted from published papers by Claude, laid out for a person to "
          "spot-check; the spot-check rate is what this review measures. Each quote is shown with a short passage "
@@ -115,10 +114,6 @@ def current_records(st: Settings) -> dict[str, Record]:
             key = record_key(x["pmid"], i, v)
             out[key] = Record(key=key, pmid=x["pmid"], variant=v, extraction=x)
     return out
-
-
-def phenotypes(v: dict) -> list[str]:
-    return sorted(p.strip() for p in (v.get("phenotype_systems") or "").split(",") if p.strip())
 
 
 def _when(stamp: str) -> dt.datetime:
@@ -215,7 +210,7 @@ def sample(st: Settings, *, seed: int) -> dict:
     rnd.shuffle(published)
 
     def figure_sourced(r: Record) -> bool:
-        return r.variant["as_written"] in ((r.extraction.get("grounding") or {}).get("figure_sourced") or [])
+        return rows_mod.is_figure_sourced(r.variant, r.extraction.get("grounding") or {})
 
     rest = sorted(k for k in records if k not in set(published))
     groups = [[k for k in rest if records[k].pmid in recall],
@@ -367,12 +362,15 @@ class Exported:
     quotes: int = 0
     ungrounded: int = 0
     papers: int = 0
-    candidates: int = 0
+    hidden: int = 0  # records of recall papers, kept off the Records tab so the papers stay blind
 
 
 def page(st: Settings) -> tuple[dict, Exported]:
     """The review page's data. Claude's counts, inheritance and phenotypes are
-    never in it: the person enters them blind."""
+    never in it: the person enters them blind. Nor is anything that shows
+    Claude's list for a recall paper: its records stay off the Records tab
+    (their queue positions are kept, so labels already given still line up),
+    and the paper carries no record keys or candidate strings."""
     from col4a1a2.publish import gather
 
     s = load_sample(st)
@@ -384,10 +382,14 @@ def page(st: Settings) -> tuple[dict, Exported]:
 
     page_records = []
     queue = [("published", k) for k in s["published"]] + [("unpublished", k) for k in s["unpublished"]]
+    recall = set(s["recall_pmids"])
     for position, (stratum, key) in enumerate(queue):
         r, e = records.get(key), evidence.get(key)
         if r is None or e is None:
             out.stale += 1
+            continue
+        if r.pmid in recall:
+            out.hidden += 1
             continue
         p = _paper(st, r.extraction, cache)
         regions = _regions(p)
@@ -410,7 +412,6 @@ def page(st: Settings) -> tuple[dict, Exported]:
         })
         out.records += 1
 
-    challenges = _challenge(st)
     by_pmid = {x["pmid"]: x for x in rows_mod.latest_extractions(st.extractions, st.extract_model)}
     by_paper: dict[str, dict] = {}
     for e in evidence.values():
@@ -422,21 +423,15 @@ def page(st: Settings) -> tuple[dict, Exported]:
             out.stale += 1
             continue
         p = _paper(st, x, cache)
-        variants = x["extraction"].get("variants") or []
-        offered = candidates(p["text"], _regions(p), variants, reported_misses(x, challenges))
-        out.candidates += len(offered)
         pmc, pubmed = _urls(pmid, x.get("pmcid") or "")
         page_papers.append({
             "pmid": pmid, "citation": (by_paper.get(pmid) or {}).get("citation") or p.get("citation") or "",
             "pmc_url": pmc, "pubmed_url": pubmed,
-            "stratum": "with_records" if variants else "without_records",
             "scope": "full_text" if FULL_TEXT & {r.kind for r in _regions(p)} else "abstract",
-            "record_keys": [record_key(pmid, i, v) for i, v in enumerate(variants)],
-            "candidates": offered,
         })
         out.papers += 1
 
-    doc = {"_about": ABOUT, "generated_from": s["written_at"], "phenotype_systems": dict(PHENOTYPE_SYSTEMS),
+    doc = {"_about": ABOUT, "generated_from": s["written_at"],
            "judgments": list(schemas.JUDGMENTS), "records": page_records, "papers": page_papers}
     return doc, out
 
@@ -500,28 +495,45 @@ def _record_row(g: schemas.LabelsFileRecord, r: Record, now: str, errors: list[s
 
 
 def _miss_rows(g: schemas.LabelsFilePaper, x: dict, paper: dict, offered: list[str], reported: list[str],
-               keys: dict[str, set[str]], now: str, errors: list[str]) -> tuple[dict, dict] | None:
+               keys: dict[str, set[str]], genes: set[str], now: str, errors: list[str]) -> tuple[dict, dict] | None:
     """Sort what the person found into records they also found and misses.
     `keys` maps each of the paper's record keys to what it can be matched on
     (`normalize.record_keys`); an entry matching none is a miss, and a miss must
-    occur in the text as written."""
+    occur in the text as written. An entry that names no gene is read as the
+    gene of the paper's records; in a paper with records in both, as whichever
+    gene's records it matches, and it must name the gene if it matches both."""
     where = f"paper {g.pmid}"
     n_errors = len(errors)
     text, regions = paper["text"], _regions(paper)
-    offered_n = {normalise(c) for c in offered}
-    reported_n = {normalise(c) for c in reported}
+    default = next(iter(genes)) if len(genes) == 1 else None
+
+    def readings(c: str) -> list[set[str]]:
+        """A designation's keys under each gene it could be: the one it names,
+        the paper's one gene, or, in a paper with records in both, either."""
+        if default is None and genes and written_gene(c) is None:
+            return [designation_keys(c, gn) for gn in sorted(genes)]
+        return [designation_keys(c, default)]
+    offered_k = [set().union(*readings(c)) for c in offered]
+    reported_k = [set().union(*readings(c)) for c in reported]
     misses: dict[str, dict] = {}
     found: set[str] = set()
+    found_as_written: list[str] = []
     for m in g.found:
         name = normalise(m)
         if not name or name in misses:
             continue
-        if len(m) > MISS_MAX:
+        if len(m) > schemas.MISS_MAX:
             errors.append(f"{where}: an entry is {len(m)} characters; give the designation, not the sentence")
             continue
-        mine = designation_keys(m)
-        if hits := [k for k, ks in keys.items() if ks & mine]:
+        read = readings(m)
+        matched = [[k for k, ks in keys.items() if ks & mine] for mine in read]
+        if sum(bool(h) for h in matched) > 1:
+            errors.append(f"{where}: {m!r} matches records in both genes; name the gene, as in 'COL4A1 {m}'")
+            continue
+        mine = set().union(*read)
+        if hits := [k for h in matched for k in h]:
             found.update(hits)
+            found_as_written.append(m)
             continue
         hits = locate_all(m, text, regions)
         if not hits:
@@ -530,12 +542,16 @@ def _miss_rows(g: schemas.LabelsFilePaper, x: dict, paper: dict, offered: list[s
         start, end, region = hits[0]
         misses[name] = {"as_written": text[start:end], "start": start, "end": end,
                         "region": (f"{region.kind}:{region.label}" if region.label else region.kind) if region else "",
-                        "offered": name in offered_n, "reported": name in reported_n}
+                        "offered": any(ks & mine for ks in offered_k),
+                        "reported": any(ks & mine for ks in reported_k)}
     if len(errors) > n_errors:
         return None
+    # The challenge's reports that a person could have found: in the text, one per variant.
+    grounded = [ks for c, ks in zip(reported, reported_k) if locate_all(c, text, regions)]
     sha = x["text_sha256"]
     return ({"pmid": g.pmid, "text_sha256": sha, "misses": sorted(misses.values(), key=lambda m: m["start"]),
-             "found_records": sorted(found), "n_reported": len(reported_n),
+             "found_records": sorted(found), "found_as_written": found_as_written,
+             "n_reported": len(same_variant_groups(grounded)),
              "annotated_at": g.annotated_at, "written_at": now},
             {"pmid": g.pmid, "text_sha256": sha, "complete": g.complete, "note": g.note.strip(),
              "annotated_at": g.annotated_at, "written_at": now})
@@ -612,9 +628,10 @@ def import_labels(st: Settings, path: Path) -> Imported:
         p = _paper(st, x, cache)
         reported = reported_misses(x, challenges)
         offered = candidates(p["text"], _regions(p), x["extraction"].get("variants") or [], reported)
-        keys = {record_key(g.pmid, i, v): record_keys(v, answers)
-                for i, v in enumerate(x["extraction"].get("variants") or [])}
-        rows = _miss_rows(g, x, p, offered, reported, keys, now, errors)
+        variants = x["extraction"].get("variants") or []
+        keys = {record_key(g.pmid, i, v): record_keys(v, answers) for i, v in enumerate(variants)}
+        genes = {v["gene"] for v in variants if v.get("gene")}
+        rows = _miss_rows(g, x, p, offered, reported, keys, genes, now, errors)
         if rows:
             missed, paper = rows
             if fresh(missed, have_missed, _paper_key(missed), f"{where} misses"):
@@ -734,6 +751,7 @@ def score(st: Settings) -> dict:
     missed = _newest(jsonl.read(st.labels_dir / MISSED), _paper_key)
     papers = _newest(jsonl.read(st.labels_dir / PAPERS), _paper_key)
     by_pmid = {x["pmid"]: x for x in rows_mod.latest_extractions(st.extractions, st.extract_model)}
+    answers = load_answers(st.normalized)
     found = miss_offered = miss_not = reported_real = reported_offered = 0
     reader_found = reader_of = supplement_only = 0
     done, waiting, listed = [], [], []
@@ -752,17 +770,19 @@ def score(st: Settings) -> dict:
         scope = "full_text" if FULL_TEXT & {r.kind for r in regions} else "abstract"
         by_scope[scope] = by_scope.get(scope, 0) + 1
         got = set(row["found_records"]) & {r.key for r in mine}
-        found += len(got)
+        # Two records of one variant (two families, say) are one variant found.
+        found += len(same_variant_groups([record_keys(r.variant, answers) for r in mine if r.key in got]))
         for r in mine:
             if r.key not in got and _supplement_only(r, text["text"], regions):
                 supplement_only += 1
                 continue
             reader_of += 1
             reader_found += r.key in got
-        distinct: dict[str, dict] = {}
-        for m in row.get("misses") or []:
-            distinct.setdefault(normalise(m["as_written"]), m)
-        for m in distinct.values():
+        ms = row.get("misses") or []
+        genes = {r.variant.get("gene") for r in mine} - {None}
+        default = next(iter(genes)) if len(genes) == 1 else None
+        for group in same_variant_groups([designation_keys(m["as_written"], default) for m in ms]):
+            m = ms[group[0]]
             listed.append([pmid, m["as_written"]])
             miss_offered += m["offered"]
             miss_not += not m["offered"]

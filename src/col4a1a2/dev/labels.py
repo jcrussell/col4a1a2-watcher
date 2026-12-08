@@ -88,7 +88,8 @@ def main(argv: list[str] | None = None) -> int:
                   f"{len(s['recall_pmids'])} papers to read in full -> {st.labels_dir / labels.SAMPLE}")
         elif a.verb == "export":
             c = labels.export(st, Path(a.out) if a.out else None)
-            print(f"{c.records} records and {c.papers} papers ({c.candidates} candidate strings) -> {c.path}")
+            print(f"{c.records} records and {c.papers} papers -> {c.path}; {c.hidden} records of recall papers "
+                  "kept off the Records tab, so the papers stay blind")
             print(f"{c.quotes - c.ungrounded} of {c.quotes} quotes shown with context; {c.ungrounded} could not be "
                   f"placed in the text. {c.stale} queued items no longer current, left out.")
             print(f"publish {PAGE} beside it as the review page (docs/review.md)")

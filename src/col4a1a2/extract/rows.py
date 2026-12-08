@@ -91,10 +91,15 @@ def reviewer_verdict(key: str, challenge: dict | None) -> str:
     return "not reviewed"
 
 
+def is_figure_sourced(variant: dict, grounding: dict) -> bool:
+    """Grounded only in a model's transcription of a figure, never in text."""
+    return variant["as_written"] in (grounding.get("figure_sourced") or [])
+
+
 def review_flags(variant: dict, grounding: dict, verdict: str, *, duplicate: bool = False) -> list[str]:
     """Why a record needs a human, or nothing. The review queue and the release share this."""
     flags = []
-    if variant["as_written"] in (grounding.get("figure_sourced") or []):
+    if is_figure_sourced(variant, grounding):
         flags.append("figure-sourced")
     if variant.get("confidence") == "low":
         flags.append("low-confidence")

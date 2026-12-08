@@ -49,6 +49,21 @@
       "title": "Annotated At",
       "type": "string"
     },
+    "found_as_written": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Found As Written"
+    },
     "found_records": {
       "default": [],
       "items": {

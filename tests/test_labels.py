@@ -14,7 +14,6 @@ from col4a1a2.dev import main
 from col4a1a2.digest import sha256_text
 from col4a1a2.extract.challenge import record_key
 from col4a1a2.extract.rows import records_digest_for
-from col4a1a2.extract.schema import PHENOTYPE_SYSTEMS
 from col4a1a2.ledger import Ledger
 
 TEXT_1 = ("TITLE: A family with \U0001d441 = 2 carriers\n\nBODY:\nWe found two unrelated probands carrying "
@@ -116,14 +115,13 @@ def test_the_paper_with_most_records_is_kept_out_of_recall(world):
 
 
 def test_the_page_data_follows_the_contract(world, tmp_path):
-    st, keys = _ready(world, both=True)
+    st, keys = _ready(world)
     c = labels.export(st, tmp_path / "page.json")
     doc = json.loads((tmp_path / "page.json").read_text())
     schemas.LabelsPage.model_validate(doc)
-    assert set(doc) == {"_about", "generated_from", "phenotype_systems", "judgments", "records", "papers"}
+    assert set(doc) == {"_about", "generated_from", "judgments", "records", "papers"}
     assert "Machine-extracted" in doc["_about"] and "not clinical advice" in doc["_about"]
     assert doc["generated_from"] == labels.load_sample(st)["written_at"]
-    assert doc["phenotype_systems"] == PHENOTYPE_SYSTEMS
     assert doc["judgments"] == ["ok", "not_a_carrier_record", "duplicate", "unresolvable"]
     assert [r["record_key"] for r in doc["records"]] == labels.load_sample(st)["published"]
     assert [r["position"] for r in doc["records"]] == [0, 1]
@@ -138,13 +136,18 @@ def test_the_page_data_follows_the_contract(world, tmp_path):
     assert q["quote"] in q["context"] and q["context"] in TEXT_1 and not q["context"].startswith("TITLE")
     ungrounded = next(r for r in doc["records"] if r["record_key"] == keys[1])["quotes"][1]
     assert ungrounded == {"quote": "not in the text", "context": "", "table_caption": "", "table_header": "", "table_row": ""}
-    assert c.records == 2 and c.quotes == 4 and c.ungrounded == 1 and c.papers == 2
-    papers = {p["pmid"]: p for p in doc["papers"]}
-    assert papers["1"]["stratum"] == "with_records" and papers["1"]["record_keys"] == keys
-    assert papers["1"]["candidates"] == []  # every variant-like string is a record's
-    assert papers["2"] == {"pmid": "2", "citation": "", "pmc_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC2/",
-                           "pubmed_url": "https://pubmed.ncbi.nlm.nih.gov/2/", "stratum": "without_records",
-                           "scope": "full_text", "record_keys": [], "candidates": ["p.Gly624Asp"]}
+    assert c.records == 2 and c.quotes == 4 and c.ungrounded == 1 and c.papers == 1 and c.hidden == 0
+    assert doc["papers"] == [{"pmid": "2", "citation": "", "pmc_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC2/",
+                              "pubmed_url": "https://pubmed.ncbi.nlm.nih.gov/2/", "scope": "full_text"}]
+
+
+def test_a_recall_paper_s_records_stay_off_the_page(world, tmp_path):
+    """Reading a recall paper blind means not having seen Claude's records for it."""
+    st, _ = _ready(world, both=True)
+    c = labels.export(st, tmp_path / "page.json")
+    doc = json.loads((tmp_path / "page.json").read_text())
+    assert doc["records"] == [] and c.hidden == 2
+    assert "c.1537G>A" not in json.dumps(doc["papers"])
 
 
 def test_the_page_never_shows_claude_s_counts(world, tmp_path):
@@ -422,6 +425,36 @@ def test_designation_keys_compare_spellings():
     assert k("c.4150+1(IVS46)G>T") & k("（NM_001845）c.4150+1（IVS46）G＞T") & k("c.4150+1G>T")
 
 
+def test_designation_keys_carry_the_gene():
+    from col4a1a2.normalize import designation_keys as k
+    assert not k("p.G1239R", "COL4A1") & k("p.G1239R", "COL4A2"), "one change in two genes is two variants"
+    assert k("COL4A2 p.G1239R") & k("p.Gly1239Arg", "COL4A2") and not k("COL4A2 p.G1239R") & k("p.G1239R", "COL4A1")
+    assert k("p.G1239R") & k("p.Gly1239Arg") and not k("p.G1239R") & k("p.G1239R", "COL4A1"), "no gene: '?' only"
+
+
+def test_designation_keys_read_unprefixed_and_bracketed_forms():
+    from col4a1a2.normalize import designation_keys as k
+    assert k("3715G>A") & k("c.3715G>A") and k("Gly1239Arg") & k("p.G1239R")
+    both = k("c.2662G>A (p.Gly888Arg)")
+    assert both & k("c.2662G>A") and both & k("p.G888R")
+
+
+def test_designation_keys_skip_forms_that_name_no_change():
+    from col4a1a2.normalize import designation_keys as k
+    for s in ("p.?", "p.(=)", "p.Met1?"):
+        assert {x for x in k(s) if ":=" not in x} == set(), s
+    assert not k("c.1A>G, p.?") & k("c.2T>C, p.?"), "two start-loss changes are not one variant"
+    assert {x for x in k("G1580A") if ":=" not in x} == set(), "a base change or a protein change: unkeyed"
+    assert k("G1580R") & k("p.Gly1580Arg")
+
+
+def test_variants_named_twice_are_counted_once():
+    from col4a1a2.normalize import designation_keys as k
+    from col4a1a2.normalize import same_variant_groups
+    groups = same_variant_groups([k("c.3715G>A"), k("p.G1239R"), k("c.3715G>A, p.G1239R"), k("c.100C>T")])
+    assert sorted(map(sorted, groups)) == [[0, 1, 2], [3]]
+
+
 def test_a_blind_paper_scores_without_record_labels(world, tmp_path):
     st, _ = _ready(world, both=True)
     labels.import_labels(st, _file(tmp_path, [], [_paper("1", ["c.2000C>T"]), _paper("2", [], complete=False)]))
@@ -484,3 +517,15 @@ def test_the_labels_verbs_end_to_end(world, tmp_path, capsys, monkeypatch):
     assert main(["labels", "import", str(path)]) == 0
     assert main(["labels", "score", "--json"]) == 0
     assert '"precision": 0.5' in capsys.readouterr().out
+
+
+def test_an_entry_matches_only_records_of_its_gene_and_is_kept_as_typed(world, tmp_path):
+    """Paper 1 has COL4A1 c.1537G>A and COL4A2 c.2000C>T. An entry without a gene
+    finds whichever gene's record it matches; one naming the other gene finds none."""
+    st, keys = _ready(world, both=True)
+    labels.import_labels(st, _file(tmp_path, [], [_paper("1", ["c.2000C>T"]), _paper("2")]))
+    row = next(r for r in jsonl.read(st.labels_dir / labels.MISSED) if r["pmid"] == "1")
+    assert row["found_records"] == [keys[1]] and row["found_as_written"] == ["c.2000C>T"]
+    with pytest.raises(labels.LabelsError, match="does not occur"):
+        labels.import_labels(st, _file(tmp_path, [], [_paper("1", ["COL4A1 c.2000C>T"],
+                                                             annotated_at="2026-12-02T11:00:00Z")]))

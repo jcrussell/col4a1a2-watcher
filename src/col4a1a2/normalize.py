@@ -86,12 +86,17 @@ def clean_p(s: str | None) -> str | None:
     return s.replace("*", "Ter")
 
 
-# A person's typed designation may hold several forms ("c.3715G>A, p.G1239R"), a
-# gene name, spaces inside a change ("c.3715 G > A"), trailing words ("het"), a
-# bare one-letter change ("G1580R") or a dash for an HGVS range.
-_PIECES = re.compile(r"[,;/]|\s+(?=[cpg]\.)")
-_GENE = re.compile(r"\bCOL4A[12]\b\s*:?\s*", re.IGNORECASE)
+# A person's typed designation may hold several forms ("c.3715G>A, p.G1239R",
+# "c.2662G>A (p.Gly888Arg)"), a gene name, spaces inside a change ("c.3715 G > A"),
+# trailing words ("het"), a bare one-letter change ("G1580R"), a change without
+# its prefix ("3715G>A", "Gly1239Arg") or a dash for an HGVS range.
+_PIECES = re.compile(r"[,;/]|\s*\(\s*(?=p\.)|\s+(?=[cpg]\.)")
+_GENE = re.compile(r"\bCOL4A([12])\b\s*:?\s*", re.IGNORECASE)
 _BARE_P = re.compile(r"^([ACDEFGHIKLMNPQRSTVWY])(\d+)([ACDEFGHIKLMNPQRSTVWY*X])$")
+_BARE_C = re.compile(r"^\d+(?:[+-]\d+)?(?:_\d+(?:[+-]\d+)?)?(?:[ACGT]>[ACGT]|del|dup|ins|inv)", re.IGNORECASE)
+_BARE_P3 = re.compile(r"^(?:{})\d+".format("|".join(sorted(set(AA3.values())))))
+# Protein forms that name no particular change: unknown, synonymous, start lost.
+_NO_PROTEIN_CHANGE = re.compile(r"^p\.(?:\?|=|Met1\?|0\??)$", re.IGNORECASE)
 _DASHES = str.maketrans({c: "-" for c in "\u2010\u2011\u2012\u2013\u2014\u2015\u2212"})
 # A range ("c.4582-4586dup"), unlike an intronic offset ("c.3635-3C>T"), ends in an
 # indel, so only a dash between two positions followed by one becomes HGVS's "_".
@@ -101,37 +106,83 @@ _IVS = re.compile(r"\(\s*(?:IVS\s*\d+|N[MRGCP]_\d+(?:\.\d+)?)\s*\)", re.IGNORECA
 _RANGE = re.compile(r"(?<=\d)-(?=\d+(?:[+-]\d+)?(?:del|dup|ins|inv))", re.IGNORECASE)
 
 
-def designation_keys(s: str | None) -> set[str]:
+def written_gene(s: str | None) -> str | None:
+    """The gene a designation names, if it names exactly one of ours."""
+    genes = {f"COL4A{m.group(1)}" for m in _GENE.finditer(unicodedata.normalize("NFKC", s or ""))}
+    return genes.pop() if len(genes) == 1 else None
+
+
+def designation_keys(s: str | None, gene: str | None = None) -> set[str]:
     """Every coding or protein change a written designation names, in one
     comparable form (`clean_c`, `clean_p`, casefolded), plus the whole text
     without spaces, so two spellings of the same change compare equal and an
-    identical genomic position does too. A c. form and a p. form never match
-    each other here; `record_keys` adds the other form from Ensembl's answer."""
+    identical genomic position does too. Each key carries its gene: the one the
+    text names, else `gene`, else "?", which matches only another "?". The
+    same change in COL4A1 and COL4A2 never compares equal. A c. form and a p.
+    form never match each other here; `record_keys` adds the other form from
+    Ensembl's answer. Forms that name no change (`p.?`, `p.=`, `p.Met1?`) and
+    a bare change whose letters could be bases (`G1580A`) are not keyed."""
     s = unicodedata.normalize("NFKC", s or "")  # full-width brackets and signs, as some papers write them
+    g = (written_gene(s) or gene or "?").upper()
     s = _GENE.sub("", _IVS.sub("", s.translate(_DASHES)).strip())
-    out = {"=" + re.sub(r"\s+", "", s).casefold()} if s else set()
+    keys = {"=" + re.sub(r"\s+", "", s).casefold()} if s else set()
     for piece in _PIECES.split(s):
         piece = re.sub(r"\s*>\s*", ">", piece.strip())
         piece = re.sub(r"(?<=\d)\s+(?=[ACGTacgt]>)", "", piece)
         piece = _RANGE.sub("_", piece.split()[0] if piece.split() else "")
-        if _BARE_P.match(piece):
+        if piece.startswith("p.") and piece.count(")") > piece.count("("):
+            piece = piece[:piece.rindex(")")]  # "c.X (p.Y)": the bracket closed after the split
+        if m := _BARE_P.match(piece):
+            if m.group(1) in "ACGT" and m.group(3) in "ACGT":
+                continue  # G1580A: a protein change or an old-style base change; nobody can tell
+            piece = "p." + piece
+        elif _BARE_C.match(piece):
+            piece = "c." + piece
+        elif _BARE_P3.match(piece):
             piece = "p." + piece
         for key in (clean_c(piece), clean_p(piece)):
-            if key:
-                out.add(key.casefold())
-    return out
+            if key and not _NO_PROTEIN_CHANGE.match(key):
+                keys.add(key.casefold())
+    return {f"{g}:{k}" for k in keys}
+
+
+def same_variant_groups(key_sets: list[set[str]]) -> list[list[int]]:
+    """Indices grouped so that two whose keys overlap, directly or through a
+    third, share a group: how many distinct variants a list of designations or
+    records names."""
+    parent = list(range(len(key_sets)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    owner: dict[str, int] = {}
+    for i, ks in enumerate(key_sets):
+        for k in ks:
+            if k.split(":", 1)[1].startswith("="):
+                continue  # identical text is evidence of a match, not of identity across records
+            if k in owner:
+                parent[find(i)] = find(owner[k])
+            else:
+                owner[k] = i
+    groups: dict[int, list[int]] = {}
+    for i in range(len(key_sets)):
+        groups.setdefault(find(i), []).append(i)
+    return list(groups.values())
 
 
 def record_keys(v: dict, answers: dict[str, dict]) -> set[str]:
     """What a record can be matched on: its own designations, and the coding and
     protein change Ensembl returned for any of its queries."""
+    gene = v.get("gene")
     out = set()
     for f in ("as_written", "hgvs_c", "hgvs_p"):
-        out |= designation_keys(v.get(f))
+        out |= designation_keys(v.get(f), gene)
     for q in queries_for(v):
         a = answers.get(query_key(q)) or {}
         if a.get("status") == "ok":
-            out |= designation_keys(a.get("hgvs_c")) | designation_keys(a.get("hgvs_p"))
+            out |= designation_keys(a.get("hgvs_c"), gene) | designation_keys(a.get("hgvs_p"), gene)
     return out
 
 
