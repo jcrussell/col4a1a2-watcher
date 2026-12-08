@@ -137,7 +137,15 @@
       "type": "string"
     },
     "usage": {
-      "$ref": "#/$defs/ChallengeUsage"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ChallengeUsage"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "written_at": {
       "title": "Written At",
@@ -153,8 +161,7 @@
     "text_sha256",
     "records_digest",
     "challenge_prompt_version",
-    "extract_prompt_version",
-    "usage"
+    "extract_prompt_version"
   ],
   "title": "ChallengeRow",
   "type": "object"

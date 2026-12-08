@@ -251,6 +251,15 @@ def check(challenge: PaperChallenge, records: list[dict], source_text: str) -> C
     return rep
 
 
+def user_content(pmid: str, source_text: str, records: list[dict]) -> str:
+    payload = json.dumps(records, ensure_ascii=False, indent=1)
+    return (
+        f"PMID: {pmid}\n\n=== PAPER TEXT START ===\n{source_text}\n=== PAPER TEXT END ===\n\n"
+        f"=== RECORDS TO REVIEW ({len(records)}) ===\n{payload}\n=== RECORDS END ===\n\n"
+        f"Return exactly {len(records)} verdicts, one per record_key above."
+    )
+
+
 def challenge_paper(client, *, pmid: str, source_text: str, records: list[dict],
                     model: str, effort: str | None = None,
                     max_tokens: int = MAX_CHALLENGE_TOKENS, archive=None,
@@ -263,12 +272,7 @@ def challenge_paper(client, *, pmid: str, source_text: str, records: list[dict],
     from col4a1a2.extract.llm import call, system_block
 
     eff = effort or effort_for(len(records))
-    payload = json.dumps(records, ensure_ascii=False, indent=1)
-    user = (
-        f"PMID: {pmid}\n\n=== PAPER TEXT START ===\n{source_text}\n=== PAPER TEXT END ===\n\n"
-        f"=== RECORDS TO REVIEW ({len(records)}) ===\n{payload}\n=== RECORDS END ===\n\n"
-        f"Return exactly {len(records)} verdicts, one per record_key above."
-    )
+    user = user_content(pmid, source_text, records)
     reply = call(
         client, site="challenge", model=model, effort=eff, max_tokens=max_tokens,
         system=system_block(SYSTEM), messages=[{"role": "user", "content": user}],
@@ -299,7 +303,7 @@ class ChallengeCache(KeyedCache):
                            refresh=refresh)
 
     def put(self, *, pmid: str, text_sha256: str, records_digest: str,
-            challenge: PaperChallenge, report: ChallengeReport, usage: dict,
+            challenge: PaperChallenge, report: ChallengeReport, usage: dict | None,
             provenance: dict) -> dict:
         return self.store({
             "pmid": pmid,

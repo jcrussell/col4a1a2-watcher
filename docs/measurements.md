@@ -569,3 +569,47 @@ The PubTator abstract-linked variant, which overrode the model, kept 47 papers t
 | Bundle download timed out | 7 | small | deadline raised to 180 s |
 
 Two known limitations were stale: the 48 title-only papers had all been extracted (3 records, none confident), and no body figure is lost to TIFF, since every one has a JPG or WebP rendition.
+
+## Extraction by Claude Code subagents while API credit ran out (2026-11-05)
+
+Credit ran out with 34 kept papers unextracted. To keep working, `export-inputs` writes each paper's system prompt, output schema and user message (the same `user_content` the API receives), Claude Code subagents answer them, and `import-extractions` grounds the answers and stores them under `requested_model = "claude-code-subagent"`. That label makes them a comparison model like `extract --model X`. They never become current, never reach the ledger, and never enter the table. They have no usage, stop reason, archived response or effort setting, and `served_model` is what the session reported rather than what an API response named.
+
+**Pilot.** 15 papers that already had current API extractions on identical text were stratified by size: 2 abstract-only, 2 full texts with no variants, 6 with 1-3 variants, 3 with 4-9, and 2 with 10 or more (seed 20261105). Each subagent read one paper in its own context. It never saw the API answer and was not allowed to check quotes with tools. Agreement against the API rows:
+
+| | Agreement |
+|---|---|
+| `paper_type`, `has_variant_level_data` | 15/15 |
+| Variant set | 74/74 on both sides; none missed and none extra. One paper gives only GRCh37 coordinates and was matched by position. |
+| `variant_type` | 74/74 |
+| Probands, families, tested, the four inheritance counts | 566/566 |
+| `n_total_carriers` | 56/74. All 18 disagreements are the API leaving it null and the subagent inferring a number; the schema says null. |
+| Phenotype systems | 69/74. In one cohort the subagent counted the cohort's entry criterion (white-matter lesions) as `small_vessel` for four carriers; in one case report the subagent left `small_vessel` off. |
+| Quotes grounded | Subagents 165/165, API 161/161 |
+
+Both sides are Opus 5.5 reading the same input, so this measures reproducibility, not accuracy. The sample also excludes the two papers the API declined mid-output. The backlog prompts therefore add one sentence, restating the schema's own rule that `n_total_carriers` is null unless stated. One subagent wrote a throwaway formatting script against instructions; it checked no quotes. The API cost of the 15 papers was about $2.30; the subagents used about 955k tokens on the Claude Code plan.
+
+**Backlog.** `export-inputs` found 34 papers. The 27 abstract-only papers went to three subagents, nine each; each of the 7 full texts got its own subagent. Every answer validated, grounded and imported (`import-extractions`, 0 rejected). The pilot's 15 answers were imported under the same label, so the comparison can be reproduced from tracked files.
+
+- **The 27 abstracts:** none reports a variant in a named individual. Most are off-topic hits: guidelines, other collagens, linkage studies done before the genes were known. Three need full text to rule out: 16374828, a COL4A1 porencephaly family whose variant is named only in an earlier paper; 20805207 and 7605270, which have a title and nothing else.
+- **The 7 full texts:** six have no new variant-level data (three reviews, a methods paper, a case report with no genetic testing, and a functional study). One variant comes from 40629513: COL4A2 c.4951C>T (p.Arg1651Cys) in one family, with 5/5 quotes grounded.
+- **The two papers the API declined mid-output:** both were answered without a refusal. 39216230 gave no records; 40629513 is the one above.
+
+The ledger still reports these papers as kept but not extracted, which is correct: the configured model has not extracted them. The ledger's backlog of 35 and the export of 34 differ for two reasons. Four exported papers have a ledger extraction on older, shorter text. Five ledger papers (36090564, 39305096, 36360323, 41178378, 39558648) were kept in 2026-10-30 snapshots and are absent from 2026-11-04-coverage, which is worth investigating as a discovery question.
+
+**Challenge.** None of the 243 API extractions on the coverage snapshot had been challenged, because the fetch changed their text and a challenge is keyed on text. `export-challenges --records some` exported the 80 papers that have records (263 records). 29 subagents reviewed them, one to six papers each, packed to about 140k characters per agent, plus one for the backlog's single record. `import-challenges` ran `challenge.check` on every answer. All 81 were complete, and none was rejected.
+
+| | Subagent reviewer, these 81 papers | API reviewer, 210 earlier papers with records |
+|---|---|---|
+| Records | 264 | 435 |
+| Upheld | 245 (92.8%) | 370 (85.1%) |
+| Disputed, quote grounded | 9 | 7 |
+| Unverifiable | 10 (3.8%) | 58 (13.3%) |
+| Fabricated refutations | 0 | 0 |
+| Missed variants, grounded / invented | 155 / 0 | 167 / 1 |
+
+The samples differ, so the columns are context, not a paired comparison. The subagent reviewer calls far fewer records unverifiable, which would make it the more lenient reviewer if the samples were alike. That has not been measured, and it is the reason these rows stay out of `is_confident`. Had they counted, 145 of the 263 records would be confident.
+
+- **Disputes:** 7 of the 9 are `n_families` on carriers found by cohort screening, where the prompt's definition makes the count 0. One is an `n_tested` denominator, and one is a de novo call the paper attributes to parental mosaicism.
+- **Missed variants:** 124 of the 155 come from two papers. 30413629 has a transcribed figure listing about 70 variants without per-patient data. 38392956 has supplementary tables of previously published variants. Most of the rest are previously reported variants cited for context, or common SNPs.
+
+The 163 extracted papers with no records were not challenged here; for those, the challenge only looks for missed variants.
