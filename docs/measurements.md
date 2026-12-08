@@ -834,3 +834,40 @@ c2 verdicts over the 514 current records are 267 upheld, 245 unverifiable and 2 
 **One dispute is the rubric's fault, not the record's.** 39350129: both parents tested negative but "paternity/maternity testing was not performed", and the extraction prompt says that is `inh_de_novo_assumed`, never confirmed. c2's de novo rule lacks that exception and disputed a record that followed the extraction prompt. The other dispute, 37237429:1 (an ACMG PS2 code read as confirmed de novo), follows the rulings. The two prompts state de novo separately; a future c3 should take the definition from the extraction prompt rather than restate it. One held-back record does not justify a ~$15 re-run on its own.
 
 Machine-reviewed; the API review is calibrated against subagent runs, not yet against human labels. For research use; not clinical advice.
+
+## First record labels: 50 published records (2026-12-05)
+
+One person, not a clinical geneticist, labeled the first 50 records of the seed-42 published queue on the review page (`labels/sample.json`, `labels/record_labels.jsonl`). The questions changed during the first 20: organ systems were dropped, and inheritance and families were recast as "did the paper test the parents?" and "is it a case report, or were other relatives tested or examined?". Records 1-20 were then revised with Claude Code explaining terms and rules, having seen Claude's answers, so their labels are not independent. Records 21-50 were labeled under the final questions with no coaching.
+
+| | records | judged ok, every question answered | every field agrees with Claude |
+|---|---|---|---|
+| 21-50, blind | 30 | 25 | 16 (64%) |
+| 1-50, after revision | 50 | 42 | 28 (67%, 95% 52-79%) |
+
+**Adjudication.** Claude Code read every disagreement in 21-50 against the quotes and the text. In none of the 13 records was Claude's record contradicted by the text under the rules. The label disagreements came from: a three-family record labeled as one patient; "both parents had the wild-type genotype" read as inherited; "DNMs" and a 256-trio study not read as tested parents; "variant absent in several other family members" read as inherited; "one sporadic patient" read as three; case reports and screened cohort carriers given the wrong family count; and a "de novo" deletion with no parental testing described, labeled confirmed. One more exposed a gap in the page, not an error: when one parent tested negative and the other was unavailable, no parents answer fits, and a tested parent did not count toward families.
+
+**One confirmed Claude error in 50**, found in the first 20: 40932096 studies somatic variants in aneurysm walls, so its carrier record is not a germline carrier. The c2 review upheld it. Counting adjudicated labels, that is 46 of 47 judged records right (95% interval 89-100%). That figure rests on Claude Code's adjudication, not on independent labels.
+
+**What this says about the method.** A non-specialist reading quotes is not a better reference than the extraction for counts and inheritance: the papers write them in field shorthand ("m" in a segregation column, "DNM", "PS2", trio studies) that the labeler needed explained, and the explanation came from a model that had seen Claude's answer. Record labeling stopped at 50. A credible published precision needs a reviewer who reads the shorthand unaided; the recall papers, which measure what Claude misses, are a better use of non-specialist time.
+
+Machine-extracted; spot-checked by one non-specialist on 50 records as described above. For research use; not clinical advice.
+
+## First recall labels: 14 papers read blind (2026-12-08)
+
+The same non-specialist read 14 of the 20 sampled recall papers (`labels/paper_labels.jsonl`, `labels/missed_labels.jsonl`): all 9 for which we hold open-access full text, and 5 of the 11 abstract-only ones. Each was read only as far as Claude read it, the abstract or the article without its supplements, and every COL4A1 or COL4A2 variant in the paper's own patients was listed without seeing Claude's records. `labels import` matched each entry to a record by normalized designation.
+
+| | |
+|---|---|
+| variants listed, matched to a Claude record | 12 |
+| variants listed, no Claude record (misses) | 0 |
+| recall | 12 of 12, 95% 76-100% |
+| Claude's records the reader found unaided | 12 of 15 |
+| Claude's records named only in a supplement (out of scope) | 6, all in 40533913 |
+
+The three records the reader did not find name no variant ("A novel COL4A1 mutation", "a heterozygous mutation of the COL4A1 gene", a list of genes with one variant each), so there was nothing to list. The reader found every record that could be found.
+
+**Changes along the way.** The first version of the Papers tab showed Claude's list, and the person listed the recorded variants instead of the missed ones; the tab was made blind before these labels were taken. Three variants the reader listed from 39579033's discussion cite other papers; the extraction prompt excludes cited variants, so they were removed, and the page now asks for the paper's own patients only. One apparent miss, c.4150+1(IVS46)G>T in 31416498, was a matcher bug: Claude's record wrote it with full-width brackets and the intron number. `designation_keys` now reads both.
+
+**What this does and does not show.** No miss in 14 papers is consistent with high recall, but the interval is wide, and half the papers are short abstracts with one variant each. The full-text papers carry the information here: 9 papers, 8 variants in scope, all found. Supplements, where large cohort papers list most variants (40533913 names its six only in a spreadsheet), were not checked by a person at all.
+
+Machine-extracted; recall measured by one non-specialist on 14 papers as described. For research use; not clinical advice.
