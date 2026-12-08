@@ -186,7 +186,10 @@ def jats_to_text(xml: bytes) -> PaperText:
 
     body_parts: list[str] = []
     n_tables = 0
-    body = root.find("body")
+    # NCBI efetch wraps the article in <pmc-articleset>, so the body is not
+    # always a child of the root.
+    article = root if etree.QName(root).localname == "article" else root.find(".//article")
+    body = article.find("body") if article is not None else None
     if body is not None:
         for drop in body.xpath(".//*[self::ref-list or self::fn-group]"):
             _remove_keep_tail(drop)
@@ -195,8 +198,9 @@ def jats_to_text(xml: bytes) -> PaperText:
             n_tables += 1
             body_parts.append(_table_to_text(tw))
             _remove_keep_tail(tw)
-        for sec in body.xpath("./sec") or [body]:
-            body_parts.append(_section_text(sec, level=1))
+        # The body as a level-0 section, so paragraphs that sit beside its
+        # <sec> children are kept; a body of sections alone renders as before.
+        body_parts.append(_section_text(body, level=0))
     # Tables that live in <floats-group> or <back> are still data.
     for tw in root.xpath("//floats-group//table-wrap"):
         n_tables += 1
