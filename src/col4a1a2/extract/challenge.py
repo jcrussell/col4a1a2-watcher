@@ -65,7 +65,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger("col4a1a2")
 
-CHALLENGE_PROMPT_VERSION = "c1"
+CHALLENGE_PROMPT_VERSION = "c2"
 MAX_CHALLENGE_TOKENS = 32000
 
 # Fields the reviewer needs to judge a record. Dropping the free-text phenotype
@@ -88,8 +88,9 @@ class Verdict(str, Enum):
 
 class RecordVerdict(BaseModel):
     record_key: str = Field(description="The record_key given in the input, copied exactly")
-    verdict: Verdict = Field(description="upheld if the record is supported; disputed if the text contradicts it; unverifiable if the text does not settle it")
-    problem: str = Field(default="", description="What is wrong, in one sentence; empty when upheld")
+    verdict: Verdict = Field(description="upheld if every field is stated in the text; disputed if the text contradicts any field; unverifiable otherwise")
+    problem: str = Field(default="", description="For disputed or unverifiable: which field is wrong or unsettled, and why, in one sentence; empty when upheld")
+    basis: str = Field(default="", description="For upheld: where the text states the gene, the variant and the counts, in one sentence; empty otherwise")
     refuting_quote: str = Field(default="", description="A sentence copied verbatim from the paper text that contradicts the record. Required for disputed. It will be string-matched, so copy it exactly and do not paraphrase.")
     proposed_n_probands: int | None = Field(default=None, description="What n_probands should be, if the text settles it; null otherwise")
     proposed_n_families: int | None = Field(default=None, description="What n_families should be, if the text settles it; null otherwise")
@@ -111,20 +112,34 @@ SYSTEM = """You are reviewing variant-evidence records that another analyst extr
 
 You are given the paper text and the records. Work only from the text provided.
 
-For each record, return exactly one verdict, copying its record_key exactly:
-- "disputed" when the text contradicts the record. You MUST quote the sentence that contradicts it, copied verbatim from the text. The quote is string-matched against the text, so a paraphrase or a reconstruction counts as no quote at all, and a disputed verdict without a matching quote is discarded and counted against you.
-- "unverifiable" when the text does not settle the question. Use this freely; it is not a failure.
-- "upheld" when the text supports the record as written.
+Judge every record field by field, then give it the worst of its fields' outcomes. These are the fields that matter:
+- gene: printed in the text, a table, or a figure caption or panel label that names the gene; a deletion or duplication named only by its chromosome band states the gene only if the text says the gene lies within it.
+- variant: the designation appears in the text as the record gives it and names a specific change: an HGVS name, a protein change, genomic coordinates, or a named deletion or duplication. A phrase such as "a COL4A1 mutation" or "a novel missense variant" names no variant, so the field is unsettled.
+- n_probands and n_families, under this database's definitions (below).
+- n_tested: stated if the text gives that number as a denominator for the study, or it is 1 for a report of a single patient; unsettled only when the number appears nowhere. It never makes a record disputed.
+- the inheritance counts (de novo confirmed, de novo assumed, inherited, unknown).
+- the evidence quotes: at least one says this variant was found in these individuals, rather than merely mentioning it.
 
-Do not dispute a record because you would have phrased it differently, because a field is empty where the paper is silent, or because you would have chosen a different variant_type. Dispute it when the text says something incompatible with it.
+Each field is either stated (the text says it, or it follows by counting or simple arithmetic from what the text says), contradicted (the text says something incompatible with it), or unsettled (neither). A value that is plausible but not stated is unsettled: a count of 1 is not stated just because a figure or table shows one entry, unless the text makes clear the entries are unrelated individuals; a family count follows from context: 0 is stated for a carrier found by screening a cohort when the text describes no study of that carrier's family, and 1 is stated when the text describes the family or tests a relative (parents tested for a trio count) and for a report of a single patient; otherwise it is unsettled, and a family count alone never makes a record disputed; a count that the text says is in a supplement not given to you is unsettled. A field the record leaves empty or null where the paper is silent is not a fault. Three cases come up often:
+- Inheritance is stated by the paper's own words or by the shorthand papers in this field use for it: trio sequencing, "absent in both parents", an ACMG PS2 code, a segregation column such as m or p, or a named carrier parent of the proband. Where the paper does not say how a proband got the variant, a count under unknown is stated and any other route is unsettled: abstain rather than infer beyond what the paper says.
+- De novo is confirmed only when the paper or its shorthand says both parents were tested; otherwise a de novo call is de novo assumed, so a record counting it as confirmed has that count unsettled.
+- When the paper never says which carrier is the proband and the route depends on it (a parent and a child both carry it), inheritance is unsettled.
+- An evidence quote that is missing, garbled or not in the text leaves the evidence-quote field unsettled. It does not contradict the record, so it never makes a record disputed.
 
-Pay particular attention to:
-- Proband and family counts, judged by THIS database's definitions, not your own: n_probands counts unrelated index cases, so affected relatives in one family count ONCE, however many of them were enrolled or examined -- two affected sisters are one proband in one family. n_families is 0 when carriers were found by screening a cohort and no family was studied. n_tested is the denominator, 0 if not stated. A cohort of N individuals is not N families. Counts drawn from a figure or a supplementary table are the likeliest to be wrong.
-- Whether each evidence quote actually supports the claim attached to it, rather than merely mentioning the variant.
-- Whether a gene assignment is printed in the text or was inferred. Records whose details came from a transcribed figure are flagged in the input as such; a figure that does not label its panels cannot establish which gene a variant belongs to.
-- The same family appearing as more than one record.
+Then return exactly one verdict per record, copying its record_key exactly:
+- "disputed" if any field is contradicted. You MUST quote the sentence that contradicts it, copied verbatim from the text. The quote is string-matched against the text, so a paraphrase or a reconstruction counts as no quote at all, and a disputed verdict without a matching quote is discarded and counted against you. Say in problem which field is wrong and what it should be.
+- "unverifiable" if no field is contradicted but any field is unsettled. Say in problem which field is unsettled and why. Use this freely; it is not a failure.
+- "upheld" only if every field is stated. Say in basis, in one sentence, where the text states the gene, the variant and the counts (for example "Table 2 row 3 and the sentence beginning 'Patient 4 carried'").
 
-Separately, list in missed_variants any COL4A1 or COL4A2 variant designation that appears verbatim in the paper text and has no record. Copy each exactly as the paper writes it; these are string-matched, and an entry that does not appear in the text is counted as an invention. If the records look complete, return an empty list. If a paper has no records at all, this list is the entire point of reviewing it."""
+Every verdict needs its sentence: basis for upheld, problem otherwise. Judge each record on its own; do not give records a default verdict and then pick out exceptions.
+
+Do not dispute a record because you would have phrased it differently or because you would have chosen a different variant_type. The variant_type values are coarse: deletion_cnv covers every copy-number change or larger rearrangement, gains such as duplications and triplications included. Dispute it when the text says something incompatible with it.
+
+This database's definitions: n_probands counts unrelated index cases, so affected relatives in one family count ONCE, however many of them were enrolled or examined -- two affected sisters are one proband in one family. n_families is 0 when carriers were found by screening a cohort and no family was studied. n_tested is the denominator, 0 if not stated. A cohort of N individuals is not N families. Counts drawn from a figure or a supplementary table are the likeliest to be wrong.
+
+Records whose details came from a transcribed figure are marked in the input as such. The transcription was made by a model, so treat it as weaker than author text: a label the transcription itself says it read with low confidence is unsettled, and a figure whose panels are not tied to a gene by the caption or a label cannot establish the gene. Also look for the same family appearing as more than one record. A copy-number change spanning both COL4A1 and COL4A2 is recorded once for each gene, so those two records are not duplicates of each other; when such a change has a record for only one gene, say so in notes rather than in missed_variants.
+
+Separately, list in missed_variants each COL4A1 or COL4A2 variant that the paper reports in specific individuals of its own, or in individuals it adds to earlier reports, and that has no record. Leave out variants listed only as input to a gene-burden test, calls the paper says failed validation, anything you cannot see because a table was cut short, variants cited only from other papers, and polymorphisms studied for association (reported with allele frequencies, odds ratios or p-values across a cohort, or compared between cases and controls); the records deliberately leave those out too. Copy each exactly as the paper writes it; these are string-matched, and an entry that does not appear in the text is counted as an invention. If the records look complete, return an empty list. If a paper has no records at all, this list is the entire point of reviewing it."""
 
 
 def record_key(pmid: str, index: int, variant: dict) -> str:

@@ -814,3 +814,23 @@ These 36 papers account for all 66 uncovered in-scope pairs. The 11 with two or 
 - **Many named variants are not in our table.** The founding papers for the HANAC (Plaisier, Alamowitch), porencephaly (Gould, Breedveld) and calcification (Livingston) phenotypes are all abstract only here. The table is weakest exactly where the disease was first described.
 
 Machine-extracted and machine-matched, spot-checked by hand on the 2 pairs above only. For research use; not clinical advice.
+
+## The c2 review, through the API (2026-12-04)
+
+Every current extraction re-reviewed under `c2`, the field-by-field rubric of 2026-12-03, through the Message Batches API. The rubric's text and rulings are in the entry above.
+
+**Calibration first.** On the 25 calibration papers (82 records), the API under c2 matched one of the two final subagent runs on 79 of 82 records, exactly the gate. Two of the three misses are the API being stricter than the rulings. For 22333902 (abstract only) it held back both records over a missing denominator and unstated inheritance, where the rulings make silence a stated unknown and n_tested decide nothing. In the third, 37830085, the API upheld a maternal inheritance the text does state (Sanger sequencing in the mother, father wild type) and both subagent runs abstained. Cost $0.57.
+
+**The full run.** 633 papers in three batches, the 25 calibration papers replayed from the archive. 0 refused, 0 failed. Cost $14.59 ($4.18, $1.56 and $8.85 by snapshot), against a runbook estimate of $20-25.
+
+| | before (c1) | after (c2) |
+|---|---|---|
+| confident records | 163 | 209 |
+| confident variants | 140 | 147 |
+| papers with a confident record | 103 | 116 |
+
+c2 verdicts over the 514 current records are 267 upheld, 245 unverifiable and 2 disputed. The table grows even though c2 upholds less, because 263 records had never had a counted review: they were extracted after the credit ran out, and their only reviews were subagent comparison rows. Under c2, 156 of them are upheld. On the 251 records the API reviewed under both prompts, c1 upheld 198 and c2 upholds 111. Of the 88 that moved from upheld to unverifiable, most are abstract-only papers with no inheritance or no family statement, which is the abstention the rulings asked for.
+
+**One dispute is the rubric's fault, not the record's.** 39350129: both parents tested negative but "paternity/maternity testing was not performed", and the extraction prompt says that is `inh_de_novo_assumed`, never confirmed. c2's de novo rule lacks that exception and disputed a record that followed the extraction prompt. The other dispute, 37237429:1 (an ACMG PS2 code read as confirmed de novo), follows the rulings. The two prompts state de novo separately; a future c3 should take the definition from the extraction prompt rather than restate it. One held-back record does not justify a ~$15 re-run on its own.
+
+Machine-reviewed; the API review is calibrated against subagent runs, not yet against human labels. For research use; not clinical advice.
