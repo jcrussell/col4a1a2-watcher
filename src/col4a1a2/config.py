@@ -127,6 +127,12 @@ class Settings:
         return self.curated_dir.parent / "review"
 
     @property
+    def validation_dir(self) -> Path:
+        """Rows from comparison runs answered outside the API (`col4a1a2-dev
+        subagents import`). They never count, so they are never tracked."""
+        return self.curated_dir.parent / "validation"
+
+    @property
     def labels_dir(self) -> Path:
         """A person's labels: the triage labels, the review sample and the
         record, paper and missed-variant labels. Tracked."""

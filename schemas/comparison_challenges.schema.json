@@ -1,0 +1,168 @@
+{
+  "$defs": {
+    "ChallengeUsage": {
+      "additionalProperties": false,
+      "description": "Token usage on a challenge row; `effort` here is optional and superseded\nby the row's top-level `effort`, which every row carries.",
+      "properties": {
+        "cache_read": {
+          "default": 0,
+          "title": "Cache Read",
+          "type": "integer"
+        },
+        "cache_write": {
+          "default": 0,
+          "title": "Cache Write",
+          "type": "integer"
+        },
+        "effort": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effort"
+        },
+        "input": {
+          "default": 0,
+          "title": "Input",
+          "type": "integer"
+        },
+        "output": {
+          "default": 0,
+          "title": "Output",
+          "type": "integer"
+        }
+      },
+      "title": "ChallengeUsage",
+      "type": "object"
+    },
+    "Loose": {
+      "additionalProperties": true,
+      "description": "Shapes owned by an upstream API or a parsed document.",
+      "properties": {},
+      "title": "Loose",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One row of comparison_challenges.jsonl. A review answered outside the API (`col4a1a2-dev subagents import`).",
+  "properties": {
+    "challenge": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Loose"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "challenge_prompt_version": {
+      "title": "Challenge Prompt Version",
+      "type": "string"
+    },
+    "detail": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Detail"
+    },
+    "effort": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Effort"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Error"
+    },
+    "extract_prompt_version": {
+      "title": "Extract Prompt Version",
+      "type": "string"
+    },
+    "model": {
+      "title": "Model",
+      "type": "string"
+    },
+    "pmid": {
+      "title": "Pmid",
+      "type": "string"
+    },
+    "records_digest": {
+      "title": "Records Digest",
+      "type": "string"
+    },
+    "report": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Loose"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "requested_model": {
+      "title": "Requested Model",
+      "type": "string"
+    },
+    "text_sha256": {
+      "title": "Text Sha256",
+      "type": "string"
+    },
+    "usage": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ChallengeUsage"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "written_at": {
+      "title": "Written At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "model",
+    "requested_model",
+    "effort",
+    "written_at",
+    "pmid",
+    "text_sha256",
+    "records_digest",
+    "challenge_prompt_version",
+    "extract_prompt_version"
+  ],
+  "title": "ComparisonChallengeRow",
+  "type": "object"
+}

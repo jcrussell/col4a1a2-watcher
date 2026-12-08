@@ -71,8 +71,11 @@ def tables(st: Settings) -> dict[str, Table]:
         for r in jsonl.read_tolerant(name, what=name.stem):
             if r.get("requested_model") != st.extract_model:
                 labels.setdefault(r.get("requested_model") or "?", [0, 0])[i] += 1
-    out["comparison rows, never counted"] = (["requested model", "extractions", "challenges"],
-                                             [[k, *v] for k, v in sorted(labels.items())])
+    # Rows from `extract --model X`; answers from outside the API live in the
+    # gitignored data/validation/ and are not counted here at all.
+    if labels:
+        out["comparison rows, never counted"] = (["requested model", "extractions", "challenges"],
+                                                 [[k, *v] for k, v in sorted(labels.items())])
     out["data as of"] = (["data as of"], [[rel.data_as_of]])
     return out
 

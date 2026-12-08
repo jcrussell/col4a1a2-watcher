@@ -871,3 +871,7 @@ The three records the reader did not find name no variant ("A novel COL4A1 mutat
 **What this does and does not show.** No miss in 14 papers is consistent with high recall, but the interval is wide, and half the papers are short abstracts with one variant each. The full-text papers carry the information here: 9 papers, 8 variants in scope, all found. Supplements, where large cohort papers list most variants (40533913 names its six only in a spreadsheet), were not checked by a person at all.
 
 Machine-extracted; recall measured by one non-specialist on 14 papers as described. For research use; not clinical advice.
+
+## Subagent rows dropped before landing (2026-12-08)
+
+The 49 extraction rows and 244 `c1` challenge rows that Claude Code subagents produced (`requested_model = "claude-code-subagent"`, 2026-11-05) are removed from `extractions.jsonl` and `challenges.jsonl` before this branch reaches main. They never counted, never reached the ledger, and their `c1` reviews were superseded by the API's `c2` review. The rule is that a dataset and the mechanism that built it are kept or dropped together: the export/import tool stays, in `col4a1a2-dev`, and writes its rows to the gitignored `data/validation/`. The numbers the rows produced stay in the entries above and in `docs/validation.md`. A local tag, `backup/review-rubric-pre-squash`, keeps the rows.

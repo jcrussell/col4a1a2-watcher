@@ -1,9 +1,9 @@
 """A person's labels of Claude's records: the reference precision and recall are measured against.
 
-    uv run col4a1a2 labels sample --seed N    # draw the review queues, once
-    uv run col4a1a2 labels export             # the review page's data, into data/review/
-    uv run col4a1a2 labels import <file>      # what the page saved, appended to data/curated/labels/
-    uv run col4a1a2 labels score              # precision and recall, printed
+    uv run col4a1a2-dev labels sample --seed N    # draw the review queues, once
+    uv run col4a1a2-dev labels export             # the review page's data, into data/review/
+    uv run col4a1a2-dev labels import <file>      # what the page saved, appended to data/curated/labels/
+    uv run col4a1a2-dev labels score              # precision and recall, printed
 
 The review page is hosted elsewhere and is never a dependency: this module
 talks to it through two files. The page data (`export`) carries evidence quotes
@@ -243,7 +243,7 @@ def sample(st: Settings, *, seed: int) -> dict:
 def load_sample(st: Settings) -> dict:
     path = st.labels_dir / SAMPLE
     if not path.exists():
-        raise LabelsError(f"no sample yet; run `col4a1a2 labels sample --seed N` first ({path})")
+        raise LabelsError(f"no sample yet; run `col4a1a2-dev labels sample --seed N` first ({path})")
     doc = json.loads(path.read_text(encoding="utf-8"))
     schemas.validate(path, doc)
     return doc

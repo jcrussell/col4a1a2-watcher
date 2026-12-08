@@ -208,36 +208,3 @@ def test_extract_paper_is_now_covered_at_all(fake_anthropic, fake_response):
     client = fake_anthropic(fake_response(parsed_output=None, stop_reason="refusal"))
     with pytest.raises(ExtractionRefused):
         extract_paper(client, p, model="m", effort="high")
-
-
-def test_an_imported_review_is_checked_and_never_counts_toward_confidence(tmp_path):
-    """A review answered outside the API is grounded like any other, stored
-    under its own label, and invisible to the configured model's rule."""
-    from conftest import cmd_args, make_extraction_row, make_paper_row, make_settings, make_snapshot, make_variant
-
-    from col4a1a2 import cli, jsonl
-    from col4a1a2.extract import rows as rows_mod
-    from col4a1a2.extract.challenge import PaperChallenge, RecordVerdict, Verdict
-
-    st = make_settings(tmp_path)
-    ex = make_extraction_row("1", variants=[make_variant()], requested_model=st.extract_model)
-    snap = make_snapshot(st, papers=[make_paper_row("1", text="The cohort had two families.")], extractions=[ex])
-    out = tmp_path / "work"
-    args = dict(label="claude-code-subagent", of_model=None, served_model="claude-opus-5-5")
-    assert cli.cmd_export_challenges(cmd_args(st, snap, out=str(out), records="any", **args)) == 0
-    assert "RECORDS TO REVIEW (1)" in (out / "in" / "1.txt").read_text()
-
-    key = rows_mod.review_records(jsonl.read(st.extractions)[0])[0]["record_key"]
-    ch = PaperChallenge(pmid="1", verdicts=[RecordVerdict(record_key=key, verdict=Verdict.disputed,
-                                                          refuting_quote="The cohort had three families.")])
-    (out / "out" / "1.json").write_text(ch.model_dump_json())
-    assert cli.cmd_import_challenges(cmd_args(st, snap, src=str(out / "out"), **args)) == 0
-    [row] = jsonl.read(st.curated_dir / "challenges.jsonl")
-    assert row["requested_model"] == "claude-code-subagent" and row["usage"] is None
-    assert row["report"]["n_fabricated"] == 1, "an invented refutation is counted, not believed"
-    assert rows_mod.current_challenges([row], st.extract_model) == {}
-
-    cli.cmd_export_challenges(cmd_args(st, snap, out=str(tmp_path / "again"), records="any", **args))
-    assert not list((tmp_path / "again" / "in").iterdir()), "a reviewed paper is no longer exported"
-    assert cli.cmd_import_challenges(cmd_args(st, snap, src=str(out / "out"),
-                                              **{**args, "label": st.extract_model})) == 2

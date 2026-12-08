@@ -4,10 +4,14 @@
     uv run col4a1a2-dev probe col4a1a2.extract.schema:PaperExtraction
 
 Separate from `col4a1a2` itself because these measure things rather than run
-the pipeline. Several spend money or hit the network, and the test suite never
-runs them; `schemas.build()` is offline and is the one thing a test imports.
+the pipeline: the person's labels (`labels`, with the review page), answers
+from agents outside the API (`subagents`), and the audits and gates in
+docs/validation.md. A verb that spends money or uses the network is never run
+by the test suite; offline verbs are tested like the pipeline. `labels sample`,
+`labels import` and `subagents import` write, so they hold the pipeline's lock;
+only `labels` writes tracked files, through `jsonl.append` and the label schemas.
 Verbs are imported only when invoked, so `--help` needs no API key and loads no
-SDK.
+SDK. A verb with sub-verbs takes them after its name.
 """
 
 from __future__ import annotations
@@ -15,7 +19,7 @@ from __future__ import annotations
 import importlib
 import sys
 
-VERBS = ("probe", "triage", "citations", "schemas", "fixtures")
+VERBS = ("labels", "subagents", "triage", "probe", "citations", "schemas", "fixtures")
 
 
 def _summary(verb: str) -> str:

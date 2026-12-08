@@ -840,191 +840,6 @@ def _grounding_row(rep) -> dict:
             "needs_review": rep.needs_review}
 
 
-# ------------------------------------------------- extraction outside the API
-#
-# For when the API is unavailable: `extractions export` writes each backlog paper's
-# exact prompt, schema and user message for an agent to answer by hand, and
-# `extractions import` grounds those answers and stores them under their own
-# `requested_model`. They are then a comparison model like `extract --model X`:
-# never current, never in the ledger, never in the table. Nothing here can
-# record usage, a stop reason or a replayable request, and the label says so.
-
-def _backlog(st: Settings, snap: Path, label: str) -> list[PaperInput]:
-    """Kept papers the configured model still needs, minus those already imported under `label`."""
-    from col4a1a2.extract.prompt import PROMPT_VERSION
-
-    ledger = Ledger(st.curated_dir / "ledger.jsonl")
-    imported = {(r["pmid"], r["text_sha256"]) for r in jsonl.read(st.extractions)
-                if rows_mod.is_current_extraction(r, label)}
-    out = []
-    for p in _paper_inputs(snap):
-        h = sha256_text(p.text)
-        if (p.pmid, h) not in imported and ledger.needs_extraction(p.pmid, h, PROMPT_VERSION, st.extract_model):
-            out.append(p)
-    return out
-
-
-def cmd_export_inputs(a: argparse.Namespace) -> int:
-    from col4a1a2.extract.llm import output_schema
-    from col4a1a2.extract.prompt import system_prompt, user_content
-    from col4a1a2.extract.schema import PaperExtraction
-
-    st: Settings = a.settings
-    snap = snapshot_dir(a.snapshot, st)
-    papers = select_pmids(_backlog(st, snap, a.label), a.pmid, key=lambda p: p.pmid)
-    if a.limit:
-        papers = papers[: a.limit]
-    out = Path(a.out)
-    (out / "in").mkdir(parents=True, exist_ok=True)
-    (out / "out").mkdir(exist_ok=True)
-    (out / "system.md").write_text(system_prompt(), encoding="utf-8")
-    (out / "schema.json").write_text(json.dumps(output_schema(PaperExtraction), indent=1), encoding="utf-8")
-    for p in papers:
-        (out / "in" / f"{p.pmid}.txt").write_text(user_content(p), encoding="utf-8")
-    print(f"{len(papers)} papers written to {out}/in; answers go in {out}/out/<pmid>.json")
-    return 0
-
-
-def cmd_import_extractions(a: argparse.Namespace) -> int:
-    from pydantic import ValidationError as PydanticValidationError
-
-    from col4a1a2.extract.prompt import PROMPT_VERSION
-    from col4a1a2.extract.schema import SCHEMA_VERSION, PaperExtraction
-    from col4a1a2.extract.verify import ground
-
-    st: Settings = a.settings
-    if a.label == st.extract_model:
-        print(f"--label must differ from the configured model ({st.extract_model}): imported rows "
-              "carry no usage or archived response, so they cannot stand in for its results", file=sys.stderr)
-        return 2
-    snap = snapshot_dir(a.snapshot, st)
-    papers = {p.pmid: p for p in _paper_inputs(snap)}
-    done = {(r["pmid"], r["text_sha256"]) for r in jsonl.read(st.extractions)
-            if rows_mod.is_current_extraction(r, a.label)}
-    n_ok = n_bad = n_skipped = 0
-    for path in sorted(Path(a.src).glob("*.json")):
-        pmid = path.stem
-        p = papers.get(pmid)
-        if p is None:
-            log.warning("%s: not a kept paper in %s; skipped", pmid, snap.name)
-            n_bad += 1
-            continue
-        text_hash = sha256_text(p.text)
-        if (pmid, text_hash) in done:
-            n_skipped += 1
-            continue
-        try:
-            ex = PaperExtraction.model_validate_json(path.read_text(encoding="utf-8"))
-        except PydanticValidationError as e:
-            log.warning("%s: %s", pmid, e)
-            n_bad += 1
-            continue
-        if ex.pmid != pmid:
-            log.warning("%s: answer names PMID %r; skipped", pmid, ex.pmid)
-            n_bad += 1
-            continue
-        rep = ground(ex, p.text, p.regions)
-        jsonl.append(st.extractions, {
-            "pmid": pmid, "pmcid": p.pmcid, "model": a.served_model, "requested_model": a.label,
-            "effort": None, "written_at": dt.datetime.now(dt.UTC).isoformat(), "snapshot": snap.name,
-            "prompt_version": PROMPT_VERSION, "text_sha256": text_hash, "schema_version": SCHEMA_VERSION,
-            "grounding": _grounding_row(rep), "extraction": json.loads(ex.model_dump_json()),
-        })
-        n_ok += 1
-        print(f"{pmid}: {ex.paper_type.value}, variants={len(ex.variants)}, "
-              f"quotes grounded {rep.grounded_quotes}/{rep.total_quotes}"
-              + ("  [REVIEW]" if rep.needs_review else ""))
-    print(f"\n{n_ok} imported as {a.label}, {n_skipped} already imported, {n_bad} rejected")
-    return 0 if not n_bad else 1
-
-
-def _challenge_backlog(st: Settings, snap: Path, of_model: str, label: str, records: str) -> list[dict]:
-    """`of_model`'s current rows in `snap`, on unchanged text, that neither reviewer has seen."""
-    papers = {r["pmid"]: r for r in jsonl.read(snap / "papers.jsonl")}
-    held = jsonl.read(st.curated_dir / "challenges.jsonl")
-    seen = [rows_mod.current_challenges(held, m) for m in (st.extract_model, label)]
-    out = []
-    for r in rows_mod.latest_extractions(st.extractions, of_model, snapshot=snap.name):
-        p = papers.get(r["pmid"])
-        n = len((r.get("extraction") or {}).get("variants") or [])
-        if (p is None or p.get("text_sha256") != r["text_sha256"]
-                or any(rows_mod.challenge_for(r, c) for c in seen)
-                or (records == "some" and not n) or (records == "none" and n)):
-            continue
-        out.append({**r, "_text": p["text"]})
-    return out
-
-
-def cmd_export_challenges(a: argparse.Namespace) -> int:
-    from col4a1a2.extract.challenge import SYSTEM, PaperChallenge, user_content
-    from col4a1a2.extract.llm import output_schema
-
-    st: Settings = a.settings
-    snap = snapshot_dir(a.snapshot, st)
-    rows = select_pmids(_challenge_backlog(st, snap, a.of_model or st.extract_model, a.label, a.records), a.pmid)
-    if a.limit:
-        rows = rows[: a.limit]
-    out = Path(a.out)
-    (out / "in").mkdir(parents=True, exist_ok=True)
-    (out / "out").mkdir(exist_ok=True)
-    (out / "system.md").write_text(SYSTEM, encoding="utf-8")
-    (out / "schema.json").write_text(json.dumps(output_schema(PaperChallenge), indent=1), encoding="utf-8")
-    for r in rows:
-        (out / "in" / f"{r['pmid']}.txt").write_text(
-            user_content(r["pmid"], r["_text"], rows_mod.review_records(r)), encoding="utf-8")
-    print(f"{len(rows)} papers written to {out}/in; answers go in {out}/out/<pmid>.json")
-    return 0
-
-
-def cmd_import_challenges(a: argparse.Namespace) -> int:
-    from pydantic import ValidationError as PydanticValidationError
-
-    from col4a1a2.extract.challenge import ChallengeCache, PaperChallenge, check, records_digest
-
-    st: Settings = a.settings
-    if a.label == st.extract_model:
-        print(f"--label must differ from the configured model ({st.extract_model}): an imported "
-              "review must never count toward what `publish` calls confident", file=sys.stderr)
-        return 2
-    snap = snapshot_dir(a.snapshot, st)
-    rows = {r["pmid"]: r for r in _challenge_backlog(st, snap, a.of_model or st.extract_model, a.label, "any")}
-    cache = ChallengeCache(st.curated_dir / "challenges.jsonl")
-    n_ok = n_bad = n_incomplete = 0
-    for path in sorted(Path(a.src).glob("*.json")):
-        pmid = path.stem
-        r = rows.get(pmid)
-        if r is None:
-            log.warning("%s: no unreviewed extraction in %s (already imported?); skipped", pmid, snap.name)
-            continue
-        try:
-            ch = PaperChallenge.model_validate_json(path.read_text(encoding="utf-8"))
-        except PydanticValidationError as e:
-            log.warning("%s: %s", pmid, e)
-            n_bad += 1
-            continue
-        if ch.pmid != pmid:
-            log.warning("%s: answer names PMID %r; skipped", pmid, ch.pmid)
-            n_bad += 1
-            continue
-        recs = rows_mod.review_records(r)
-        # Record keys carry a content hash, so an answer about records that
-        # have since changed comes back incomplete rather than misattributed.
-        rep = check(ch, recs, r["_text"])
-        n_incomplete += rep.incomplete
-        cache.put(pmid=pmid, text_sha256=r["text_sha256"], records_digest=records_digest(recs),
-                  challenge=ch, report=rep, usage=None,
-                  provenance={"model": a.served_model, "requested_model": a.label, "effort": None,
-                              "written_at": dt.datetime.now(dt.UTC).isoformat()})
-        n_ok += 1
-        print(f"{pmid}: {len(recs)} records -> upheld={len(rep.upheld)} disputed={len(rep.disputed)} "
-              f"unverifiable={len(rep.unverifiable)} missed={len(rep.missed_grounded)}"
-              + ("  INCOMPLETE" if rep.incomplete else "")
-              + (f"  {len(rep.fabricated)} FABRICATED" if rep.fabricated else "")
-              + (f"  {len(rep.missed_invented)} missed-invented" if rep.missed_invented else ""))
-    print(f"\n{n_ok} imported as {a.label} ({n_incomplete} incomplete), {n_bad} rejected")
-    return 0 if not n_bad else 1
-
-
 # ---------------------------------------------------------------- challenge
 
 def cmd_challenge(a: argparse.Namespace) -> int:
@@ -1183,57 +998,6 @@ def cmd_spend(a: argparse.Namespace) -> int:
     return 0
 
 
-# ---------------------------------------------------------------- labels
-
-def cmd_labels(a: argparse.Namespace) -> int:
-    """A person's labels, through the review page: sample, export, import, score."""
-    from col4a1a2 import labels
-
-    st: Settings = a.settings
-    try:
-        if a.verb == "sample":
-            s = labels.sample(st, seed=a.seed)
-            print(f"{len(s['published'])} published and {len(s['unpublished'])} unpublished records queued; "
-                  f"{len(s['recall_pmids'])} papers to read in full -> {st.labels_dir / labels.SAMPLE}")
-        elif a.verb == "export":
-            c = labels.export(st, Path(a.out) if a.out else None)
-            print(f"{c.records} records and {c.papers} papers ({c.candidates} candidate strings) -> {c.path}")
-            print(f"{c.quotes - c.ungrounded} of {c.quotes} quotes shown with context; {c.ungrounded} could not be "
-                  f"placed in the text. {c.stale} queued items no longer current, left out.")
-        elif a.verb == "import":
-            got = labels.import_labels(st, Path(a.path))
-            print(f"{len(got.records)} record labels, {len(got.missed)} miss lists, {len(got.papers)} papers "
-                  f"appended to {st.labels_dir}; {got.unchanged} unchanged")
-        else:
-            res = labels.score(st)
-            if a.json:
-                print(json.dumps(res, indent=2))
-                return 0
-            for name, r in res["records"].items():
-                p = "n/a" if r["precision"] is None else f"{r['precision']:.1%}"
-                print(f"{name}: {r['reviewed']} of {r['queued']} reviewed across {r['papers']} papers; every field "
-                      f"right in {r['all_fields_correct']} ({p}, 95% {r['interval_95'][0]:.0%}-"
-                      f"{r['interval_95'][1]:.0%}); {r['unresolvable']} unresolvable; "
-                      f"{r['with_abstentions']} with an abstained answer, left out of that rate")
-                for fld, n in r["field_correct"].items():
-                    ab = r["field_abstained"].get(fld, 0)
-                    print(f"    {fld}: {n} right" + (f", {ab} abstained" if ab else ""))
-                print(f"    judgments: {r['judgments']}")
-            rc = res["recall"]
-            p = "n/a" if rc["recall"] is None else f"{rc['recall']:.1%}"
-            print(f"recall ({rc['scope']}): {rc['found']} found, {rc['missed_in_candidates']} missed inside "
-                  f"candidates, {rc['missed_outside_candidates']} outside; {p}; {rc['papers_done']} papers done, "
-                  f"{rc['papers_waiting']} waiting; challenge-reported misses that were real: "
-                  f"{rc['challenge_reports_real']}; Claude's records the reader found unaided: "
-                  f"{rc['reader_found_records']}")
-            print(f"{res['stale_verdicts']} labels on records that have since changed; "
-                  f"{len(res['disagreements'])} field disagreements (--json lists them)")
-    except labels.LabelsError as e:
-        print(str(e), file=sys.stderr)
-        return 1
-    return 0
-
-
 # ---------------------------------------------------------------- show
 
 def cmd_publish(a: argparse.Namespace) -> int:
@@ -1355,8 +1119,7 @@ def cmd_list(a: argparse.Namespace) -> int:
 # Verbs that write. They take `Settings.lock_file` so two runs never interleave
 # appends or race on a resume decision, and so `release build` never reads a log
 # another run is halfway through appending; read-only verbs skip it.
-WRITING_VERBS = frozenset({"papers fetch", "extractions run", "extractions import", "challenges run",
-                           "challenges import", "labels sample", "labels import", "variants normalize",
+WRITING_VERBS = frozenset({"papers fetch", "extractions run", "challenges run", "variants normalize",
                            "release build"})
 
 
@@ -1424,9 +1187,9 @@ def main(argv: list[str] | None = None) -> int:
 
     # `col4a1a2 <noun> <verb>`: the nouns are the things the pipeline makes,
     # named after their tracked files, and the verbs are one small set used
-    # the same way everywhere -- `run` calls Claude, `export` and `import` hand
-    # work to something outside this process and take it back. Views over the
-    # whole database stay single words.
+    # the same way everywhere -- `run` calls Claude, `list` and `show` print.
+    # Views over the whole database stay single words. Tools that measure the
+    # pipeline rather than run it, the labels among them, are `col4a1a2-dev`.
     nouns = ap.add_subparsers(dest="noun", required=True, metavar="<noun>")
 
     def group(name: str, help: str):
@@ -1436,12 +1199,6 @@ def main(argv: list[str] | None = None) -> int:
         p = g.add_parser(name, parents=parents, help=help)
         p.set_defaults(func=func, cmd=f"{noun} {name}" if noun else name)
         return p
-
-    label_opt = argparse.ArgumentParser(add_help=False)
-    label_opt.add_argument("--label", default="claude-code-subagent",
-                           help="requested_model recorded on imported rows (default %(default)s)")
-    of_opt = argparse.ArgumentParser(add_help=False)
-    of_opt.add_argument("--of-model", help="whose extractions to review (default: the configured model)")
 
     papers = group("papers", "find candidate papers and fetch their texts into a snapshot")
     f = verb(papers, "papers", "fetch", cmd_fetch_papers, [common, snap_opt, fresh_opt, budget_opt],
@@ -1476,14 +1233,6 @@ def main(argv: list[str] | None = None) -> int:
                    help="low|medium|high|xhigh|max (default from config)")
     e.add_argument("--count-only", action="store_true", help="only count input tokens per paper")
     e.add_argument("--all", action="store_true", help="include papers the triage step rejected")
-    ei = verb(extractions, "extractions", "export", cmd_export_inputs, [common, snap_opt, pick_opt, label_opt],
-              "write the extraction backlog's prompts for answering outside the API "
-              "(holds article text: keep --out out of the repository)")
-    ei.add_argument("--out", required=True, help="directory to write system.md, schema.json and in/<pmid>.txt")
-    ii = verb(extractions, "extractions", "import", cmd_import_extractions, [common, snap_opt, label_opt],
-              "ground and store extractions answered outside the API, as a comparison model")
-    ii.add_argument("--from", dest="src", required=True, help="directory of <pmid>.json PaperExtraction answers")
-    ii.add_argument("--served-model", required=True, help="the model that actually answered, e.g. claude-opus-5-5")
     s = verb(extractions, "extractions", "show", cmd_show, [common, snap_opt], "print extractions in a snapshot")
     s.add_argument("--pmid", action="append", help="only this paper; repeat for several")
 
@@ -1491,31 +1240,6 @@ def main(argv: list[str] | None = None) -> int:
     c = verb(challenges, "challenges", "run", cmd_challenge, [common, snap_opt, pick_opt, fresh_opt, budget_opt],
              "adversarially review a snapshot's extracted records with Claude")
     c.add_argument("--effort", default=None, help="override the record-count-scaled effort")
-    ec = verb(challenges, "challenges", "export", cmd_export_challenges,
-              [common, snap_opt, pick_opt, label_opt, of_opt],
-              "write the challenge backlog's prompts for answering outside the API "
-              "(holds article text: keep --out out of the repository)")
-    ec.add_argument("--out", required=True, help="directory to write system.md, schema.json and in/<pmid>.txt")
-    ec.add_argument("--records", choices=("any", "some", "none"), default="any",
-                    help="only papers with records (some) or without (none)")
-    ic = verb(challenges, "challenges", "import", cmd_import_challenges, [common, snap_opt, label_opt, of_opt],
-              "check and store reviews answered outside the API, under their own label")
-    ic.add_argument("--from", dest="src", required=True, help="directory of <pmid>.json PaperChallenge answers")
-    ic.add_argument("--served-model", required=True, help="the model that actually answered, e.g. claude-opus-5-5")
-
-    labels = group("labels", "a person's labels of papers and records, the reference the model is measured against")
-    ls = verb(labels, "labels", "sample", cmd_labels, [common],
-              "draw the records and papers to review, once, with a recorded seed")
-    ls.add_argument("--seed", type=int, required=True, help="pick it before seeing any result")
-    le = verb(labels, "labels", "export", cmd_labels, [common],
-              "write the review page's data: records without Claude's counts, quotes with short context")
-    le.add_argument("--out", metavar="PATH", help="default data/review/labels-page.json (gitignored)")
-    li = verb(labels, "labels", "import", cmd_labels, [common],
-              "check the labels file the review page saved and append its rows")
-    li.add_argument("path", help="the labels file")
-    lsc = verb(labels, "labels", "score", cmd_labels, [common], "precision and recall against the labels")
-    lsc.add_argument("--json", action="store_true", help="the scores, with every disagreement, as JSON")
-
     variants = group("variants", "variants keyed on the reference transcript (normalized.jsonl)")
     nz = verb(variants, "variants", "normalize", cmd_normalize, [common],
               "key every extracted variant on the reference transcript with Ensembl VEP")

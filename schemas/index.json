@@ -9,6 +9,16 @@
     "model": "ChallengeRow",
     "schema": "schemas/challenges.schema.json"
   },
+  "comparison_challenges.jsonl": {
+    "format": "jsonl",
+    "model": "ComparisonChallengeRow",
+    "schema": "schemas/comparison_challenges.schema.json"
+  },
+  "comparison_extractions.jsonl": {
+    "format": "jsonl",
+    "model": "ExtractionRow",
+    "schema": "schemas/comparison_extractions.schema.json"
+  },
   "datapackage.json": {
     "format": "json",
     "model": "DataPackage",

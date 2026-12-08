@@ -363,13 +363,22 @@ class ChallengeRow(Provenance):
     records_digest: str
     challenge_prompt_version: str
     extract_prompt_version: str
-    # None only on a row imported from outside the API (`challenges import`),
-    # which has no usage to report.
-    usage: ChallengeUsage | None = None
+    usage: ChallengeUsage
     challenge: Loose | None = None
     report: Loose | None = None
     error: str | None = None
     detail: str | None = None
+
+
+class ComparisonChallengeRow(ChallengeRow):
+    """A review answered outside the API (`col4a1a2-dev subagents import`).
+
+    Kept in the gitignored `data/validation/<label>/`, never in curated logs:
+    it has no usage, no stop reason and no archived response, and `model` is
+    what the session reported rather than what an API response named.
+    """
+
+    usage: ChallengeUsage | None = None
 
 
 class ManifestRow(Row):
@@ -543,7 +552,7 @@ class RecordLabelRow(Row):
 class LabelMiss(Row):
     """A variant the person found that no record covers. `as_written` is the
     designation as the text writes it, never a sentence; offsets are code
-    points, located by `labels import`, never typed."""
+    points, located by `col4a1a2-dev labels import`, never typed."""
 
     as_written: str = Field(max_length=120)
     start: int
@@ -676,13 +685,13 @@ class LabelsFilePaper(Row):
     complete: bool
     note: str = ""
     # Every COL4A1 or COL4A2 variant the person found, without seeing Claude's
-    # list; `labels import` matches each to a record or keeps it as a miss.
+    # list; `col4a1a2-dev labels import` matches each to a record or keeps it as a miss.
     found: list[str] = []
     annotated_at: AwareDatetimeStr
 
 
 class LabelsFile(Row):
-    """What the review page saves and `labels import` reads. An input, not a
+    """What the review page saves and `col4a1a2-dev labels import` reads. An input, not a
     file we write, so it has no entry in MODELS."""
 
     records: list[LabelsFileRecord] = []
@@ -895,6 +904,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "triage.jsonl": TriageDecisionRow,
     "figures.jsonl": FigureTranscriptRow,
     "challenges.jsonl": ChallengeRow,
+    "comparison_challenges.jsonl": ComparisonChallengeRow,
+    "comparison_extractions.jsonl": ExtractionRow,
     "papers.jsonl": PaperRow,
     "extractions.jsonl": ExtractionRow,
     "review.jsonl": ReviewRow,

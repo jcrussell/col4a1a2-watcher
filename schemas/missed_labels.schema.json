@@ -2,7 +2,7 @@
   "$defs": {
     "LabelMiss": {
       "additionalProperties": false,
-      "description": "A variant the person found that no record covers. `as_written` is the\ndesignation as the text writes it, never a sentence; offsets are code\npoints, located by `labels import`, never typed.",
+      "description": "A variant the person found that no record covers. `as_written` is the\ndesignation as the text writes it, never a sentence; offsets are code\npoints, located by `col4a1a2-dev labels import`, never typed.",
       "properties": {
         "as_written": {
           "maxLength": 120,

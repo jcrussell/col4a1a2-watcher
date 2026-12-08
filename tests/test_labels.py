@@ -10,7 +10,7 @@ import pytest
 from conftest import make_challenge_row, make_extraction_row, make_settings, make_snapshot, make_variant
 
 from col4a1a2 import jsonl, labels, publish, schemas
-from col4a1a2.cli import main
+from col4a1a2.dev import main
 from col4a1a2.digest import sha256_text
 from col4a1a2.extract.challenge import record_key
 from col4a1a2.extract.rows import records_digest_for
@@ -476,7 +476,7 @@ def test_wilson_interval():
 
 def test_the_labels_verbs_end_to_end(world, tmp_path, capsys, monkeypatch):
     st, keys = world
-    monkeypatch.setattr("col4a1a2.cli.load_settings", lambda *a, **k: st)
+    monkeypatch.setattr("col4a1a2.dev.labels.load_settings", lambda *a, **k: st)
     assert main(["labels", "sample", "--seed", "3"]) == 0
     assert main(["labels", "export", "--out", str(tmp_path / "page.json")]) == 0
     assert (tmp_path / "page.json").exists()

@@ -32,3 +32,7 @@ docs/refs/
 # The review page's data (`labels export`): evidence quotes with a paragraph
 # of context each. The labels that come back are in data/curated/labels/.
 data/review/
+
+# Comparison rows answered outside the API (`col4a1a2-dev subagents import`):
+# they never count, so they are never tracked.
+data/validation/

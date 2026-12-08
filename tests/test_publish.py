@@ -300,3 +300,7 @@ def test_status_agrees_with_the_release_and_counts_what_holds_records_back(world
         "upheld": 2, "disputed": 1, "unverifiable": 1, "not reviewed": 1}
     text = status.render(ts)
     assert "held back" in text and "sole reason" in text
+    assert "comparison rows, never counted" not in ts, "no second model, no empty table"
+
+    jsonl.append(st.extractions, {**jsonl.read(st.extractions)[0], "requested_model": "other-model"})
+    assert status.tables(st)["comparison rows, never counted"][1] == [["other-model", 1, 0]]
