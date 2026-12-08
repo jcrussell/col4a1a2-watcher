@@ -123,7 +123,7 @@ def test_the_page_data_follows_the_contract(world, tmp_path):
     assert set(doc) == {"_about", "generated_from", "phenotype_systems", "judgments", "records", "papers"}
     assert "Machine-extracted" in doc["_about"] and "not clinical advice" in doc["_about"]
     assert doc["generated_from"] == labels.load_sample(st)["written_at"]
-    assert doc["phenotype_systems"] == list(PHENOTYPE_SYSTEMS)
+    assert doc["phenotype_systems"] == PHENOTYPE_SYSTEMS
     assert doc["judgments"] == ["ok", "not_a_carrier_record", "duplicate", "unresolvable"]
     assert [r["record_key"] for r in doc["records"]] == labels.load_sample(st)["published"]
     assert [r["position"] for r in doc["records"]] == [0, 1]
@@ -169,6 +169,18 @@ def test_context_is_cut_around_a_long_paragraph():
     a = text.index("the quote")
     got = labels.context(text, a, a + 9, None)
     assert "the quote" in got and len(got) <= labels.CONTEXT_MAX
+
+
+def test_a_cut_inside_a_table_keeps_its_caption_and_header():
+    rows = "\n".join(f"F{i} | GENE{i} | c.{i}A>G | Maternal" for i in range(200))
+    text = "Intro.\n\n[TABLE] Table 3 Variants per family\nFamily | Gene | Mutation | Inheritance\n" + rows + "\n\nEnd."
+    q = "F150 | GENE150 | c.150A>G | Maternal"
+    a = text.index(q)
+    got = labels.context(text, a, a + len(q), None)
+    assert got.startswith("[TABLE] Table 3 Variants per family\nFamily | Gene | Mutation | Inheritance\n…\n")
+    assert q in got
+    short = "[TABLE] T\nA | B\nx | y"
+    assert labels.context(short, short.index("x"), len(short), None) == short, "an uncut table is left as it is"
 
 
 def test_export_refuses_text_that_no_longer_matches(world):
@@ -271,6 +283,44 @@ def test_a_judgment_other_than_ok_needs_and_keeps_no_counts(world, tmp_path):
     assert {r["judgment"] for r in rows} == {"not_a_carrier_record"} and rows[0].get("n_probands") is None
     pub = labels.score(st)["records"]["published"]
     assert pub["precision"] == 0.0 and pub["field_correct"] == {}
+
+
+def test_an_abstained_answer_is_stored_and_left_out_of_the_score(world, tmp_path):
+    st, keys = _ready(world)
+    labels.import_labels(st, _file(tmp_path, [
+        _record(keys[0]),
+        _record(keys[1], variant_ok=None, n_probands=1, n_families=None, inh_de_novo_confirmed=0, inh_inherited=0,
+                phenotype_systems=None,
+                abstained=["phenotype_systems", "variant", "n_families"])]))
+    rows = {r["record_key"]: r for r in jsonl.read(st.labels_dir / labels.RECORDS)}
+    assert "abstained" not in rows[keys[0]]
+    assert rows[keys[1]]["abstained"] == ["variant", "n_families", "phenotype_systems"]
+    assert rows[keys[1]]["variant_ok"] is None and rows[keys[1]]["phenotype_systems"] is None
+    pub = labels.score(st)["records"]["published"]
+    # The record with abstentions is neither all right nor all wrong: out of the rate, in the fields it answered.
+    assert pub["with_abstentions"] == 1 and pub["all_fields_correct"] == 1 and pub["precision"] == 1.0
+    assert pub["field_correct"]["n_probands"] == "2 of 2" and pub["field_correct"]["n_families"] == "1 of 1"
+    assert pub["field_correct"]["variant"] == "1 of 1"
+    assert pub["field_abstained"] == {"variant": 1, "n_families": 1, "phenotype_systems": 1}
+
+
+@pytest.mark.parametrize("over,message", [
+    ({"abstained": ["n_families"]}, "both answered and abstained"),
+    ({"n_families": None}, "needs a whole number, or abstain"),
+    ({"variant_ok": None}, "say whether the variant is right, or abstain"),
+    ({"abstained": ["elbows"]}, "abstained"),
+])
+def test_an_abstention_must_replace_the_answer(world, tmp_path, over, message):
+    st, keys = _ready(world)
+    with pytest.raises(labels.LabelsError, match=message):
+        labels.import_labels(st, _file(tmp_path, [_record(keys[0], **over)]))
+
+
+def test_abstaining_on_counts_of_a_non_carrier_record_is_dropped(world, tmp_path):
+    st, keys = _ready(world)
+    labels.import_labels(st, _file(tmp_path, [{"record_key": keys[0], "judgment": "duplicate", "variant_ok": True,
+                                                "abstained": ["n_probands"], "annotated_at": "2026-12-01T10:00:00Z"}]))
+    assert "abstained" not in jsonl.read(st.labels_dir / labels.RECORDS)[0]
 
 
 def test_a_record_listed_twice_is_refused(world, tmp_path):

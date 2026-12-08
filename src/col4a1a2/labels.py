@@ -60,7 +60,8 @@ PAGE = "labels-page.json"
 # `record_key` hashes SLIM_FIELDS, which leaves out phenotype_systems.
 IDENTITY = ("gene", "as_written", "hgvs_c", "hgvs_p")
 COUNTS = ("n_probands", "n_families", "inh_de_novo_confirmed", "inh_inherited")
-JUDGED = (*IDENTITY, *COUNTS, "phenotype_systems", "same_family_as_prior_report")
+FIELDS = (*COUNTS, "phenotype_systems", "same_family_as_prior_report")  # asked only of an `ok` record
+JUDGED = (*IDENTITY, *FIELDS)
 
 RECALL_WITH = 13     # papers with records, read in full
 RECALL_WITHOUT = 7   # extracted papers with no record
@@ -281,6 +282,9 @@ def candidates(text: str, regions: list[TextRegion], variants: list[dict], repor
     return list(out.values())
 
 
+TABLE_MARK = "[TABLE]"  # how `sources/fulltext.py` opens a table: caption line, then the header row
+
+
 def context(text: str, start: int, end: int, region: TextRegion | None) -> str:
     """The paragraph holding text[start:end], within its region, cut to about
     CONTEXT_MAX characters centred on the quote when it is longer."""
@@ -290,9 +294,15 @@ def context(text: str, start: int, end: int, region: TextRegion | None) -> str:
     b = text.find("\n\n", end, hi)
     b = hi if b < 0 else b
     width = max(CONTEXT_MAX, end - start)
+    block = a
     if b - a > width:
         a0 = min(max(a, start - (width - (end - start)) // 2), b - width)
         a, b = _snap(text, a0, start, a), _snap(text, a0 + width, end, b, back=True)
+    # A row means nothing without its columns: when the cut falls inside a
+    # table, keep the caption and header row, and mark the rows left out.
+    if a > block and text.startswith(TABLE_MARK, block):
+        head = text[block:].split("\n", 2)[:2]
+        return "\n".join(head) + "\n…\n" + text[a:b].strip()
     return text[a:b].strip()
 
 
@@ -387,7 +397,7 @@ def page(st: Settings) -> tuple[dict, Exported]:
         })
         out.papers += 1
 
-    doc = {"_about": ABOUT, "generated_from": s["written_at"], "phenotype_systems": list(PHENOTYPE_SYSTEMS),
+    doc = {"_about": ABOUT, "generated_from": s["written_at"], "phenotype_systems": dict(PHENOTYPE_SYSTEMS),
            "judgments": list(schemas.JUDGMENTS), "records": page_records, "papers": page_papers}
     return doc, out
 
@@ -421,26 +431,31 @@ def _same(a: dict, b: dict) -> bool:
 def _record_row(g: schemas.LabelsFileRecord, r: Record, now: str, errors: list[str]) -> dict | None:
     where = f"record {g.record_key}"
     n_errors = len(errors)
-    if not g.variant_ok and not g.hgvs_fix.strip():
+    # The fields describe a carrier record; for any other judgment there is none,
+    # so they are neither required nor stored nor scored, and nor is abstaining on them.
+    asked = set(schemas.ABSTAINABLE) if g.judgment == "ok" else {"variant"}
+    abstained = set(g.abstained) & asked
+    answers = {"variant": g.variant_ok, **{k: getattr(g, k) for k in FIELDS}}
+    for k in sorted(asked, key=schemas.ABSTAINABLE.index):
+        if k in abstained and answers[k] is not None:
+            errors.append(f"{where}: `{k}` is both answered and abstained on")
+        elif k not in abstained and answers[k] is None:
+            need = {"variant": "say whether the variant is right", "phenotype_systems":
+                    "unanswered (an empty list means none)"}.get(k, "needs a whole number" if k in COUNTS else "unanswered")
+            errors.append(f"{where}: `{k}` {need}, or abstain on it")
+    if g.variant_ok is False and not g.hgvs_fix.strip():
         errors.append(f"{where}: the variant is marked wrong; give the right one in `hgvs_fix`")
+    if unknown := set(g.phenotype_systems or []) - set(PHENOTYPE_SYSTEMS):
+        errors.append(f"{where}: unknown phenotype systems {sorted(unknown)}")
     row = {"pmid": r.pmid, "record_key": r.key, "text_sha256": r.extraction["text_sha256"],
            "prompt_version": r.extraction["prompt_version"], "fields_digest": r.digest,
-           "variant_ok": g.variant_ok, "hgvs_fix": g.hgvs_fix.strip(), "judgment": g.judgment,
-           "note": g.note.strip(), "annotated_at": g.annotated_at, "written_at": now}
-    # The fields describe a carrier record; for any other judgment there is none,
-    # so they are neither required nor stored nor scored.
+           "variant_ok": g.variant_ok, "hgvs_fix": g.hgvs_fix.strip() if g.variant_ok is False else "",
+           "judgment": g.judgment, "note": g.note.strip(), "annotated_at": g.annotated_at, "written_at": now}
+    if abstained:
+        row["abstained"] = sorted(abstained, key=schemas.ABSTAINABLE.index)
     if g.judgment == "ok":
-        for k in COUNTS:
-            if getattr(g, k) is None:
-                errors.append(f"{where}: `{k}` needs a whole number")
-        if g.phenotype_systems is None:
-            errors.append(f"{where}: `phenotype_systems` unanswered (an empty list means none)")
-        elif unknown := set(g.phenotype_systems) - set(PHENOTYPE_SYSTEMS):
-            errors.append(f"{where}: unknown phenotype systems {sorted(unknown)}")
-        if g.same_family_as_prior_report is None:
-            errors.append(f"{where}: `same_family_as_prior_report` unanswered")
         row.update({k: getattr(g, k) for k in COUNTS},
-                   phenotype_systems=sorted(set(g.phenotype_systems or [])),
+                   phenotype_systems=None if g.phenotype_systems is None else sorted(set(g.phenotype_systems)),
                    same_family_as_prior_report=g.same_family_as_prior_report)
     return row if len(errors) == n_errors else None
 
@@ -589,13 +604,14 @@ def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
 
 def compare(variant: dict, g: dict) -> dict[str, bool]:
     """Field by field, whether Claude's record says what the person read.
-    Only meaningful for an `ok` judgment, the only one with fields to compare."""
+    Only meaningful for an `ok` judgment, the only one with fields to compare.
+    A question the person abstained on is left out: there is nothing to compare."""
     out = {"variant": g["variant_ok"]}
     out.update({k: variant.get(k) == g[k] for k in COUNTS})
     out["phenotype_systems"] = phenotypes(variant) == g["phenotype_systems"]
     out["same_family_as_prior_report"] = bool(variant.get("same_family_as_prior_report")) \
         == g["same_family_as_prior_report"]
-    return out
+    return {k: v for k, v in out.items() if k not in set(g.get("abstained") or ())}
 
 
 def score(st: Settings) -> dict:
@@ -610,22 +626,33 @@ def score(st: Settings) -> dict:
         keys = [k for k in s[name] if k in by_key]
         judged = [k for k in keys if by_key[k]["judgment"] != "unresolvable"]
         ok = [k for k in judged if by_key[k]["judgment"] == "ok"]
-        fields: dict[str, int] = {}
+        # A record with any abstained answer cannot be called all right or all
+        # wrong, so it leaves the precision denominator; its answered fields still count.
+        partial = [k for k in ok if by_key[k].get("abstained")]
+        whole = [k for k in judged if k not in set(partial)]
+        right_n: dict[str, int] = {}
+        asked_n: dict[str, int] = {}
+        abstained_n: dict[str, int] = {}
         correct = 0
         for k in ok:
             cmp = compare(records[k].variant, by_key[k])
+            for f in by_key[k].get("abstained") or ():
+                abstained_n[f] = abstained_n.get(f, 0) + 1
             for f, right in cmp.items():
-                fields[f] = fields.get(f, 0) + right
+                right_n[f] = right_n.get(f, 0) + right
+                asked_n[f] = asked_n.get(f, 0) + 1
                 if not right:
                     disagreements.append((k, f))
-            correct += all(cmp.values())
-        lo, hi = wilson(correct, len(judged))
+            correct += k not in set(partial) and all(cmp.values())
+        lo, hi = wilson(correct, len(whole))
         strata[name] = {
             "queued": len(s[name]), "reviewed": len(keys), "unresolvable": len(keys) - len(judged),
+            "with_abstentions": len(partial),
             "judgments": {j: sum(by_key[k]["judgment"] == j for k in keys) for j in schemas.JUDGMENTS},
-            "all_fields_correct": correct, "precision": correct / len(judged) if judged else None,
+            "all_fields_correct": correct, "precision": correct / len(whole) if whole else None,
             "interval_95": [round(lo, 3), round(hi, 3)],
-            "field_correct": {f: f"{n} of {len(ok)}" for f, n in fields.items()},
+            "field_correct": {f: f"{n} of {asked_n[f]}" for f, n in right_n.items()},
+            "field_abstained": abstained_n,
             "papers": len({by_key[k]["pmid"] for k in keys}),
         }
 

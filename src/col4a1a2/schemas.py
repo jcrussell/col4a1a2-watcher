@@ -477,6 +477,10 @@ class ReviewRow(Row):
 # ------------------------------------------------------------------ labels
 
 JUDGMENTS = ("ok", "not_a_carrier_record", "duplicate", "unresolvable")
+# Questions a person may abstain on, one by one: an abstained answer is left out
+# of the score rather than guessed. `variant` is the "gene and variant right?" question.
+ABSTAINABLE = ("variant", "n_probands", "n_families", "inh_de_novo_confirmed", "inh_inherited",
+               "phenotype_systems", "same_family_as_prior_report")
 # Free text a person types into a tracked file: a comment, never a passage.
 NOTE_MAX = 200
 
@@ -512,7 +516,8 @@ class RecordLabelRow(Row):
     with the record. `fields_digest` hashes the record's judged fields as shown,
     since `record_key` leaves `phenotype_systems` out. The counts and phenotypes
     are required only when the judgment is `ok`: for anything else there is no
-    carrier record for them to describe.
+    carrier record for them to describe. A question in `abstained` was read
+    and left undecided: its field is null and the score leaves it out.
     """
 
     pmid: str
@@ -520,7 +525,7 @@ class RecordLabelRow(Row):
     text_sha256: str
     prompt_version: str
     fields_digest: str
-    variant_ok: bool
+    variant_ok: bool | None
     hgvs_fix: str = Field(default="", max_length=NOTE_MAX)
     n_probands: int | None = Field(default=None, ge=0)
     n_families: int | None = Field(default=None, ge=0)
@@ -528,6 +533,7 @@ class RecordLabelRow(Row):
     inh_inherited: int | None = Field(default=None, ge=0)
     phenotype_systems: list[str] | None = None
     same_family_as_prior_report: bool | None = None
+    abstained: list[Literal[ABSTAINABLE]] = []
     judgment: Literal[JUDGMENTS]
     note: str = Field(default="", max_length=NOTE_MAX)
     annotated_at: str
@@ -616,7 +622,7 @@ class LabelsPage(Row):
 
     about: str = Field(alias="_about")
     generated_from: str = Field(description="The sample's written_at")
-    phenotype_systems: list[str]
+    phenotype_systems: dict[str, str] = Field(description="Each token and what it includes, as the model was told")
     judgments: list[str]
     records: list[PageRecord]
     papers: list[PagePaper]
@@ -640,7 +646,7 @@ class LabelsFileRecord(Row):
 
     record_key: str
     judgment: Literal[JUDGMENTS]
-    variant_ok: bool
+    variant_ok: bool | None
     hgvs_fix: str = ""
     n_probands: int | None = Field(default=None, ge=0)
     n_families: int | None = Field(default=None, ge=0)
@@ -648,6 +654,7 @@ class LabelsFileRecord(Row):
     inh_inherited: int | None = Field(default=None, ge=0)
     phenotype_systems: list[str] | None = None
     same_family_as_prior_report: bool | None = None
+    abstained: list[Literal[ABSTAINABLE]] = []
     note: str = ""
     annotated_at: AwareDatetimeStr
 

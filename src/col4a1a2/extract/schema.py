@@ -61,17 +61,21 @@ class Confidence(str, Enum):
 
 # The closed vocabulary for `phenotype_systems`. A token list rather than six
 # enum fields: it costs 1 property instead of 7 and stays machine-queryable.
-# The meanings are the codebook's, for people reading the release; they are
-# not sent to the model, whose definitions live in the prompt.
+# The meanings are the prompt's, worded the same, for people reading the
+# release and for the review page; they are not sent to the model, whose
+# definitions live in the prompt.
 PHENOTYPE_SYSTEMS = {
     "cerebrovascular": "Porencephaly, intracerebral or intraventricular hemorrhage, schizencephaly, stroke, "
-                       "perinatal brain injury",
-    "small_vessel": "Leukoencephalopathy, white-matter hyperintensities, microbleeds, lacunes, PADMAL, "
+                       "hemiparesis attributed to perinatal injury, fetal intracranial hemorrhage",
+    "small_vessel": "Leukoencephalopathy, white-matter hyperintensities, microbleeds, lacunar infarcts, PADMAL, "
                     "dilated perivascular spaces",
-    "renal_hanac": "Hematuria, renal cysts, nephropathy, HANAC features",
-    "ocular": "Cataract, anterior segment dysgenesis, Axenfeld-Rieger, retinal arterial tortuosity, glaucoma",
-    "muscle": "Cramps, raised creatine kinase, myopathy",
-    "other": "Any other affected system",
+    "renal_hanac": "Hematuria, renal cysts, nephropathy, reduced kidney function attributed to the variant, "
+                   "HANAC features",
+    "ocular": "Cataract including congenital, anterior segment dysgenesis, Axenfeld-Rieger anomaly, retinal "
+              "arterial tortuosity, glaucoma, microphthalmia",
+    "muscle": "Muscle cramps, elevated creatine kinase, myopathy",
+    "other": "Anything else, for example cardiac, Raynaud, developmental delay without an imaging correlate, "
+             "prenatal findings not fitting the above",
 }
 
 # What each `variant_type` value means, for people reading the release. The

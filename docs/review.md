@@ -19,9 +19,9 @@ A person's reading of Claude's records, done on a private review page and turned
 
    It holds every queued record that is still current, in the sample's order (the published records, then the unpublished), and every recall paper. For each record it gives the citation, links to PubMed and PMC, the gene and variant as Claude recorded them, and each evidence quote with the paragraph around it, at most about 1,200 characters. Claude's counts, inheritance and phenotypes are never in it. For each recall paper it gives the record keys and the candidate strings: variant-like strings in the text that no record covers, plus the challenge's reported misses.
 
-3. **Publish the page and label there.** The page is published as a private claude.ai artifact with this data in it, and the person labels on it. The data holds evidence quotes with short surrounding context, never whole articles, and the page stays private: it is not shared beyond the people doing the review. `data/review/` is gitignored for the same reason.
+3. **Publish the page and label there.** `review/page.html` is published as a private claude.ai artifact, with `data/review/labels-page.json` beside it as `labels-page.json`, declaring the `db` and `downloads` capabilities. The person labels on it: each label is saved as a document in the page's own store (`record_labels/<record_key>`, `paper_labels/<pmid>`), and the page can also download every label as one labels file. The page in use is https://claude.ai/artifact/J36cschb86kFH4fVH1aX6g; republishing it to that link keeps the labels already saved. The data holds evidence quotes with short surrounding context, never whole articles, and the page stays private: it is not shared beyond the people doing the review. `data/review/` is gitignored for the same reason.
 
-4. **Bring the labels back.** The page saves or downloads a labels file, and `labels import` takes it:
+4. **Bring the labels back.** Read the page's two collections back (Claude's `ArtifactData` list) or download the file from the page, assemble `{"records": [...], "papers": [...]}`, and `labels import` takes it:
 
    ```
    uv run col4a1a2 labels import <labels file>
@@ -41,9 +41,11 @@ A person's reading of Claude's records, done on a private review page and turned
 
 - **`ok`**: a real carrier record. Then enter what the *paper* says, by this database's definitions: probands, families, confirmed de novo, inherited, the phenotype systems (an empty list means none), and whether the paper says the patients were reported before. Affected relatives count once as a proband, `n_families` is 0 for carriers found by screening, and de novo means both parents were tested.
 - **`not_a_carrier_record`** or **`duplicate`**: there is nothing for the counts to describe, so they are neither required nor kept.
-- **`unresolvable`**: the text doesn't settle it, so the counts are left out too.
+- **`unresolvable`** (shown as "Abstain on this record"): the person can't judge the record at all, so the counts are left out too.
 
 In every case, say whether the gene and variant are right; when they are not, give the right designation in `hgvs_fix`. `score` then works out where Claude differs.
+
+**Abstaining on one question.** Each question also offers *Abstain*: the person read it and can't decide. That is not the same as a paper that is silent, which still has a rule-given answer (0, or no inheritance stated). An abstained question is stored as null and listed in `abstained`, and `score` leaves it out instead of scoring a guess: per-field accuracy counts only answered fields and reports the abstentions beside them, and the every-field-right rate covers only records with no abstention, stating how many it left out. Abstentions fall on the harder records, so leaving them out flatters the rates a little; the counts are printed so that stays visible, and a question with many abstentions is one the page needs to explain better.
 
 **Papers** (recall). Read the whole paper and list each COL4A1 or COL4A2 variant that no record covers, copied as the paper writes it. Listing a variant once is enough, since misses are counted per variant, not per mention. The candidates are only suggestions, and they are noisy. Mark the paper complete only if you read all of it: a paper that isn't finished is left out of recall rather than counted as having no misses. A recall paper is scored once all its records have been labelled too.
 

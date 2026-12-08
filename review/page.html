@@ -1,0 +1,394 @@
+<title>COL4A1/2 Record Review</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout: one column, one record at a time; a compact bar to move through the queue; nothing floats over the content. */
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --ink: #1b2230; --muted: #5d6779; --line: #dde1e8;
+  --accent: #3a4fb8; --accent-ink: #ffffff; --mark: #fff1b8; --mark-ink: #1b2230;
+  --ok: #1f7a4d; --bad: #a3303a; --soft: #eef0f5;
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12151c; --panel: #1a1f29; --ink: #e5e8ef; --muted: #9aa3b5; --line: #2c3342;
+  --accent: #8796f0; --accent-ink: #10131a; --mark: #5a4a12; --mark-ink: #fff6d8;
+  --ok: #5cc493; --bad: #ef7b85; --soft: #242b38; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12151c; --panel: #1a1f29; --ink: #e5e8ef; --muted: #9aa3b5; --line: #2c3342;
+  --accent: #8796f0; --accent-ink: #10131a; --mark: #5a4a12; --mark-ink: #fff6d8;
+  --ok: #5cc493; --bad: #ef7b85; --soft: #242b38; color-scheme: dark }
+body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--sans); }
+.wrap { max-width: 720px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 12px 32px; display: grid; gap: 12px; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { font: inherit; font-size: 13px; padding: 6px 12px; border: 0; background: var(--panel); color: var(--muted); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.nav { display: flex; gap: 6px; align-items: center; margin-left: auto; }
+.icon { font: inherit; font-size: 16px; width: 36px; height: 34px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); cursor: pointer; }
+select { font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); max-width: 150px; }
+.progress { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; width: 100%; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 10px; min-width: 0; }
+.variant { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.gene { font-weight: 600; font-size: 13px; letter-spacing: .04em; color: var(--muted); }
+.desig { font-family: var(--mono); font-size: 18px; font-weight: 500; overflow-wrap: anywhere; }
+.flag { font-size: 12px; color: var(--bad); }
+.cite { font-size: 13px; color: var(--muted); }
+.cite a { color: var(--accent); }
+.quote { margin: 0; padding: 8px 10px; background: var(--bg); border-radius: 6px; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.quote mark { background: var(--mark); color: var(--mark-ink); }
+details summary { font-size: 12.5px; color: var(--accent); cursor: pointer; margin-top: 4px; }
+details .quote { max-height: 260px; overflow: auto; margin-top: 6px; }
+.q { font-size: 12px; color: var(--muted); }
+form { display: grid; gap: 14px; }
+.row { display: grid; gap: 6px; }
+.lbl { font-weight: 600; font-size: 14px; }
+.hint { font-weight: 400; color: var(--muted); font-size: 12.5px; }
+.choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.choice { font: inherit; font-size: 14px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); cursor: pointer; }
+.choice:disabled { opacity: .45; cursor: default; }
+.choice[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.counts { display: grid; gap: 14px; }
+.count { display: grid; grid-template-columns: minmax(0, 1fr) 128px auto; gap: 4px 10px; align-items: center; font-size: 14px; }
+.count .hint { grid-column: 1 / -1; }
+@media (max-width: 480px) { .count { grid-template-columns: minmax(0, 160px) auto; } .count > .lbl { grid-column: 1 / -1; } }
+.kw { font-weight: 600; text-decoration: underline 2px var(--accent); text-underline-offset: 2px; }
+.systems { display: grid; gap: 6px; }
+.systems .choice { text-align: left; display: grid; gap: 2px; }
+.systems .choice small { font-size: 12px; opacity: .8; }
+.abst { font-size: 13px; padding: 5px 10px; }
+.count .abst { justify-self: start; }
+.stepper.off { opacity: .4; }
+.thead { font-size: 12.5px; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 2px; }
+.thead b { color: var(--ink); font-weight: 600; }
+.count.missing .stepper { border-color: var(--bad); }
+.stepper { display: grid; grid-template-columns: 38px minmax(0, 1fr) 38px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.stepper button { font: inherit; font-size: 18px; border: 0; background: var(--soft); color: var(--ink); cursor: pointer; }
+.stepper input { font: inherit; font-size: 16px; text-align: center; border: 0; background: var(--panel); color: var(--ink); min-width: 0; padding: 6px 0; font-variant-numeric: tabular-nums; }
+input[type="text"], textarea { font: inherit; font-size: 15px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); width: 100%; box-sizing: border-box; }
+textarea { resize: vertical; }
+.actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.btn { font: inherit; font-weight: 500; padding: 9px 18px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); cursor: pointer; }
+.btn.ghost { background: transparent; color: var(--accent); }
+.btn:disabled { opacity: .5; }
+.msg { font-size: 13px; }
+.msg.err { color: var(--bad); }
+.msg.ok { color: var(--ok); }
+.cands { display: flex; flex-wrap: wrap; gap: 6px; }
+.cands button { font-family: var(--mono); font-size: 12px; padding: 3px 8px; border-radius: 6px; border: 1px dashed var(--line); background: none; color: var(--ink); cursor: pointer; }
+.foot { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: space-between; }
+.foot button { font: inherit; font-size: 12px; background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+
+<div class="wrap">
+  <div class="bar">
+    <div class="seg" role="group" aria-label="Queue">
+      <button type="button" id="tab-records" aria-pressed="true">Records</button>
+      <button type="button" id="tab-papers" aria-pressed="false">Papers</button>
+    </div>
+    <div class="nav">
+      <button class="icon" type="button" id="prev" aria-label="Previous">‹</button>
+      <select id="jump" aria-label="Jump to"></select>
+      <button class="icon" type="button" id="next" aria-label="Next">›</button>
+    </div>
+    <div class="progress" id="progress">Loading the review queue…</div>
+  </div>
+  <main id="main"></main>
+  <div class="foot">
+    <span id="store">Connecting…</span>
+    <button type="button" id="download">Download all labels</button>
+  </div>
+  <p class="hint">Machine-extracted records for a human spot-check; research use only, not clinical advice. Quoted text belongs to the papers' publishers and stays in this private page.</p>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, props = {}, kids = []) => {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k === "text") n.textContent = v;
+      else if (k === "class") n.className = v;
+      else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+      else if (v !== undefined && v !== null && v !== false) n.setAttribute(k, v === true ? "" : v);
+    }
+    for (const c of [].concat(kids)) if (c != null) n.append(c);
+    return n;
+  };
+  const safeUrl = (u) => (typeof u === "string" && u.startsWith("https://") ? u : null);
+  const now = () => new Date().toISOString();
+  const REC = "record_labels", PAP = "paper_labels", LOCAL = "col4a1a2-labels";
+  const COUNTS = [
+    ["n_probands", "How many unrelated patients carry it?",
+     "Count each family once: an affected mother and her child are 1. These are the index patients, also called probands."],
+    ["n_families", "How many separate families?",
+     "Usually the same number. 0 if the patients were found by testing a group and the paper studied none of their families, even when it calls each patient a \"family\"."],
+    ["inh_de_novo_confirmed", "Of those patients, how many have it as a new variant?",
+     "Only when the paper says both parents were tested and neither carries it (\"de novo\", \"trio\"). Otherwise 0."],
+    ["inh_inherited", "Of those patients, how many got it from a parent?",
+     "Only when the paper names the parent who carries it, or says \"inherited\", \"maternal\" or \"paternal\". Otherwise 0."]];
+  const JUDG = { ok: "Real carrier record", not_a_carrier_record: "Not a carrier record", duplicate: "Duplicate", unresolvable: "Abstain on this record" };
+  const AB = "abstain";
+  const ABSTAIN_HINT = "Abstain when you've read it and can't decide. If the paper is silent, that is an answer: follow the rule under the question.";
+  // Words that settle inheritance, underlined wherever they appear so they are not missed in the surrounding text.
+  const KW = /\b(trios?|de novo|both parents|parents?|parental|mother|father|maternal(?:ly)?|paternal(?:ly)?|inherited|segregat\w*|proband[- ]only|sporadic|familial)\b/gi;
+  const hl = (t) => { const out = []; let at = 0; for (const m of t.matchAll(KW)) { out.push(t.slice(at, m.index), el("span", { class: "kw", text: m[0] })); at = m.index + m[0].length; } out.push(t.slice(at)); return out; };
+  const kws = (t) => [...new Set([...t.matchAll(KW)].map((m) => m[0].toLowerCase()))];
+
+  const S = { data: null, tab: "records", idx: 0, rec: {}, pap: {}, db: null, dirty: false, draft: null };
+
+  // ------------------------------------------------------------ store
+  const status = (t, c) => { $("store").textContent = t; $("store").className = c ? "msg " + c : ""; };
+  function localSave() { try { localStorage.setItem(LOCAL, JSON.stringify({ r: S.rec, p: S.pap })); } catch {} }
+  function localLoad() { try { const v = JSON.parse(localStorage.getItem(LOCAL) || "null"); if (v) { Object.assign(S.rec, v.r || {}); Object.assign(S.pap, v.p || {}); } } catch {} }
+  async function put(coll, id, doc) {
+    if (S.db) await S.db.collection(coll).doc(id).set(doc);
+    (coll === REC ? S.rec : S.pap)[id] = doc;
+    if (!S.db) localSave();
+  }
+  async function connect() {
+    let db = null;
+    try { db = await window.claude?.use?.("db"); } catch {}
+    if (!db) { status("Saving in this browser only; download your labels when done.", "err"); return; }
+    S.db = db;
+    const timer = setTimeout(() => status("The label store is slow to answer; saving still works.", "err"), 10000);
+    const listen = (name, into) => db.collection(name).onSnapshot((snap) => {
+      clearTimeout(timer);
+      for (const k of Object.keys(into)) delete into[k];
+      for (const d of snap.docs) into[d.id] = d.data();
+      status("Labels are saved as you go.", "ok");
+      if (!S.dirty) render(); else renderBar();
+    }, (e) => { clearTimeout(timer); status("Label store error (" + (e?.code || "unknown") + "); download your labels to keep them.", "err"); });
+    listen(REC, S.rec); listen(PAP, S.pap);
+  }
+
+  // ------------------------------------------------------------ queue bar
+  const items = () => (S.tab === "records" ? S.data.records : S.data.papers);
+  const isDone = (it) => (S.tab === "records" ? !!S.rec[it.record_key] : !!S.pap[it.pmid]?.complete);
+
+  function renderBar() {
+    const list = items();
+    const sel = $("jump"); sel.replaceChildren();
+    list.forEach((it, i) => sel.append(el("option", { value: String(i), selected: i === S.idx,
+      text: (isDone(it) ? "✓ " : "") + (i + 1) + ". " + (S.tab === "records" ? it.gene + " " + (it.as_written || "") : it.pmid) })));
+    const r = S.data.records.filter((x) => S.rec[x.record_key]).length;
+    const p = S.data.papers.filter((x) => S.pap[x.pmid]?.complete).length;
+    $("progress").textContent = (S.tab === "records" ? "Record " : "Paper ") + (S.idx + 1) + " of " + list.length +
+      " · labelled " + r + "/" + S.data.records.length + " records, " + p + "/" + S.data.papers.length + " papers";
+    $("prev").disabled = S.idx === 0; $("next").disabled = S.idx >= list.length - 1;
+  }
+
+  function go(i) {
+    if (S.dirty && !leave()) return;
+    S.idx = Math.max(0, Math.min(items().length - 1, i));
+    S.dirty = false; render(); window.scrollTo({ top: 0 });
+  }
+  // Moving on with unsaved edits asks once, inside the page (the viewer has no confirm dialog).
+  function leave() {
+    const m = $("formmsg");
+    if (m && m.dataset.warned === "1") return true;
+    if (m) { m.textContent = "Unsaved changes. Save, or press again to leave without saving."; m.className = "msg err"; m.dataset.warned = "1"; }
+    return false;
+  }
+
+  // ------------------------------------------------------------ record
+  function quote(q, i) {
+    const ctx = q.context || "", at = ctx.indexOf(q.quote);
+    // A table row needs its columns: show the caption and header above it.
+    let thead = null;
+    if (ctx.startsWith("[TABLE] ")) {
+      const [cap, cols] = ctx.split("\n", 2);
+      thead = el("pre", { class: "thead" }, [cap.slice(8) + "\n", el("b", { text: cols || "" }),
+        "\nA row with fewer cells than the header continues the row above: its first cells are left out."]);
+    }
+    const box = el("div", {}, [el("div", { class: "q", text: "Quote " + (i + 1) }), thead, el("pre", { class: "quote" }, el("mark", {}, hl(q.quote)))]);
+    if (ctx && at >= 0 && ctx.length > q.quote.length + 20) {
+      const before = ctx.slice(0, at), after = ctx.slice(at + q.quote.length);
+      const pre = el("pre", { class: "quote" }, [...hl(before), el("mark", {}, hl(q.quote)), ...hl(after)]);
+      const extra = kws(before + " " + after).filter((w) => !kws(q.quote).includes(w));
+      box.append(el("details", {}, [el("summary", { text: "Show surrounding text" + (extra.length ? " (mentions: " + extra.join(", ") + ")" : "") }), pre]));
+    } else if (!ctx) box.append(el("div", { class: "q", text: "Not found in the paper's text." }));
+    return box;
+  }
+
+  function choiceRow(name, options, value, onpick) {
+    return el("div", { class: "choices", role: "group" }, options.map(([v, label]) => el("button", {
+      type: "button", class: "choice", "aria-pressed": value === v ? "true" : "false", "data-name": name, "data-value": v, text: label,
+      onclick: (e) => { for (const b of e.currentTarget.parentNode.children) b.setAttribute("aria-pressed", b === e.currentTarget ? "true" : "false"); onpick(v); },
+    })));
+  }
+
+  function abstainButton(on, onchange) {
+    return el("button", { type: "button", class: "choice abst", "aria-pressed": on ? "true" : "false", text: "Abstain",
+      onclick: (e) => { const v = e.currentTarget.getAttribute("aria-pressed") !== "true"; e.currentTarget.setAttribute("aria-pressed", v ? "true" : "false"); onchange(v); } });
+  }
+  function stepper(id, label, hint, val, abstained, onabstain) {
+    const input = el("input", { type: "text", id, inputmode: "numeric", autocomplete: "off", value: val == null ? "" : String(val), "aria-label": label, disabled: abstained });
+    const bump = (d) => { if (input.disabled) return; const n = parseCount(input.value); input.value = String(Math.max(0, (n ?? (d > 0 ? 0 : 1)) + d)); input.dispatchEvent(new Event("input", { bubbles: true })); };
+    const box = el("div", { class: "stepper" + (abstained ? " off" : "") }, [el("button", { type: "button", "aria-label": "less", text: "−", onclick: () => bump(-1) }), input,
+      el("button", { type: "button", "aria-label": "more", text: "+", onclick: () => bump(1) })]);
+    return el("div", { class: "count", id: "c-" + id }, [el("span", { class: "lbl", text: label }), box,
+      abstainButton(abstained, (v) => { input.disabled = v; if (v) input.value = ""; box.classList.toggle("off", v); $("c-" + id).classList.remove("missing"); onabstain(v); }),
+      el("span", { class: "hint", text: hint })]);
+  }
+  // Digits only, whatever the keyboard adds around them; anything else is "not entered".
+  function parseCount(s) { const t = String(s ?? "").replace(/\s+/g, ""); return /^\d+$/.test(t) ? Number(t) : null; }
+
+  function renderRecord(r) {
+    const saved = S.rec[r.record_key];
+    const ab = new Set(saved?.abstained || []);
+    const d = S.draft = saved ? { ...saved, phenotype_systems: [...(saved.phenotype_systems || [])], abstained: ab,
+        variant_ok: ab.has("variant") ? AB : saved.variant_ok,
+        same_family_as_prior_report: ab.has("same_family_as_prior_report") ? AB : saved.same_family_as_prior_report }
+      : { judgment: null, variant_ok: null, hgvs_fix: "", phenotype_systems: [], same_family_as_prior_report: null, note: "", abstained: ab };
+    const setAb = (k, on) => { on ? d.abstained.add(k) : d.abstained.delete(k); S.dirty = true; };
+    const flags = [r.abstract_only && "abstract only", r.figure_sourced && "read from a figure"].filter(Boolean).join(" · ");
+    const link = safeUrl(r.pmc_url) || safeUrl(r.pubmed_url);
+    const head = el("section", { class: "card" }, [
+      el("div", { class: "variant" }, [el("span", { class: "gene", text: r.gene }), el("span", { class: "desig", text: r.as_written || "(no designation)" }),
+        flags ? el("span", { class: "flag", text: flags }) : null]),
+      el("div", { class: "cite" }, [r.citation + " ", link ? el("a", { href: link, target: "_blank", rel: "noopener", text: "Open paper" }) : null]),
+      ...(r.quotes || []).map(quote)]);
+
+    const sysButtons = Object.entries(S.data.phenotype_systems).map(([p, includes]) => el("button", {
+      type: "button", class: "choice", "aria-pressed": d.phenotype_systems.includes(p) ? "true" : "false", disabled: d.abstained.has("phenotype_systems"),
+      onclick: (e) => { const on = e.currentTarget.getAttribute("aria-pressed") !== "true"; e.currentTarget.setAttribute("aria-pressed", on ? "true" : "false");
+        d.phenotype_systems = on ? [...d.phenotype_systems, p] : d.phenotype_systems.filter((x) => x !== p); S.dirty = true; } },
+      [el("span", { text: p.replace("_", " ") }), el("small", { text: includes })]));
+    const systems = el("div", { class: "systems" }, [...sysButtons, abstainButton(d.abstained.has("phenotype_systems"), (v) => {
+      setAb("phenotype_systems", v);
+      for (const b of sysButtons) { b.disabled = v; if (v) b.setAttribute("aria-pressed", "false"); }
+      if (v) d.phenotype_systems = [];
+    })]);
+    const counts = el("div", { class: "row", id: "countsrow", hidden: d.judgment !== "ok" }, [
+      el("div", { class: "hint", text: "Answer from the paper only. Patients the paper doesn't explain count as neither new nor inherited. " + ABSTAIN_HINT }),
+      el("div", { class: "counts" }, COUNTS.map(([id, label, hint]) => stepper(id, label, hint, d[id], d.abstained.has(id), (v) => setAb(id, v)))),
+      el("div", { class: "lbl" }, ["Organ systems affected ", el("span", { class: "hint", text: "in at least one carrier. Leave all off if the paper reports none; don't pick one that was examined and found normal." })]),
+      systems,
+      el("div", { class: "lbl" }, ["Reported in an earlier paper?"]),
+      choiceRow("prior", [[true, "Yes"], [false, "No"], [AB, "Abstain"]], d.same_family_as_prior_report, (v) => { d.same_family_as_prior_report = v; S.dirty = true; }),
+    ]);
+    const fix = el("input", { type: "text", id: "hgvs_fix", maxlength: "200", placeholder: "The right gene and variant, as the paper writes it", value: d.hgvs_fix || "", hidden: d.variant_ok !== false });
+    const note = el("textarea", { id: "note", rows: "2", maxlength: "200", placeholder: "Note (optional; never paste article text)" }, d.note || "");
+    const form = el("form", { id: "rform", novalidate: true }, [
+      el("div", { class: "row" }, [el("div", { class: "lbl", text: "Is this a real carrier record?" }),
+        choiceRow("judgment", Object.entries(JUDG), d.judgment, (v) => { d.judgment = v; S.dirty = true; $("countsrow").hidden = v !== "ok"; })]),
+      el("div", { class: "row" }, [el("div", { class: "lbl", text: "Gene and variant shown above" }),
+        choiceRow("variant", [[true, "Right"], [false, "Wrong"], [AB, "Abstain"]], d.variant_ok, (v) => { d.variant_ok = v; S.dirty = true; fix.hidden = v !== false; }), fix]),
+      counts,
+      saved?.note ? note : el("details", {}, [el("summary", { text: "Add a note" }), note]),
+      el("div", { class: "actions" }, [el("button", { class: "btn", type: "submit", id: "save", text: saved ? "Save changes" : "Save" }), el("span", { class: "msg", id: "formmsg" })]),
+    ]);
+    form.addEventListener("input", () => { S.dirty = true; });
+    form.addEventListener("submit", (e) => { e.preventDefault(); saveRecord(r); });
+    $("main").replaceChildren(head, el("section", { class: "card" }, form));
+  }
+
+  async function saveRecord(r) {
+    const d = S.draft, msg = $("formmsg");
+    const err = (t) => { msg.textContent = t; msg.className = "msg err"; delete msg.dataset.warned; };
+    for (const [id] of COUNTS) $("c-" + id).classList.remove("missing");
+    if (!d.judgment) return err("Choose whether this is a real carrier record.");
+    if (d.variant_ok === null) return err("Say whether the gene and variant are right, or abstain.");
+    const abst = [];
+    if (d.variant_ok === AB) abst.push("variant");
+    const doc = { record_key: r.record_key, judgment: d.judgment, variant_ok: d.variant_ok === AB ? null : d.variant_ok,
+      hgvs_fix: d.variant_ok === false ? $("hgvs_fix").value.trim() : "",
+      n_probands: null, n_families: null, inh_de_novo_confirmed: null, inh_inherited: null, phenotype_systems: null, same_family_as_prior_report: null,
+      abstained: abst, note: $("note").value.trim(), annotated_at: now() };
+    if (d.variant_ok === false && !doc.hgvs_fix) return err("Type the right gene and variant, or choose another answer above.");
+    if (d.judgment === "ok") {
+      const missing = [];
+      for (const [id, label] of COUNTS) {
+        if (d.abstained.has(id)) { abst.push(id); continue; }
+        const v = parseCount($(id).value); if (v === null) { missing.push(label); $("c-" + id).classList.add("missing"); } else doc[id] = v;
+      }
+      if (missing.length) return err("Enter a whole number, or Abstain, for: " + missing.join(", ") + " (0 if the paper says none).");
+      if (d.same_family_as_prior_report === null) return err("Say whether these carriers were reported in an earlier paper, or abstain.");
+      if (d.abstained.has("phenotype_systems")) abst.push("phenotype_systems"); else doc.phenotype_systems = [...d.phenotype_systems];
+      if (d.same_family_as_prior_report === AB) abst.push("same_family_as_prior_report"); else doc.same_family_as_prior_report = d.same_family_as_prior_report;
+    }
+    $("save").disabled = true;
+    try {
+      await put(REC, r.record_key, doc);
+      S.dirty = false; msg.textContent = "Saved."; msg.className = "msg ok";
+      const next = S.data.records.findIndex((x, i) => i > S.idx && !S.rec[x.record_key]);
+      setTimeout(() => go(next >= 0 ? next : S.idx), 400);
+    } catch (e) { err("Not saved (" + (e?.code || e?.message || "error") + "). Try again, or download your labels."); }
+    finally { $("save").disabled = false; }
+  }
+
+  // ------------------------------------------------------------ paper
+  function renderPaper(p) {
+    const saved = S.pap[p.pmid] || {};
+    const recs = S.data.records.filter((r) => r.pmid === p.pmid).map((r) => r.as_written);
+    const list = el("textarea", { id: "misses", rows: "4", placeholder: "One per line, as the paper writes it" }, (saved.misses || []).join("\n"));
+    const add = (c) => { const s = new Set(list.value.split("\n").map((x) => x.trim()).filter(Boolean)); s.add(c); list.value = [...s].join("\n"); S.dirty = true; };
+    let complete = !!saved.complete;
+    const link = safeUrl(p.pmc_url) || safeUrl(p.pubmed_url);
+    const form = el("form", { id: "pform", novalidate: true }, [
+      el("div", { class: "row" }, [el("div", { class: "lbl" }, ["Variants no record covers ", el("span", { class: "hint", text: "read the whole paper; each COL4A1 or COL4A2 variant once" })]), list,
+        p.candidates?.length ? el("details", {}, [el("summary", { text: "Suggestions found in the text (" + p.candidates.length + ")" }),
+          el("div", { class: "cands" }, p.candidates.map((c) => el("button", { type: "button", text: c, onclick: () => add(c) })))]) : null]),
+      el("div", { class: "row" }, [el("div", { class: "lbl", text: "Did you read the whole paper?" }),
+        choiceRow("complete", [[true, "Yes"], [false, "Not yet"]], complete, (v) => { complete = v; S.dirty = true; })]),
+      el("details", {}, [el("summary", { text: "Add a note" }), el("textarea", { id: "pnote", rows: "2", maxlength: "200" }, saved.note || "")]),
+      el("div", { class: "actions" }, [el("button", { class: "btn", type: "submit", id: "save", text: "Save" }), el("span", { class: "msg", id: "formmsg" })]),
+    ]);
+    form.addEventListener("input", () => { S.dirty = true; });
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msg = $("formmsg");
+      const doc = { pmid: p.pmid, complete, note: $("pnote").value.trim(), misses: [...new Set(list.value.split("\n").map((x) => x.trim()).filter(Boolean))], annotated_at: now() };
+      $("save").disabled = true;
+      try { await put(PAP, p.pmid, doc); S.dirty = false; msg.textContent = "Saved."; msg.className = "msg ok"; renderBar(); }
+      catch (err) { msg.textContent = "Not saved (" + (err?.code || "error") + ")."; msg.className = "msg err"; }
+      finally { $("save").disabled = false; }
+    });
+    $("main").replaceChildren(
+      el("section", { class: "card" }, [el("div", { class: "cite" }, [p.citation + " ", link ? el("a", { href: link, target: "_blank", rel: "noopener", text: "Open paper" }) : null]),
+        el("div", { class: "q", text: recs.length ? "Claude recorded: " + recs.join(", ") : "Claude recorded no variants here." })]),
+      el("section", { class: "card" }, form));
+  }
+
+  // ------------------------------------------------------------ shell
+  function render() {
+    if (!S.data) return;
+    renderBar();
+    const it = items()[S.idx];
+    if (!it) { $("main").replaceChildren(el("div", { class: "card", text: "Nothing in this queue." })); return; }
+    S.tab === "records" ? renderRecord(it) : renderPaper(it);
+  }
+  function setTab(t) {
+    if (S.dirty && !leave()) return;
+    S.tab = t; S.idx = 0; S.dirty = false;
+    $("tab-records").setAttribute("aria-pressed", t === "records"); $("tab-papers").setAttribute("aria-pressed", t === "papers");
+    render();
+  }
+  $("tab-records").addEventListener("click", () => setTab("records"));
+  $("tab-papers").addEventListener("click", () => setTab("papers"));
+  $("prev").addEventListener("click", () => go(S.idx - 1));
+  $("next").addEventListener("click", () => go(S.idx + 1));
+  $("jump").addEventListener("change", (e) => { const i = Number(e.target.value); if (S.dirty && !leave()) { e.target.value = String(S.idx); return; } go(i); });
+
+  $("download").addEventListener("click", async () => {
+    const keys = new Set(S.data.records.map((r) => r.record_key)), pm = new Set(S.data.papers.map((p) => p.pmid));
+    const data = JSON.stringify({ records: Object.values(S.rec).filter((d) => keys.has(d.record_key)), papers: Object.values(S.pap).filter((d) => pm.has(d.pmid)) }, null, 1);
+    const filename = "labels-" + now().slice(0, 10) + ".json";
+    let dl = null; try { dl = await window.claude?.use?.("downloads"); } catch {}
+    try {
+      if (dl) { await dl.save({ filename, data }); status("Downloaded " + filename + ".", "ok"); }
+      else { await navigator.clipboard.writeText(data); status("Copied the labels to the clipboard.", "ok"); }
+    } catch (e) { if (e?.code !== "declined") status("Could not save the file (" + (e?.code || "error") + ").", "err"); }
+  });
+
+  fetch("labels-page.json").then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then((d) => {
+    if (!Array.isArray(d.records) || !Array.isArray(d.papers)) throw new Error("unexpected data");
+    S.data = d; localLoad();
+    const first = d.records.findIndex((r) => !S.rec[r.record_key]); S.idx = first >= 0 ? first : 0;
+    render(); connect();
+  }).catch((e) => { $("progress").textContent = "Could not load the review queue (" + e.message + ")."; });
+})();
+</script>

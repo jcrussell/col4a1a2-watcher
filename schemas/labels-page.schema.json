@@ -191,11 +191,12 @@
       "type": "array"
     },
     "phenotype_systems": {
-      "items": {
+      "additionalProperties": {
         "type": "string"
       },
+      "description": "Each token and what it includes, as the model was told",
       "title": "Phenotype Systems",
-      "type": "array"
+      "type": "object"
     },
     "records": {
       "items": {
