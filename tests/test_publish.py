@@ -284,3 +284,19 @@ def test_a_title_with_nothing_under_it_never_publishes(world):
     assert flagged and all("title_only" in e["review_flags"] for e in flagged)
     led.record(identity="1", stage="fetched", text_sha256=sha, abstract_only=True, has_abstract=True)
     assert {e["record_key"] for e in publish.gather(st).evidence if e["pmid"] == "1"} == before
+
+
+def test_status_agrees_with_the_release_and_counts_what_holds_records_back(world):
+    from col4a1a2 import status
+
+    st, _keys = world
+    ts = status.tables(st)
+    genes = {r[0]: r for r in ts["genes"][1]}
+    assert genes["all"][2:4] == [5, len(publish.gather(st).evidence)]
+    held = {r[0]: r[1:] for r in ts["held back"][1]}
+    assert held["low-confidence"] == [1, 1] and held["not reviewed"] == [1, 1]
+    assert held["disputed"] == [1, 1] and held["unverifiable"] == [1, 1]
+    assert {r[0]: r[1] for r in ts["verdicts"][1]} == {
+        "upheld": 2, "disputed": 1, "unverifiable": 1, "not reviewed": 1}
+    text = status.render(ts)
+    assert "held back" in text and "sole reason" in text

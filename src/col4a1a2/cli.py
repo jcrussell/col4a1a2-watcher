@@ -1204,6 +1204,18 @@ def cmd_ledger(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_status(a: argparse.Namespace) -> int:
+    """The database at a glance, as tables."""
+    from col4a1a2 import status
+
+    ts = status.tables(a.settings)
+    if a.json:
+        print(json.dumps({k: [dict(zip(head, r)) for r in rows] for k, (head, rows) in ts.items()}, indent=2))
+        return 0
+    print(status.render(ts))
+    return 0
+
+
 def cmd_spend(a: argparse.Namespace) -> int:
     """Total Claude's cost over the response archive and the older table rows."""
     from col4a1a2.extract.spend import tally
@@ -1489,6 +1501,12 @@ def main(argv: list[str] | None = None) -> int:
     g = sub.add_parser("ledger", parents=[common], help="summarise every candidate ever considered")
     g.add_argument("--tsv", help="also write the folded ledger to this TSV")
     g.set_defaults(func=cmd_ledger)
+
+    stt = sub.add_parser("status", parents=[common],
+                         help="the database at a glance, as tables: papers, records, verdicts, "
+                              "what holds records back (tracked files only)")
+    stt.add_argument("--json", action="store_true", help="each table as a list of rows")
+    stt.set_defaults(func=cmd_status)
 
     sp = sub.add_parser("spend", parents=[common],
                         help="what Claude has cost, from the response archive and older table rows (local only)")
