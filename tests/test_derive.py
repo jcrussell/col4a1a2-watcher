@@ -103,11 +103,13 @@ def test_families_equal_probands_fires_only_at_scale():
 
 
 def test_checks_are_quiet_on_the_real_corpus():
-    """Measured: four findings over 233 records in 209 papers, before abstract-only papers were added.
+    """Measured: four findings over 233 records in 209 papers, before abstract-only papers were added;
+    12 over 514 after the coverage fixes (2026-11-05), with no check changed.
 
     Two are the CNV gain typed as a deletion, which is real. Guards against a
-    future check that floods the review queue. If this fails, the new check
-    needs its false-positive rate measured before it ships.
+    future check that floods the review queue, so the limit is a rate (the
+    original 8 over 233), not a count the growing corpus would trip. If this
+    fails, the new check needs its false-positive rate measured before it ships.
     """
     snap = corpus_file("data/curated/extractions.jsonl")
     rows = {}
@@ -117,7 +119,7 @@ def test_checks_are_quiet_on_the_real_corpus():
     findings = [f for r in rows.values() for f in check_extraction(r["extraction"])]
     n_records = sum(len(r["extraction"]["variants"]) for r in rows.values())
     assert n_records >= 233, "the corpus only grows"
-    assert len(findings) <= 8, f"{len(findings)} findings over {n_records} records: {findings}"
+    assert len(findings) <= max(8, 0.035 * n_records), f"{len(findings)} findings over {n_records} records: {findings}"
     assert any(f.check == "cnv_gain_typed_as_deletion" and f.pmid == "33375380" for f in findings)
 
 
