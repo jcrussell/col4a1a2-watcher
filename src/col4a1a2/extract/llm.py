@@ -205,7 +205,7 @@ class ResponseArchive:
         self.paid: list[list[tuple[str, dict, float]]] = []
         # Set while a verb runs in batch passes (`extract/batch.py`).
         self.batch = None
-        self._mean_output: dict[tuple[str, str], float] | None = None
+        self._mean_output: dict[tuple[str, str, str | None], float] | None = None
 
     def _scan(self) -> dict[str, Path]:
         if self._index is None:
@@ -219,17 +219,18 @@ class ResponseArchive:
         p = self._scan().get(digest)
         return json.loads(p.read_text(encoding="utf-8")) if p else None
 
-    def mean_output(self, site: str, model: str) -> float | None:
-        """Mean output tokens of archived answers at `site` from `model`, for pricing a batch."""
+    def mean_output(self, site: str, model: str, effort: str | None = None) -> float | None:
+        """Mean output tokens of archived answers at `site` from `model` at `effort`,
+        for pricing a batch; effort changes how much a model thinks, so it is in the key."""
         if self._mean_output is None:
             sums: dict[tuple[str, str], list[int]] = {}
             for p in self._scan().values():
                 rec = json.loads(p.read_text(encoding="utf-8"))
                 n = ((rec.get("response") or {}).get("usage") or {}).get("output_tokens")
                 if n:
-                    sums.setdefault((rec["site"], rec["requested_model"]), []).append(n)
+                    sums.setdefault((rec["site"], rec["requested_model"], rec.get("effort")), []).append(n)
             self._mean_output = {k: sum(v) / len(v) for k, v in sums.items()}
-        return self._mean_output.get((site, model))
+        return self._mean_output.get((site, model, effort))
 
     def put(self, record: dict) -> Path | None:
         factor = price_factor(record)
@@ -370,6 +371,10 @@ def call(client: Any, *, site: str, model: str, effort: str | None, max_tokens: 
             archive.hits += 1
             return _replay(rec, digest, model, effort, output_format)
 
+    # Over budget: what the archive holds has replayed above; nothing else is
+    # deferred, sent in a batch or called synchronously.
+    if batch is not None and batch.closed:
+        batch.skip(digest)
     if batch is not None and digest not in batch.tried:
         from col4a1a2.extract.batch import Pending
 

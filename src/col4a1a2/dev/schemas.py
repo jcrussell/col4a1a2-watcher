@@ -25,11 +25,12 @@ def build() -> dict[str, dict]:
     plain data, so the test can compare without writing anything."""
     files: dict[str, dict] = {}
     index: dict[str, dict] = {}
-    # The response archive is one file per call, matched by suffix rather than name.
-    named = sorted(schemas.MODELS.items()) + [(f"*{schemas.RESPONSE_SUFFIX}", schemas.ApiResponse)]
+    # The response archive and batch state are one file per call or batch,
+    # matched by suffix rather than name.
+    named = sorted(schemas.MODELS.items()) + [(f"*{sfx}", m) for sfx, m in schemas.SUFFIX_MODELS.items()]
     stems = Counter(name.rsplit(".", 1)[0] for name in schemas.MODELS)
     for name, model in named:
-        stem = "response" if name.startswith("*") else name.rsplit(".", 1)[0]
+        stem = name[2:].split(".")[0] if name.startswith("*") else name.rsplit(".", 1)[0]
         # A document sharing its stem with a log (`triage.json`, `triage.jsonl`)
         # keeps its extension, so neither schema overwrites the other.
         if stems[stem] > 1 and not name.endswith(".jsonl"):

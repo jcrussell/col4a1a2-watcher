@@ -21,15 +21,24 @@ and the next pass sends that one request synchronously, with the fallback.
 An errored or expired request is tried synchronously the same way.
 
 `--budget-usd` caps a batch before it is sent: each request is priced from
-its length and from what calls at the same site have produced before, at
-half the model's rates, and requests past the cap stay unsent and unprocessed
-for a later run. What a batch actually cost is charged to the run's
-`SpendMeter` when its results are archived.
+its length and from what calls at the same site, model and effort have
+produced before, at half the model's rates, and requests past the cap stay
+unsent and unprocessed for a later run. What a batch actually cost is charged
+to the run's `SpendMeter` when its results are archived. Once the run is over
+its budget the verb closes the batch: answers already archived still replay,
+and nothing else is deferred or sent.
 
-State for an in-flight batch is written to `<batches_dir>/<id>.json` before
-polling starts, so a run killed while waiting does not resubmit: the next run
-that collects any of the same requests finds the state file and resumes
-polling that batch instead. Results stay available for 29 days.
+A killed run never pays twice. A marker (`<key>.submitting.json`) is written
+just before a batch is created; the state (`<id>.batch.json`) once it exists,
+and the marker is then removed. A marker left behind means a batch may exist
+that no state names, so its requests are left unsent until a person has
+checked the Console and removed it. Every run starts by collecting each batch
+whose state says it is uncollected; results already archived under that batch
+are not archived or charged again; requests that did not come back answered
+are recorded in the state, so a restarted run sends them synchronously rather
+than batching them again. Results stay available for 29 days; a batch older
+than that is marked and its requests batched again. A batch is split at the
+API's request-count and size limits.
 """
 
 from __future__ import annotations
@@ -42,6 +51,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from col4a1a2 import schemas
+from col4a1a2.digest import sha256_text
+
 log = logging.getLogger("col4a1a2")
 
 # A batch's results are billed at this fraction of the model's standard rates.
@@ -50,6 +62,10 @@ POLL_SECONDS = 30.0
 # Characters per input token, for pricing a request before it is sent. Low on
 # purpose: an estimate that errs high keeps a batch inside its budget.
 CHARS_PER_TOKEN = 3.0
+# The API takes at most 100,000 requests or 256 MB per batch; split below both.
+MAX_REQUESTS = 100_000
+MAX_BYTES = 200 * 1024 * 1024
+RESULTS_DAYS = 29
 
 
 class Deferred(BaseException):
@@ -81,6 +97,7 @@ class Batch:
     answered: set[str] = field(default_factory=set)    # archived this run: replay even under refresh
     tried: set[str] = field(default_factory=set)       # sent and not answered: call synchronously
     unsent: set[str] = field(default_factory=set)      # over budget: skip until a later run
+    closed: bool = False   # the run is over budget: replay archived answers, defer nothing
     sent: int = 0
     refused: int = 0
     failed: int = 0
@@ -99,53 +116,95 @@ class Batch:
         if price is None:
             return None
         chars = len(json.dumps(p.params.get("system"))) + len(json.dumps(p.params.get("messages")))
-        out = archive.mean_output(p.site, p.requested_model) or p.max_tokens / 4
+        out = archive.mean_output(p.site, p.requested_model, p.effort) or p.max_tokens / 4
         return BATCH_PRICE_FACTOR * price.cost(input=int(chars / CHARS_PER_TOKEN), output=int(out),
                                                cache_read=0, cache_write=0)
 
     def flush(self, client: Any, archive, meter) -> None:
         """Send what was collected, wait for it, and archive the answers."""
         todo, self.pending = self.pending, {}
-        resumed = self._resume(todo)
-        for state in resumed:
-            self._wait_and_collect(client, archive, meter, state)
         todo = {d: p for d, p in todo.items() if d not in self.answered and d not in self.tried}
         if not todo:
             return
+        held = self._submitting()
+        if held & set(todo):
+            log.warning("%d requests are named by a batch that may have been created without its state "
+                        "being saved (%s); they stay unsent until the marker is removed",
+                        len(held & set(todo)), ", ".join(p.name for p in self._markers()))
         chosen, cost = [], 0.0
         for d, p in todo.items():
+            if d in held:
+                self.unsent.add(d)
+                continue
             est = self.estimate(p, meter.price_for, archive)
             if meter.budget_usd is not None and (est is None or meter.spent + cost + est > meter.budget_usd):
                 self.unsent.add(d)
                 continue
             chosen.append(p)
             cost += est or 0.0
-        if self.unsent:
+        over = len(set(todo) & self.unsent) - len(held & set(todo))
+        if over:
             log.warning("budget: %d requests left unsent (estimated cost would pass $%.2f)",
-                        len(self.unsent), meter.budget_usd)
+                        over, meter.budget_usd)
         if not chosen:
             return
-        log.info("sending a batch of %d requests (estimated $%.2f at batch prices)", len(chosen), cost)
-        batch = client.messages.batches.create(
-            requests=[{"custom_id": p.digest, "params": p.params} for p in chosen])
-        state = {"id": batch.id, "created_at": _now(), "collected": False,
-                 "requests": {p.digest: _meta(p) for p in chosen}}
-        self._save(state)
-        self.sent += len(chosen)
-        self._wait_and_collect(client, archive, meter, state)
+        states = []
+        for part in _split(chosen):
+            log.info("sending a batch of %d requests (estimated $%.2f at batch prices)", len(part),
+                     sum(self.estimate(p, meter.price_for, archive) or 0.0 for p in part))
+            marker = self.state_dir / f"{_key(part)}{schemas.SUBMITTING_SUFFIX}"
+            schemas.write_document(marker, {"created_at": _now(), "digests": [p.digest for p in part]})
+            batch = client.messages.batches.create(
+                requests=[{"custom_id": p.digest, "params": p.params} for p in part])
+            state = {"id": batch.id, "created_at": _now(), "collected": False,
+                     "requests": {p.digest: _meta(p) for p in part}}
+            self._save(state)
+            marker.unlink()
+            self.sent += len(part)
+            states.append(state)
+        for state in states:
+            self._wait_and_collect(client, archive, meter, state)
 
-    def _resume(self, todo: dict[str, Pending]) -> list[dict]:
-        out = []
+    def collect_all(self, client: Any, archive, meter) -> None:
+        """Collect every batch an earlier run left uncollected, and learn what
+        earlier batches could not answer, before the first pass."""
+        for path, state in self._states():
+            if not state["collected"]:
+                log.info("collecting batch %s, left by an earlier run (%s)", state["id"], path.name)
+                self._wait_and_collect(client, archive, meter, state)
+            elif not path.name.endswith(schemas.BATCH_SUFFIX):
+                self._save(state)  # a state from before the schema, under its new name
+            self.tried |= set(state.get("outcomes", {}))
+
+    def _states(self) -> list[tuple[Path, dict]]:
         if not self.state_dir.exists():
-            return out
+            return []
+        out = []
         for path in sorted(self.state_dir.glob("*.json")):
+            if path.name.endswith(schemas.SUBMITTING_SUFFIX):
+                continue
             state = json.loads(path.read_text(encoding="utf-8"))
-            if not state["collected"] and set(state["requests"]) & set(todo):
-                log.info("resuming batch %s from %s", state["id"], path)
-                out.append(state)
+            schemas.BatchState.model_validate(state)
+            out.append((path, state))
         return out
 
+    def _markers(self) -> list[Path]:
+        return sorted(self.state_dir.glob(f"*{schemas.SUBMITTING_SUFFIX}")) if self.state_dir.exists() else []
+
+    def _submitting(self) -> set[str]:
+        held: set[str] = set()
+        for path in self._markers():
+            held |= set(json.loads(path.read_text(encoding="utf-8"))["digests"])
+        return held
+
     def _wait_and_collect(self, client: Any, archive, meter, state: dict) -> None:
+        age = dt.datetime.now(dt.UTC) - dt.datetime.fromisoformat(state["created_at"])
+        if age > dt.timedelta(days=RESULTS_DAYS):
+            log.warning("batch %s is %d days old and its results are gone; its requests will be batched again",
+                        state["id"], age.days)
+            state.update(collected=True, collected_at=_now(), results_expired=True)
+            self._save(state)
+            return
         while True:
             b = client.messages.batches.retrieve(state["id"])
             if b.processing_status == "ended":
@@ -155,28 +214,37 @@ class Batch:
                      f" ({counts.succeeded} done, {counts.processing} processing)" if counts else "")
             time.sleep(self.poll_seconds)
         mark = len(archive.paid)
+        outcomes = state.setdefault("outcomes", {})
         for res in client.messages.batches.results(state["id"]):
             meta = state["requests"].get(res.custom_id)
             if meta is None:
                 continue
+            digest = meta["digest"]
             kind = res.result.type
             if kind != "succeeded":
                 log.warning("batch request %s %s; it will be sent synchronously", res.custom_id[:12], kind)
                 self.failed += 1
-                self.tried.add(meta["digest"])
+                self.tried.add(digest)
+                outcomes[digest] = kind
                 continue
             raw = res.result.message.model_dump(mode="json", warnings=False)
             refused = raw.get("stop_reason") == "refusal"
-            archive.put({"digest": meta["digest"] + "-batch-refusal" if refused else meta["digest"],
-                         "written_at": _now(), "site": meta["site"],
+            key = digest + "-batch-refusal" if refused else digest
+            if refused:
+                self.refused += 1
+                self.tried.add(digest)
+                outcomes[digest] = "refused"
+            else:
+                self.answered.add(digest)
+            # A run killed while collecting archived some of these already:
+            # neither archive nor charge them twice.
+            prior = archive.get(key)
+            if prior is not None and prior.get("batch_id") == state["id"]:
+                continue
+            archive.put({"digest": key, "written_at": _now(), "site": meta["site"],
                          "requested_model": meta["requested_model"], "effort": meta["effort"],
                          "max_tokens": meta["max_tokens"], "betas": [], "batch_id": state["id"],
                          "request": meta["request"], "response": raw})
-            if refused:
-                self.refused += 1
-                self.tried.add(meta["digest"])
-            else:
-                self.answered.add(meta["digest"])
         for attempts in archive.paid[mark:]:
             meter.charge(attempts)
         state["collected"] = True
@@ -184,11 +252,10 @@ class Batch:
         self._save(state)
 
     def _save(self, state: dict) -> None:
-        self.state_dir.mkdir(parents=True, exist_ok=True)
-        path = self.state_dir / f"{state['id']}.json"
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(state, indent=1), encoding="utf-8")
-        tmp.replace(path)
+        schemas.write_document(self.state_dir / f"{state['id']}{schemas.BATCH_SUFFIX}", state)
+        legacy = self.state_dir / f"{state['id']}.json"  # before the state had a schema
+        if legacy.exists():
+            legacy.unlink()
 
     def summary(self) -> str:
         return (f"batch: {self.sent} sent, {len(self.answered)} answered, {self.refused} refused, "
@@ -197,6 +264,11 @@ class Batch:
 
 def passes(batch: Batch, client: Any, archive, meter, body) -> Any:
     """Run `body()` until a pass defers nothing new; return the last pass's result."""
+    if archive.root is None:
+        # An answer collected into nowhere could never be replayed: the next
+        # pass would defer the same request again, and pay for it again.
+        raise ValueError("a batch needs a response archive with a root")
+    batch.collect_all(client, archive, meter)
     archive.batch = batch
     try:
         n = 0
@@ -216,6 +288,24 @@ def passes(batch: Batch, client: Any, archive, meter, body) -> Any:
 def _meta(p: Pending) -> dict:
     return {"digest": p.digest, "site": p.site, "requested_model": p.requested_model,
             "effort": p.effort, "max_tokens": p.max_tokens, "request": p.request}
+
+
+def _split(chosen: list[Pending]) -> list[list[Pending]]:
+    """Consecutive runs of requests, each under the API's count and size limits."""
+    parts: list[list[Pending]] = [[]]
+    size = 0
+    for p in chosen:
+        n = len(json.dumps({"custom_id": p.digest, "params": p.params}))
+        if parts[-1] and (len(parts[-1]) >= MAX_REQUESTS or size + n > MAX_BYTES):
+            parts.append([])
+            size = 0
+        parts[-1].append(p)
+        size += n
+    return parts
+
+
+def _key(part: list[Pending]) -> str:
+    return sha256_text("\n".join(sorted(p.digest for p in part)))[:16]
 
 
 def _now() -> str:

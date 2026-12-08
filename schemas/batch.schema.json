@@ -1,0 +1,125 @@
+{
+  "$defs": {
+    "BatchRequest": {
+      "additionalProperties": false,
+      "description": "One request in a batch: what `llm.call` would have archived it under.",
+      "properties": {
+        "digest": {
+          "title": "Digest",
+          "type": "string"
+        },
+        "effort": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effort"
+        },
+        "max_tokens": {
+          "title": "Max Tokens",
+          "type": "integer"
+        },
+        "request": {
+          "$ref": "#/$defs/Loose"
+        },
+        "requested_model": {
+          "title": "Requested Model",
+          "type": "string"
+        },
+        "site": {
+          "enum": [
+            "extract",
+            "triage",
+            "figure",
+            "challenge"
+          ],
+          "title": "Site",
+          "type": "string"
+        }
+      },
+      "required": [
+        "digest",
+        "site",
+        "requested_model",
+        "effort",
+        "max_tokens",
+        "request"
+      ],
+      "title": "BatchRequest",
+      "type": "object"
+    },
+    "Loose": {
+      "additionalProperties": true,
+      "description": "Shapes owned by an upstream API or a parsed document.",
+      "properties": {},
+      "title": "Loose",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The whole document *.batch.json. One batch sent through the Message Batches API, kept so a killed run resumes.",
+  "properties": {
+    "collected": {
+      "title": "Collected",
+      "type": "boolean"
+    },
+    "collected_at": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Collected At"
+    },
+    "created_at": {
+      "title": "Created At",
+      "type": "string"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "outcomes": {
+      "additionalProperties": {
+        "enum": [
+          "refused",
+          "errored",
+          "canceled",
+          "expired"
+        ],
+        "type": "string"
+      },
+      "default": {},
+      "title": "Outcomes",
+      "type": "object"
+    },
+    "requests": {
+      "additionalProperties": {
+        "$ref": "#/$defs/BatchRequest"
+      },
+      "title": "Requests",
+      "type": "object"
+    },
+    "results_expired": {
+      "default": false,
+      "title": "Results Expired",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "id",
+    "created_at",
+    "collected",
+    "requests"
+  ],
+  "title": "BatchState",
+  "type": "object"
+}

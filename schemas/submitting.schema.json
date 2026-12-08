@@ -1,0 +1,23 @@
+{
+  "additionalProperties": false,
+  "description": "The whole document *.submitting.json. Written just before a batch is created and removed once its state is saved.",
+  "properties": {
+    "created_at": {
+      "title": "Created At",
+      "type": "string"
+    },
+    "digests": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Digests",
+      "type": "array"
+    }
+  },
+  "required": [
+    "created_at",
+    "digests"
+  ],
+  "title": "BatchSubmitting",
+  "type": "object"
+}

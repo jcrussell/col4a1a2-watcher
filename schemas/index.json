@@ -1,8 +1,18 @@
 {
+  "*.batch.json": {
+    "format": "json",
+    "model": "BatchState",
+    "schema": "schemas/batch.schema.json"
+  },
   "*.response.json": {
     "format": "json",
     "model": "ApiResponse",
     "schema": "schemas/response.schema.json"
+  },
+  "*.submitting.json": {
+    "format": "json",
+    "model": "BatchSubmitting",
+    "schema": "schemas/submitting.schema.json"
   },
   "challenges.jsonl": {
     "format": "jsonl",

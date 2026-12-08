@@ -889,3 +889,18 @@ Snapshots are immutable, so none of these changes touches a stored text; they ta
 **Snippet promoter.** Narrowing "express" to exclude "expressivity" changes no paper's verdict across the 1,640 cached PubTator snippets. Two widenings the review proposed, "familial" and "transcript", were measured and not adopted: they flagged three background sentences and a proteomics table, and no carrier.
 
 **ClinVar papers without a date.** A paper only ClinVar cited, for which Europe PMC returned no metadata, was taken into a windowed run whatever its date. It is now left out of windowed runs and counted (`clinvar_undated` in the manifest, with `clinvar_terms`); a run with no window still takes it.
+
+## Batch passes, hardened (2026-12-08)
+
+A review of the batch code (`extract/batch.py`) found one bug in the data and several that a killed or budget-capped run could hit. All are fixed with a test each:
+
+- **A failure was recorded once per pass, not once per run.** A paper whose archived answer fails to parse replays and fails again in every pass while other papers wait on a batch. 40629513 has two failure rows five minutes apart on 2026-12-04, and its ledger attempts went from 1 to 3 in one run. Each verb now remembers what became of every paper in the run and settles it once; the end-of-run counts cover every pass rather than the last.
+- **The budget stopped the loop, not the spending.** A batch's cost is charged when it is collected, so a run could pass its budget at collection and then skip the answers it had just paid for. Past the budget, a run now closes the batch: archived answers still replay and are processed, and nothing new is deferred, batched or called. `--budget-usd 0` therefore processes exactly the answers already paid for.
+- **A run killed while collecting** archived some answers already and would have archived and charged them again on resume; answers already archived under the same batch are now skipped.
+- **Refusals and errors survive a restart.** They are recorded in the batch state, so a run started after collection sends them synchronously, with the fallback, instead of batching them again.
+- **A run killed between creating a batch and saving its state** would have sent the same requests again. A marker is written just before the batch is created and removed once its state is saved; the requests a leftover marker names stay unsent until a person has checked the Console.
+- Every uncollected batch is collected at the start of a run, not only one sharing a request with it; a batch past the 29-day results window is marked and its requests batched again; a batch is split at the API's request-count and size limits; a batch with an archive that has no directory is refused; and the cost estimate keys output length on effort as well as site and model.
+
+Batch state is now a schema-checked document, `<id>.batch.json`. The seven state files from December validate as they are and are renamed the first time a run reads them.
+
+**Two papers have stopped being retried.** 39216230 and 40629513 each failed three times with output that ended mid-JSON (`EOF while parsing a string`), which is `max_attempts`, so `needs_extraction` no longer selects them. One of 40629513's three attempts is the duplicate above. Retrying them is a separate decision: the same prompt has produced the same failure three times.

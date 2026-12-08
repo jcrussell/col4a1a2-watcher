@@ -722,6 +722,49 @@ class ApiResponse(Row):
     response: Loose
 
 
+class BatchRequest(Row):
+    """One request in a batch: what `llm.call` would have archived it under."""
+
+    digest: str
+    site: Literal["extract", "triage", "figure", "challenge"]
+    requested_model: str
+    effort: str | None
+    max_tokens: int
+    request: Loose
+
+
+class BatchState(Row):
+    """One batch sent through the Message Batches API, kept so a killed run resumes.
+
+    Written to `data/cache/batches/<id>.batch.json` once the batch exists.
+    `outcomes` holds every request that did not come back as an answer
+    (`refused`, `errored`, `canceled`, `expired`), so a run that restarts after
+    collecting still sends those synchronously instead of batching them again.
+    `results_expired` marks a batch whose results were gone (29 days) when
+    collected; its requests are batched again.
+    """
+
+    id: str
+    created_at: str
+    collected: bool
+    collected_at: str | None = None
+    requests: dict[str, BatchRequest]
+    outcomes: dict[str, Literal["refused", "errored", "canceled", "expired"]] = {}
+    results_expired: bool = False
+
+
+class BatchSubmitting(Row):
+    """Written just before a batch is created and removed once its state is saved.
+
+    A marker that outlives its run means a batch may exist that no state file
+    names; its requests are not batched again until a person has checked the
+    Console and removed the marker (`extract/batch.py`).
+    """
+
+    created_at: str
+    digests: list[str]
+
+
 class NormalizedRow(Row):
     """Ensembl's answer to one normalization query. Append-only; newest per `query_key` wins.
 
@@ -888,6 +931,9 @@ class DataPackage(Loose):
 
 # Files named `<digest>.<stamp>.response.json`, one per call, matched by suffix.
 RESPONSE_SUFFIX = ".response.json"
+# `<batch id>.batch.json` and `<key>.submitting.json` under data/cache/batches/.
+BATCH_SUFFIX = ".batch.json"
+SUBMITTING_SUFFIX = ".submitting.json"
 
 # Basename -> model. For a `.jsonl` file the model describes one row and
 # `jsonl.write`/`jsonl.append` consult this on every write; for a `.json` file
@@ -924,13 +970,21 @@ MODELS: dict[str, type[BaseModel]] = {
     "labels-page.json": LabelsPage,
 }
 
+# Files matched by suffix rather than name, one per call or per batch.
+SUFFIX_MODELS: dict[str, type[BaseModel]] = {
+    RESPONSE_SUFFIX: ApiResponse,
+    BATCH_SUFFIX: BatchState,
+    SUBMITTING_SUFFIX: BatchSubmitting,
+}
+
 
 def model_for(path) -> type[BaseModel] | None:
     from pathlib import Path
 
     name = Path(path).name
-    if name.endswith(RESPONSE_SUFFIX):
-        return ApiResponse
+    for suffix, model in SUFFIX_MODELS.items():
+        if name.endswith(suffix):
+            return model
     return MODELS.get(name)
 
 

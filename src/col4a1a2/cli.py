@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import sys
+from collections import Counter
 from dataclasses import dataclass
 from dataclasses import field as dc_field
 from pathlib import Path
@@ -692,6 +693,19 @@ def _paper_inputs(snap: Path) -> list[PaperInput]:
     ]
 
 
+def _close_if_over_budget(batch: Batch, meter: SpendMeter, budget_usd: float | None) -> None:
+    """Past the budget, stop calling Claude but keep replaying what is paid for.
+
+    Stopping the loop instead would leave the answers a batch has just
+    collected, and paid for, unprocessed until the next run.
+    """
+    if batch.closed or not meter.over_budget():
+        return
+    batch.closed = True
+    log.warning("budget of $%.2f reached%s; from here only answers already paid for are processed",
+                budget_usd, f" (no price for {', '.join(sorted(meter.unpriced))})" if meter.unpriced else "")
+
+
 def cmd_extract(a: argparse.Namespace) -> int:
     from pydantic import ValidationError as PydanticValidationError
 
@@ -755,34 +769,34 @@ def cmd_extract(a: argparse.Namespace) -> int:
         return 0
 
     meter = SpendMeter(st.price_for, archive, a.budget_usd)
+    batch = Batch(st.batches_dir)
+    # What became of each paper this run: "ok", "skipped", "failed" or
+    # "deferred". A paper settled in one pass is not processed again in the
+    # next, which would append a second failure row and count a second attempt.
+    fate: dict[str, str] = {}
 
     # Each pass runs the whole loop; with a batch, calls the archive cannot
     # answer are deferred, sent together at half price, and answered from the
     # archive on the next pass (`extract/batch.py`).
-    def one_pass() -> tuple[int, int, int, int]:
-        n_failed = 0
-        n_ok = 0
-        n_skipped = 0
-        n_deferred = 0
+    def one_pass() -> None:
         for p in papers:
+            if fate.get(p.pmid, "deferred") != "deferred":
+                continue
             text_hash = sha256_text(p.text)
             if (p.pmid, text_hash) in done or (
                     is_current and not a.no_llm_cache
                     and not ledger.needs_extraction(p.pmid, text_hash, PROMPT_VERSION, model)):
                 log.info("skip %s (already extracted at %s on identical text)", p.pmid, PROMPT_VERSION)
-                n_skipped += 1
+                fate[p.pmid] = "skipped"
                 continue
-            if meter.over_budget():
-                log.warning("budget of $%.2f reached after %d papers%s; stopping", a.budget_usd, n_ok,
-                            f" (no price for {', '.join(sorted(meter.unpriced))})" if meter.unpriced else "")
-                break
+            _close_if_over_budget(batch, meter, a.budget_usd)
             log.info("extracting %s (%s)", p.pmid, "abstract" if p.abstract_only else "full text")
             try:
                 with meter.metered():
                     res = extract_paper(client, p, model=model, effort=effort, text_sha256=text_hash,
                                         archive=archive, refresh=a.no_llm_cache)
             except Deferred:
-                n_deferred += 1
+                fate[p.pmid] = "deferred"
                 continue
             except (ExtractionRefused, ExtractionTruncated, PydanticValidationError) as e:
                 # One unusable paper must not abort the batch; record why and move on.
@@ -793,7 +807,7 @@ def cmd_extract(a: argparse.Namespace) -> int:
                                         "written_at": dt.datetime.now(dt.UTC).isoformat(),
                                         "text_sha256": text_hash, "error": type(e).__name__,
                                         "detail": str(e)})
-                n_failed += 1
+                fate[p.pmid] = "failed"
                 if not is_current:
                     continue
                 ledger.record(identity=p.pmid, stage="fetched", snapshot=snap.name,
@@ -818,7 +832,7 @@ def cmd_extract(a: argparse.Namespace) -> int:
             # by `check`) and never an index entry pointing at nothing.
             jsonl.append(out_path, row)
             ex = res.extraction
-            n_ok += 1
+            fate[p.pmid] = "ok"
             if is_current:
                 ledger.record(identity=p.pmid, stage="extracted", snapshot=snap.name,
                               text_sha256=text_hash, prompt_version=res.prompt_version,
@@ -832,11 +846,12 @@ def cmd_extract(a: argparse.Namespace) -> int:
                   f"tokens in={reply.usage['input']} out={reply.usage['output']} "
                   f"cache_read={reply.usage['cache_read']}"
                   + ("  [REVIEW]" if rep.needs_review else ""))
-        return n_ok, n_skipped, n_failed, n_deferred
 
-    n_ok, n_skipped, n_failed, n_deferred = passes(Batch(st.batches_dir), client, archive, meter, one_pass)
-    print(f"\n{n_ok} extracted, {n_skipped} already done, {n_failed} failed"
-          f"{f', {n_deferred} left for a later run' if n_deferred else ''}, ${meter.spent:.2f} spent")
+    passes(batch, client, archive, meter, one_pass)
+    n = Counter(fate.values())
+    print(f"\n{n['ok']} extracted, {n['skipped']} already done, {n['failed']} failed"
+          f"{f', {n_deferred} left for a later run' if (n_deferred := n['deferred']) else ''}, "
+          f"${meter.spent:.2f} spent")
     if ledger.appended:
         log.info("ledger: %d events appended", ledger.appended)
     return 0
@@ -882,11 +897,14 @@ def cmd_challenge(a: argparse.Namespace) -> int:
     # The reviewer runs on the extraction model, and reviews only current rows.
     model = st.extract_model
     meter = SpendMeter(st.price_for, archive, a.budget_usd)
+    batch = Batch(st.batches_dir)
+    fate: dict[str, str] = {}  # as in `cmd_extract`: a paper settled in one pass stays settled
 
-    def one_pass() -> tuple[int, int, int]:
-        n_done = n_failed = n_deferred = 0
+    def one_pass() -> None:
         for r in rows:
             pmid = r["pmid"]
+            if fate.get(pmid, "deferred") != "deferred":
+                continue
             paper = papers[pmid]
             text = paper["text"]
             # The reviewer grounds against the text the records were extracted
@@ -894,6 +912,7 @@ def cmd_challenge(a: argparse.Namespace) -> int:
             # re-extract first, then challenge what that produces.
             if paper.get("text_sha256") != r["text_sha256"]:
                 log.warning("skip %s: text changed since extraction; re-extract before challenging", pmid)
+                fate[pmid] = "stale"
                 continue
             recs = rows_mod.review_records(r)
             digest = records_digest(recs)
@@ -901,11 +920,9 @@ def cmd_challenge(a: argparse.Namespace) -> int:
             if cached is not None:
                 log.info("skip %s (challenged at %s on identical text and records)", pmid,
                          cached.get("challenge_prompt_version"))
+                fate[pmid] = "skipped"
                 continue
-            if meter.over_budget():
-                log.warning("budget of $%.2f reached after %d papers%s; stopping", a.budget_usd, n_done,
-                            f" (no price for {', '.join(sorted(meter.unpriced))})" if meter.unpriced else "")
-                break
+            _close_if_over_budget(batch, meter, a.budget_usd)
             log.info("challenging %s (%d records)", pmid, len(recs))
             try:
                 with meter.metered():
@@ -913,13 +930,11 @@ def cmd_challenge(a: argparse.Namespace) -> int:
                                                 model=model, effort=a.effort,
                                                 archive=archive, refresh=a.no_llm_cache)
             except Deferred:
-                n_deferred += 1
+                fate[pmid] = "deferred"
                 continue
-            except (ChallengeFailed, Exception) as e:  # fails closed: never "nothing to refute"
-                if isinstance(e, KeyboardInterrupt):
-                    raise
+            except (ChallengeFailed, Exception) as e:  # noqa: BLE001  (fails closed: never "nothing to refute")
                 log.warning("%s: challenge failed (%s: %s)", pmid, type(e).__name__, e)
-                n_failed += 1
+                fate[pmid] = "failed"
                 continue
             rep = check(ch, recs, text)
             # Data before index, as in `cmd_extract`.
@@ -929,7 +944,7 @@ def cmd_challenge(a: argparse.Namespace) -> int:
                           challenge={k: rep.as_dict()[k] for k in
                                      ("n_records", "n_upheld", "n_disputed", "n_unverifiable",
                                       "n_fabricated", "incomplete")})
-            n_done += 1
+            fate[pmid] = "ok"
             flags = []
             if rep.incomplete:
                 flags.append("INCOMPLETE")
@@ -938,11 +953,12 @@ def cmd_challenge(a: argparse.Namespace) -> int:
             print(f"{pmid}: {len(recs)} records -> upheld={len(rep.upheld)} disputed={len(rep.disputed)} "
                   f"unverifiable={len(rep.unverifiable)} missed={len(rep.missed_grounded)}"
                   f"{'  ' + ' '.join(flags) if flags else ''}  [{reply.effort}]")
-        return n_done, n_failed, n_deferred
 
-    n_done, n_failed, n_deferred = passes(Batch(st.batches_dir), client, archive, meter, one_pass)
-    print(f"\n{n_done} challenged, {n_failed} failed"
-          f"{f', {n_deferred} left for a later run' if n_deferred else ''}, cache hits {cache.hits}, "
+    passes(batch, client, archive, meter, one_pass)
+    n = Counter(fate.values())
+    print(f"\n{n['ok']} challenged, {n['failed']} failed"
+          f"{f', {n_deferred} left for a later run' if (n_deferred := n['deferred']) else ''}, "
+          f"cache hits {cache.hits}, "
           f"${meter.spent:.2f} spent")
     return 0
 
@@ -1195,8 +1211,10 @@ def main(argv: list[str] | None = None) -> int:
     fresh_opt.add_argument("--no-llm-cache", action="store_true", help=NO_LLM_CACHE_HELP)
     budget_opt = argparse.ArgumentParser(add_help=False)
     budget_opt.add_argument("--budget-usd", type=float,
-                            help="stop once this much has been spent (may overshoot by one paper, "
-                                 "since a call's cost is unknown until it returns)")
+                            help="stop calling Claude once this much has been spent (a synchronous call "
+                                 "may overshoot by one paper, since its cost is unknown until it returns; "
+                                 "a batch is capped on an estimate before it is sent). Answers already "
+                                 "paid for are still processed; 0 processes only those")
 
     # `col4a1a2 <noun> <verb>`: the nouns are the things the pipeline makes,
     # named after their tracked files, and the verbs are one small set used
