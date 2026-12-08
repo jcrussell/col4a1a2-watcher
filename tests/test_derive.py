@@ -30,6 +30,10 @@ from col4a1a2.extract.derive import check_extraction, check_record, derive_varia
     ("p.Gln1283*", "", "nonsense"),
     # Decidable from the coding change alone.
     ("", "c.1234+5G>A", "splice"),
+    ("", "c.145-1_150del", "splice"),
+    ("", "c.2345-12_2346del", "splice"),
+    # An intronic offset far from the exon is not a splice-site change.
+    ("", "c.1340-458delC", "intronic"),
     ("", "c.-12G>A", "utr"),
     ("", "c.*44G>A", "utr"),
 ])
@@ -41,6 +45,7 @@ def test_derivation(hgvs_p, hgvs_c, expected):
     ("", ""),
     ("", "c.164G>A"),          # missense, nonsense or synonymous: undecidable
     ("", "c.2502del"),         # in-frame or frameshift: undecidable
+    ("", "c.4402+25G>A"),      # between splice region and deep intronic
     ("p.?", ""),
 ])
 def test_no_opinion_is_none_not_other(hgvs_p, hgvs_c):

@@ -37,7 +37,14 @@ _NONSENSE = re.compile(r"(Ter\d*|\*\d*)\s*\)?\s*$", re.IGNORECASE)
 _INDEL = re.compile(r"(del|dup|ins|delins)", re.IGNORECASE)
 _GLYCINE = re.compile(r"^p\.\(?Gly\d+(?!\d)(?!.*fs)", re.IGNORECASE)
 _MISSENSE = re.compile(r"^p\.\(?[A-Z][a-z]{2}\d+[A-Z][a-z]{2}\)?$")
-_SPLICE_C = re.compile(r"c\.\d+[+-]\d+")
+_INTRON_OFFSET = re.compile(r"c\.\d+[+-](\d+)")
+# A range from an intron into the exon, c.2345-12_2346del, removes the splice
+# site whatever the offset.
+_INTO_EXON = re.compile(r"c\.\d+[+-]\d+_\d+(?![+-]\d)")
+# Within this many bases of the exon is a splice-site call; beyond the second
+# limit is deep intronic. Between them (c.1340+25) nomenclature cannot decide.
+SPLICE_MAX_OFFSET = 10
+DEEP_INTRONIC_MIN_OFFSET = 50
 _UTR_C = re.compile(r"c\.[*-]\d+")
 
 
@@ -79,8 +86,12 @@ def derive_variant_type(hgvs_p: str, hgvs_c: str) -> str | None:
 
     # Without a protein change, only the structural cases are decidable.
     if c:
-        if _SPLICE_C.search(c):
-            return "splice"
+        m = _INTRON_OFFSET.search(c)
+        if m:
+            offset = int(m.group(1))
+            if offset <= SPLICE_MAX_OFFSET or _INTO_EXON.search(c):
+                return "splice"
+            return "intronic" if offset >= DEEP_INTRONIC_MIN_OFFSET else None
         if _UTR_C.search(c):
             return "utr"
         if _INDEL.search(c):
