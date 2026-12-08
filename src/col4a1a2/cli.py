@@ -828,9 +828,9 @@ def _grounding_row(rep) -> dict:
 
 # ------------------------------------------------- extraction outside the API
 #
-# For when the API is unavailable: `export-inputs` writes each backlog paper's
+# For when the API is unavailable: `extractions export` writes each backlog paper's
 # exact prompt, schema and user message for an agent to answer by hand, and
-# `import-extractions` grounds those answers and stores them under their own
+# `extractions import` grounds those answers and stores them under their own
 # `requested_model`. They are then a comparison model like `extract --model X`:
 # never current, never in the ledger, never in the table. Nothing here can
 # record usage, a stop reason or a replayable request, and the label says so.
@@ -1356,9 +1356,10 @@ def cmd_list(a: argparse.Namespace) -> int:
 # ---------------------------------------------------------------- main
 
 # Verbs that write. They take `Settings.lock_file` so two runs never interleave
-# appends or race on a resume decision, and so `publish` never reads a log
+# appends or race on a resume decision, and so `release build` never reads a log
 # another run is halfway through appending; read-only verbs skip it.
-WRITING_VERBS = frozenset({"fetch-papers", "extract", "import-extractions", "import-challenges", "challenge", "review", "normalize", "publish"})
+WRITING_VERBS = frozenset({"papers fetch", "extractions run", "extractions import", "challenges run",
+                           "challenges import", "labels queue", "variants normalize", "release build"})
 
 
 class LockHeld(RuntimeError):
@@ -1405,7 +1406,7 @@ def main(argv: list[str] | None = None) -> int:
     # Carried by every subcommand via parents=[common]. Deliberately NOT also on
     # the top-level parser: two parsers writing one dest means the later write
     # silently wins. The consequence is that these flags go *after* the
-    # subcommand -- `col4a1a2 extract --config X`, not `col4a1a2 --config X extract`.
+    # subcommand -- `col4a1a2 extractions run --config X`, not `col4a1a2 --config X extractions run`.
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--config", help="path to col4a1a2.toml (default config/col4a1a2.toml)")
     common.add_argument("--cache-dir", help="override the cache directory from config")
@@ -1423,10 +1424,30 @@ def main(argv: list[str] | None = None) -> int:
                             help="stop once this much has been spent (may overshoot by one paper, "
                                  "since a call's cost is unknown until it returns)")
 
-    sub = ap.add_subparsers(dest="cmd", required=True)
+    # `col4a1a2 <noun> <verb>`: the nouns are the things the pipeline makes,
+    # named after their tracked files, and the verbs are one small set used
+    # the same way everywhere -- `run` calls Claude, `export` and `import` hand
+    # work to something outside this process and take it back. Views over the
+    # whole database stay single words.
+    nouns = ap.add_subparsers(dest="noun", required=True, metavar="<noun>")
 
-    f = sub.add_parser("fetch-papers", parents=[common, snap_opt, fresh_opt, budget_opt],
-                       help="search Europe PMC + PubTator and fetch texts into a snapshot")
+    def group(name: str, help: str):
+        return nouns.add_parser(name, help=help).add_subparsers(dest="verb", required=True, metavar="<verb>")
+
+    def verb(g, noun: str, name: str, func, parents: list, help: str):
+        p = g.add_parser(name, parents=parents, help=help)
+        p.set_defaults(func=func, cmd=f"{noun} {name}" if noun else name)
+        return p
+
+    label_opt = argparse.ArgumentParser(add_help=False)
+    label_opt.add_argument("--label", default="claude-code-subagent",
+                           help="requested_model recorded on imported rows (default %(default)s)")
+    of_opt = argparse.ArgumentParser(add_help=False)
+    of_opt.add_argument("--of-model", help="whose extractions to review (default: the configured model)")
+
+    papers = group("papers", "find candidate papers and fetch their texts into a snapshot")
+    f = verb(papers, "papers", "fetch", cmd_fetch_papers, [common, snap_opt, fresh_opt, budget_opt],
+             "search Europe PMC + PubTator, triage, and fetch texts into a snapshot")
     f.add_argument("--date-from", help="YYYY-MM-DD")
     f.add_argument("--date-to", help="YYYY-MM-DD")
     f.add_argument("--limit", type=int, help="keep only the N most recent papers")
@@ -1445,96 +1466,77 @@ def main(argv: list[str] | None = None) -> int:
                    help="re-query every slice, including sealed ones")
     f.add_argument("--no-llm-triage", action="store_true",
                    help="use the keyword triage rule instead of the Haiku gate (offline / no API key)")
-    f.set_defaults(func=cmd_fetch_papers)
+    verb(papers, "papers", "list", cmd_list, [common, snap_opt],
+         "list papers in a snapshot with triage flags (T=gene in title/abstract, C=clinical keyword, "
+         "P=PubTator gene+variant, S=PubTator search hit)")
 
-    e = sub.add_parser("extract", parents=[common, snap_opt, pick_opt, fresh_opt, budget_opt],
-                       help="run Claude extraction over a snapshot's papers (synchronous)")
+    extractions = group("extractions", "variant records extracted from each paper (extractions.jsonl)")
+    e = verb(extractions, "extractions", "run", cmd_extract, [common, snap_opt, pick_opt, fresh_opt, budget_opt],
+             "extract variant records from a snapshot's papers with Claude")
     e.add_argument("--model", default=None, help="default from config")
     e.add_argument("--effort", default=None,
                    help="low|medium|high|xhigh|max (default from config)")
     e.add_argument("--count-only", action="store_true", help="only count input tokens per paper")
     e.add_argument("--all", action="store_true", help="include papers the triage step rejected")
-    e.set_defaults(func=cmd_extract)
-
-    label_opt = argparse.ArgumentParser(add_help=False)
-    label_opt.add_argument("--label", default="claude-code-subagent",
-                           help="requested_model recorded on imported rows (default %(default)s)")
-    ei = sub.add_parser("export-inputs", parents=[common, snap_opt, pick_opt, label_opt],
-                        help="write the extraction backlog's prompts for answering outside the API "
-                             "(holds article text: keep --out out of the repository)")
+    ei = verb(extractions, "extractions", "export", cmd_export_inputs, [common, snap_opt, pick_opt, label_opt],
+              "write the extraction backlog's prompts for answering outside the API "
+              "(holds article text: keep --out out of the repository)")
     ei.add_argument("--out", required=True, help="directory to write system.md, schema.json and in/<pmid>.txt")
-    ei.set_defaults(func=cmd_export_inputs)
-    ii = sub.add_parser("import-extractions", parents=[common, snap_opt, label_opt],
-                        help="ground and store extractions answered outside the API, as a comparison model")
+    ii = verb(extractions, "extractions", "import", cmd_import_extractions, [common, snap_opt, label_opt],
+              "ground and store extractions answered outside the API, as a comparison model")
     ii.add_argument("--from", dest="src", required=True, help="directory of <pmid>.json PaperExtraction answers")
     ii.add_argument("--served-model", required=True, help="the model that actually answered, e.g. claude-opus-5-5")
-    ii.set_defaults(func=cmd_import_extractions)
-    of_opt = argparse.ArgumentParser(add_help=False)
-    of_opt.add_argument("--of-model", help="whose extractions to review (default: the configured model)")
-    ec = sub.add_parser("export-challenges", parents=[common, snap_opt, pick_opt, label_opt, of_opt],
-                        help="write the challenge backlog's prompts for answering outside the API "
-                             "(holds article text: keep --out out of the repository)")
+    s = verb(extractions, "extractions", "show", cmd_show, [common, snap_opt], "print extractions in a snapshot")
+    s.add_argument("--pmid", action="append", help="only this paper; repeat for several")
+
+    challenges = group("challenges", "adversarial reviews of the extracted records (challenges.jsonl)")
+    c = verb(challenges, "challenges", "run", cmd_challenge, [common, snap_opt, pick_opt, fresh_opt, budget_opt],
+             "adversarially review a snapshot's extracted records with Claude")
+    c.add_argument("--effort", default=None, help="override the record-count-scaled effort")
+    ec = verb(challenges, "challenges", "export", cmd_export_challenges,
+              [common, snap_opt, pick_opt, label_opt, of_opt],
+              "write the challenge backlog's prompts for answering outside the API "
+              "(holds article text: keep --out out of the repository)")
     ec.add_argument("--out", required=True, help="directory to write system.md, schema.json and in/<pmid>.txt")
     ec.add_argument("--records", choices=("any", "some", "none"), default="any",
                     help="only papers with records (some) or without (none)")
-    ec.set_defaults(func=cmd_export_challenges)
-    ic = sub.add_parser("import-challenges", parents=[common, snap_opt, label_opt, of_opt],
-                        help="check and store reviews answered outside the API, under their own label")
+    ic = verb(challenges, "challenges", "import", cmd_import_challenges, [common, snap_opt, label_opt, of_opt],
+              "check and store reviews answered outside the API, under their own label")
     ic.add_argument("--from", dest="src", required=True, help="directory of <pmid>.json PaperChallenge answers")
     ic.add_argument("--served-model", required=True, help="the model that actually answered, e.g. claude-opus-5-5")
-    ic.set_defaults(func=cmd_import_challenges)
 
-    ls = sub.add_parser("list", parents=[common, snap_opt], help="list papers in a snapshot with triage flags (T=gene in title/abstract, C=clinical keyword, P=PubTator gene+variant, S=PubTator search hit)")
-    ls.set_defaults(func=cmd_list)
-
-    c = sub.add_parser("challenge", parents=[common, snap_opt, pick_opt, fresh_opt, budget_opt],
-                       help="adversarially review a snapshot's extracted records")
-    c.add_argument("--effort", default=None, help="override the record-count-scaled effort")
-    c.set_defaults(func=cmd_challenge)
-
-    r = sub.add_parser("review", parents=[common, snap_opt], help="emit the human spot-check queue")
+    labels = group("labels", "a person's labels of papers and records, the reference the model is measured against")
+    r = verb(labels, "labels", "queue", cmd_review, [common, snap_opt], "emit the human spot-check queue")
     r.add_argument("--tsv", metavar="PATH",
                    help="also export the queue as TSV for reading in a spreadsheet; "
                         "the JSONL beside it is the artefact")
-    r.set_defaults(func=cmd_review)
 
-    g = sub.add_parser("ledger", parents=[common], help="summarise every candidate ever considered")
-    g.add_argument("--tsv", help="also write the folded ledger to this TSV")
-    g.set_defaults(func=cmd_ledger)
-
-    stt = sub.add_parser("status", parents=[common],
-                         help="the database at a glance, as tables: papers, records, verdicts, "
-                              "what holds records back (tracked files only)")
-    stt.add_argument("--json", action="store_true", help="each table as a list of rows")
-    stt.set_defaults(func=cmd_status)
-
-    sp = sub.add_parser("spend", parents=[common],
-                        help="what Claude has cost, from the response archive and older table rows (local only)")
-    sp.add_argument("--json", action="store_true", help="the tally as JSON")
-    sp.set_defaults(func=cmd_spend)
-
-    nz = sub.add_parser("normalize", parents=[common],
-                        help="key every extracted variant on the reference transcript with Ensembl VEP")
+    variants = group("variants", "variants keyed on the reference transcript (normalized.jsonl)")
+    nz = verb(variants, "variants", "normalize", cmd_normalize, [common],
+              "key every extracted variant on the reference transcript with Ensembl VEP")
     nz.add_argument("--refresh", action="store_true",
                     help="ask Ensembl again, bypassing the HTTP cache, even for queries already answered; "
                          "the new answer is appended and wins")
-    nz.set_defaults(func=cmd_normalize)
 
-    pb = sub.add_parser("publish", parents=[common],
-                        help="build the public tables and site from tracked files (what CI runs)")
+    release = group("release", "the public tables and site")
+    pb = verb(release, "release", "build", cmd_publish, [common],
+              "build the public tables and site from tracked files (what CI runs)")
     pb.add_argument("--out", help="output directory (default _site/ in the repository)")
     pb.add_argument("--all", action="store_true",
                     help="release every current record, not only confident ones; for inspection, never CI")
-    pb.set_defaults(func=cmd_publish)
 
-    k = sub.add_parser("check", parents=[common],
-                       help="verify keys, foreign keys and append-only logs (run by the pre-commit hook)")
+    stt = verb(nouns, "", "status", cmd_status, [common],
+               "the database at a glance, as tables: papers, records, verdicts, "
+               "what holds records back (tracked files only)")
+    stt.add_argument("--json", action="store_true", help="each table as a list of rows")
+    sp = verb(nouns, "", "spend", cmd_spend, [common],
+              "what Claude has cost, from the response archive and older table rows (local only)")
+    sp.add_argument("--json", action="store_true", help="the tally as JSON")
+    g = verb(nouns, "", "ledger", cmd_ledger, [common], "summarize every candidate ever considered")
+    g.add_argument("--tsv", help="also write the folded ledger to this TSV")
+    k = verb(nouns, "", "check", cmd_check, [common],
+             "verify keys, foreign keys and append-only logs (run by the pre-commit hook)")
     k.add_argument("--json", action="store_true", help="one finding per line as JSON")
-    k.set_defaults(func=cmd_check)
-
-    s = sub.add_parser("show", parents=[common, snap_opt], help="print extractions in a snapshot")
-    s.add_argument("--pmid", action="append", help="only this paper; repeat for several")
-    s.set_defaults(func=cmd_show)
 
     a = ap.parse_args(argv)
     try:

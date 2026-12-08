@@ -4,7 +4,7 @@ A literature watcher for the collagen IV genes **COL4A1** and **COL4A2** (Gould 
 
 It finds papers, triages them on title and abstract, has Claude read each kept paper and extract per-variant carrier evidence into a structured record, verifies every quote against the source text, has a second call try to refute each record, and queues what needs a human. The goal is an open evidence table: nobody publishes an open, per-variant account of **published COL4A1/COL4A2 carriers**, with proband and family counts, de novo status, organ-system phenotypes and functional work, each fact tied to a PMID and a verbatim quote.
 
-**Status.** Fetch, triage, extraction, grounding, adversarial review and the review queue run over the whole open-access corpus, and `publish` builds the evidence and literature tables and a static site from tracked files (CI deploys them). The monthly report and the human spot-check that would let us state an accuracy figure do not exist yet. See `docs/roadmap.md`.
+**Status.** Fetch, triage, extraction, grounding, adversarial review and the review queue run over the whole open-access corpus, and `release build` builds the evidence and literature tables and a static site from tracked files (CI deploys them). The monthly report and the human spot-check that would let us state an accuracy figure do not exist yet. See `docs/roadmap.md`.
 
 ## Setup
 
@@ -18,26 +18,26 @@ git config core.hooksPath .githooks   # runs `col4a1a2 check` and the tests befo
 
 ```bash
 # Search Europe PMC and PubTator, triage on abstracts, download kept full texts
-uv run col4a1a2 fetch-papers --date-from 2026-04-01 --date-to 2026-10-29 --oa-only
+uv run col4a1a2 papers fetch --date-from 2026-04-01 --date-to 2026-10-29 --oa-only
 
 # Inspect a snapshot: triage flags and keep/skip per paper
-uv run col4a1a2 list --snapshot data/raw/2026-10-31
+uv run col4a1a2 papers list --snapshot data/raw/2026-10-31
 
 # Count input tokens per paper without extracting
-uv run col4a1a2 extract --snapshot data/raw/2026-10-31 --count-only
+uv run col4a1a2 extractions run --snapshot data/raw/2026-10-31 --count-only
 
 # Extract (skips papers already done at the current prompt version, model and text)
-uv run col4a1a2 extract --snapshot data/raw/2026-10-31 --budget-usd 20
+uv run col4a1a2 extractions run --snapshot data/raw/2026-10-31 --budget-usd 20
 
 # Adversarially review the extracted records, then emit the spot-check queue
-uv run col4a1a2 challenge --snapshot data/raw/2026-10-31
-uv run col4a1a2 review --snapshot data/raw/2026-10-31 --tsv queue.tsv
+uv run col4a1a2 challenges run --snapshot data/raw/2026-10-31
+uv run col4a1a2 labels queue --snapshot data/raw/2026-10-31 --tsv queue.tsv
 
 # Print records; summarise the denominator; check tracked data integrity
-uv run col4a1a2 show --snapshot data/raw/2026-10-31
+uv run col4a1a2 extractions show --snapshot data/raw/2026-10-31
 
 # Build the release (confident records) into _site/; pushing a v* tag deploys it
-uv run col4a1a2 publish
+uv run col4a1a2 release build
 uv run col4a1a2 ledger
 uv run col4a1a2 check
 ```

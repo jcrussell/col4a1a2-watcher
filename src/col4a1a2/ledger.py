@@ -111,7 +111,7 @@ def fetched_texts(rows: list[dict]) -> dict[tuple[str, str], dict]:
     """What each fetched text was, keyed on (identity, text hash): whether it
     was the title and abstract alone, and whether it had an abstract at all.
 
-    Recorded by `fetch-papers` from what it assembled. The model's own
+    Recorded by `papers fetch` from what it assembled. The model's own
     `input_was_abstract_only` is no substitute: it has claimed abstract-only
     for papers it read in full. The newest event wins per fact, so a later
     fetch can correct one; events from before a fact existed carry None and

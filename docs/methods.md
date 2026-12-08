@@ -82,7 +82,7 @@ Grounding also records **which region** of the input each quote matched: author 
 
 ## Normalization
 
-Papers write one variant many ways, so records are keyed before anything is grouped. `normalize` sends each record's coding-DNA change to Ensembl VEP on the reference transcript, NM_001845.6 for COL4A1 and NM_001846.4 for COL4A2, and keys the record on the HGVS VEP returns. The paper's own transcript is recorded, never sent: VEP serves only the current RefSeq version, so `NM_001845.5` is a 400 and an unversioned accession a 500. VEP's answer is canonical, which is the point: `c.4611_4612insG` comes back as `c.4615dup`, the same variant shifted 3′.
+Papers write one variant many ways, so records are keyed before anything is grouped. `variants normalize` sends each record's coding-DNA change to Ensembl VEP on the reference transcript, NM_001845.6 for COL4A1 and NM_001846.4 for COL4A2, and keys the record on the HGVS VEP returns. The paper's own transcript is recorded, never sent: VEP serves only the current RefSeq version, so `NM_001845.5` is a 400 and an unversioned accession a 500. VEP's answer is canonical, which is the point: `c.4611_4612insG` comes back as `c.4615dup`, the same variant shifted 3′.
 
 - **A record with only a protein change** is sent as protein HGVS on the reference protein. VEP cannot place it on the genome when several codons fit, but it does check the reference residue, so a correct residue gives a protein-level key and a wrong one a flag.
 - **Bare coordinates with no build** are tested against the reference base on GRCh38 and GRCh37. Exactly one build must match; a GRCh37 position is then mapped to GRCh38. The flag `build-inferred-grch37` says the build was deduced, not stated, and `build-ambiguous` that the base is the same on both, so no key is given.
@@ -129,7 +129,7 @@ and extraction records. Grounding already protects the last of those against
 fabricated detail, but it answers only "does this sentence appear in the text",
 not "does this sentence support the claim".
 
-So `col4a1a2 challenge` runs one call per extracted paper that tries to refute
+So `col4a1a2 challenges run` runs one call per extracted paper that tries to refute
 each record, and the reviewer's own output is verified before any of it is
 stored. A disputed verdict must cite the contradicting sentence verbatim, and
 that sentence goes through the same grounding machinery as an evidence quote.
@@ -161,7 +161,7 @@ records at all, so the count needs a relevance filter before it can be read as
 recall.
 
 Nothing the reviewer proposes is applied. Count corrections are named
-`proposed_*`, `extractions.jsonl` is never rewritten, and `col4a1a2 review`
+`proposed_*`, `extractions.jsonl` is never rewritten, and `col4a1a2 labels queue`
 writes the whole queue to `review.jsonl` for a human, with a TSV export on
 request.
 

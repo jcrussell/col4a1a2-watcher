@@ -1,6 +1,6 @@
 """HGVS normalization: one canonical key per variant, from Ensembl VEP.
 
-    uv run col4a1a2 normalize [--refresh]
+    uv run col4a1a2 variants normalize [--refresh]
 
 Papers write one variant many ways: on transcript versions VEP no longer
 serves, with one-letter amino acids, as an insertion VEP calls a duplication,

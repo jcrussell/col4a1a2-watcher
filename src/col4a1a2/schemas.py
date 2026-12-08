@@ -363,7 +363,7 @@ class ChallengeRow(Provenance):
     records_digest: str
     challenge_prompt_version: str
     extract_prompt_version: str
-    # None only on a row imported from outside the API (`import-challenges`),
+    # None only on a row imported from outside the API (`challenges import`),
     # which has no usage to report.
     usage: ChallengeUsage | None = None
     challenge: Loose | None = None

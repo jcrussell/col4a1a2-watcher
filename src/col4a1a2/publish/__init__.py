@@ -1,6 +1,6 @@
 """Build the public release from tracked files alone: three tables and a static site.
 
-    uv run col4a1a2 publish [--out _site] [--all]
+    uv run col4a1a2 release build [--out _site] [--all]
 
 Inputs are `data/curated/` and the code, nothing under `data/raw/`, so CI can
 build the release from a checkout. The output is deterministic: rows are

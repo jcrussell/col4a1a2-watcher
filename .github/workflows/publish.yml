@@ -35,7 +35,7 @@ jobs:
       - run: uv run ruff check
       - run: uv run pytest -q
       - run: uv run col4a1a2 check
-      - run: uv run col4a1a2 publish --out _site
+      - run: uv run col4a1a2 release build --out _site
       - if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         run: uv run git-cliff --unreleased --strip header >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-pages-artifact@v5
