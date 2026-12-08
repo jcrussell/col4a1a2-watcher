@@ -646,3 +646,37 @@ These are the next coverage work, and none of them needs the API to find.
 - **Deep intronic offsets were derived as splice.** `derive_variant_type` called any `c.N±M` change splice, so `c.1340-458delC` contradicted the model's correct `intronic`. Now an offset of at most 10 bases is splice, 50 or more is intronic, and anything between is no opinion. A range from an intron into the exon (`c.2345-12_2346del`) is splice whatever the offset. Over the 343 current records where nomenclature decides, disagreements with the model fell from 9 to 4.
 - **Five kept papers are missing from the coverage fetch:** 36090564, 39305096, 36360323, 41178378 and 39558648. Only PubTator ever found them, in runs on 2026-10-30. The coverage fetch paged both PubTator queries to the end (1,796 and 976 hits), and none of the five is in the results, or in any cached search page. PubTator's index no longer returns them for `@GENE_COL4A1/2 AND @VARIANT`. Their titles name other genes (ACTN4, KIF26A, Alport hearing loss, fetal genome sequencing), and they were kept under the earlier triage rule. The rule changed on 2026-11-04 so that an abstract-linked variant no longer overrides the model's "no". They stay in the ledger's backlog, which is honest: the backlog lists papers that were kept and never extracted.
 - **20805207 is title-only for a reason.** It has a PMCID, but PMC marks it `open-access no` and returns front matter only, with no `<body>`. Abstract-only is the correct outcome, not a parser miss.
+
+## A review rubric, calibrated with subagents (2026-11-05)
+
+Review prompt `c1` defined the three verdicts but not how much support `upheld` needs, and upheld verdicts carried no reason. The paired comparison above traced most disagreement to that gap. Prompt `c2` adds a rubric:
+- **Field by field:** the reviewer judges gene, variant, the three counts, the inheritance counts and the evidence quotes. Each is stated, contradicted or unsettled, and the record gets the worst outcome. A plausible value the text never gives is unsettled, so a figure entry is not a count of 1 by default.
+- **Every verdict carries a sentence:** a new `basis` field for upheld, `problem` otherwise.
+- **Three recurring cases:** de novo is confirmed only when parental testing is stated; inheritance needs the proband identified; a bad evidence quote is unsettled, never grounds for a dispute.
+- **`deletion_cnv` covers gains:** the reviewer sees only the type's name, and the API had disputed three duplications as mislabelled.
+- **Missed variants follow the extraction scope:** variants cited from other papers and association-study polymorphisms are left out, as the extraction prompt already requires.
+
+The subagent brief also forbids assigning verdicts with code. One `c1` reviewer had upheld 25 records with a script that defaulted to upheld and listed exceptions.
+
+The same 25 calibration papers (82 records, 38 figure-sourced) were reviewed in two rounds, each by two independent subagent runs. Round 1 used the rubric without the three recurring cases; round 2 is the final `c2`.
+
+| Comparison | All | Not figure-sourced | Figure-sourced |
+|---|---|---|---|
+| API `c1` vs subagent `c1` | 52/82 | 39/44 | 13/38 |
+| API `c1` vs subagent `c2` | 67/82 | 29/44 | 38/38 |
+| Subagent `c2` round 1, run a vs run b | 78/82 | 40/44 | 38/38 |
+| Subagent `c2` round 2, run a vs run b | 80/82 | 42/44 | 38/38 |
+
+| Reviewer | Upheld | Unverifiable | Disputed | Missed variants |
+|---|---|---|---|---|
+| API `c1` | 29 | 49 | 4 | 30 |
+| Subagent `c1` | 54 | 25 | 3 | 26 |
+| Subagent `c2` round 2, run a | 20 | 62 | 0 | 0 |
+| Subagent `c2` round 2, run b | 20 | 62 | 0 | 0 |
+
+- **Auditability:** every `c2` verdict carried its sentence. No dispute was fabricated and no missed variant invented.
+- **Figure-sourced records:** all 38 are unverifiable under `c2`, as the API said, against 25 upheld under `c1`.
+- **Against the API, `c2` is stricter.** 11 records the API upheld are unverifiable under `c2`, almost all in abstract-only papers that never state the family, the per-patient assignment or the variant. The API's 3 disputes on copy-number gains and its 30 missed variants (cited variants and association SNPs) were the API misapplying its own prompt's scope, and `c2` drops them.
+- **What is left between the two round-2 runs:** two records, both `n_families` with no family described: a single-patient abstract (31416498) and a partly trio-tested cohort (35531120). The database's definition covers cohort screening but not a single case whose family is unmentioned. That is a gap in the extraction definitions, not in the rubric.
+
+`c2` is not in the code yet. Bumping the prompt version makes every `c1` review stale: the confident set would be empty (514 records, all not reviewed), and `check` refuses the commit because the ledger's 474 challenged papers would have no current review. So the prompt change lands in the same commit as the re-review under it, once it is decided whether subagent reviews may count.
