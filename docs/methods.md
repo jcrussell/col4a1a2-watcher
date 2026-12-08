@@ -185,7 +185,7 @@ both quiet on the current corpus.
 
 ## The labels
 
-A person's verdicts, made on a private review page and imported by `col4a1a2 labels` into `data/curated/labels/`; the workflow is in [review](review.md). The design follows from the corpus. 209 extracted papers hold 233 records, 108 of those papers hold none, and one holds 38. A random sample of papers would put few published records in front of a person, clustered by paper. So precision and recall come from two queues with different units.
+A person's verdicts, made on a private review page and imported by `col4a1a2-dev labels` into `data/curated/labels/`; the workflow is in [review](review.md). The design follows from the corpus. 209 extracted papers hold 233 records, 108 of those papers hold none, and one holds 38. A random sample of papers would put few published records in front of a person, clustered by paper. So precision and recall come from two queues with different units.
 
 **Precision, by record.** Every published record, in an order shuffled with a recorded seed, then the unpublished ones, with figure-sourced records first. The published queue is a census once finished, and a simple random sample of the published table at any point before that. `labels score` reports the proportion with every field right, with a Wilson 95% interval, and the papers the reviewed records come from. Records from one paper are not independent, so read the interval as optimistic when a few papers dominate. The unpublished records are scored separately. They show what the confidence filter removes and are never pooled with the published ones.
 
@@ -193,14 +193,13 @@ A person's verdicts, made on a private review page and imported by `col4a1a2 lab
 
 - whether the gene and variant are right;
 - probands, families, confirmed de novo and inherited;
-- the phenotype systems;
 - whether the paper says the patients were reported before;
 - a judgment (`ok`, `not_a_carrier_record`, `duplicate`, `unresolvable`).
 
-`score` compares those with the record field by field. Errors are never entered by hand, because a person checking Claude's answer tends to agree with it, and because "wrong counts" and "wrong variant" are not exclusive. `unresolvable` records leave the denominator and are counted beside it.
+Phenotype systems were asked at first and retired on 2026-12-05: the quotes are chosen to support the variant and the counts, so the symptoms are mostly not on the page. `score` compares the answers with the record field by field. Errors are never entered by hand, because a person checking Claude's answer tends to agree with it, and because "wrong counts" and "wrong variant" are not exclusive. `unresolvable` records leave the denominator and are counted beside it.
 
-**Recall, by paper.** About twenty papers, read in full. Thirteen are drawn from papers with records, leaving out the largest so one paper cannot dominate, and seven from extracted papers with none. The person lists every variant no record covers. `score` computes found / (found + missed), where found means a record whose variant the person confirmed. It counts only papers marked complete whose records have all been reviewed. The figure is recall within extracted open-access text. Closed-access papers and papers kept but never extracted are outside it, and the ledger counts them.
+**Recall, by paper.** About twenty papers, read in full. Thirteen are drawn from papers with records, leaving out the largest so one paper cannot dominate, and seven from extracted papers with none. The person lists every variant the paper names in its own patients, blind to Claude's list, and the import matches each entry to a record or keeps it as a miss (`normalize.designation_keys`, gene-aware). `score` computes found / (found + missed) in distinct variants, so two records of one variant are one variant found. A paper counts once it is marked complete. The figure is recall within extracted open-access text. Closed-access papers and papers kept but never extracted are outside it, and the ledger counts them.
 
-Candidate strings are offered from `patterns.HGVS_LIKE` and from the challenge's `missed_variants` that occur in the text. They make misses easier to find, and so easier to find *there*. `score` therefore splits misses into those inside a candidate and those outside, which measures the pull instead of hiding it.
+Candidate strings come from `patterns.HGVS_LIKE` and from the challenge's `missed_variants` that occur in the text. They were offered on the page at first and are hidden since 2026-12-08, because they point at Claude's answer. The import still records whether each miss is among them, and `score` splits misses into those inside a candidate and those outside.
 
 **Verdicts are tied to the record as reviewed.** A record label carries the record's key, its text hash, its prompt version, and a digest of the judged fields. That digest is needed because `record_key` does not cover `phenotype_systems`. When a paper is re-extracted, its old verdicts stop counting (`labels.checked_keys`), `check` warns, and nothing is deleted. A quote's context comes from grounding's own match, mapped back to raw characters (`verify.locate`). A miss is located the same way, as code-point offsets in the paper's text; a miss that does not occur there refuses the import. Nothing is placed by guessing.

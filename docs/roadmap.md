@@ -14,7 +14,7 @@ In place:
 
 - Rate-limited, cached HTTP client; time-sliced Europe PMC discovery, PubTator 3, ClinVar citations and NCBI sources; JATS to text; supplementary files, archives inside them and tables published as images parsed or transcribed.
 - Haiku triage gate, cached by prompt version and model, with a keyword fallback for offline runs.
-- Extraction (prompt v1), quote grounding with computed provenance, deterministic checks, adversarial review (prompt c1), and the spot-check queue.
+- Extraction (prompt v1), quote grounding with computed provenance, deterministic checks, adversarial review (prompt c2, a field-by-field rubric calibrated against subagent runs), and the spot-check queue. Extraction and review go through the Message Batches API.
 - Every raw Claude response archived; schema-validated files throughout; the ledger as denominator; `col4a1a2 check` in the pre-commit hook. Tests run offline.
 - The open-access corpus triaged, extracted and challenged; closed-access candidates triaged on title and abstract. Numbers in `docs/measurements.md`.
 
@@ -24,13 +24,15 @@ In place:
 
 - The per-variant table: records grouped on the normalized key, proband and family counts as a range from full overlap to independence, population screens and reviews counted apart.
 
-- The review tooling: `col4a1a2 labels` draws the sample, writes the data for a private review page, imports the labels the page saves into `data/curated/labels/` and scores them (`docs/review.md`).
+- The review tooling: `col4a1a2-dev labels` draws the sample, writes the data for a private review page, imports the labels the page saves into `data/curated/labels/` and scores them (`docs/review.md`). 50 record labels and 14 recall papers so far (`docs/validation.md`).
 
-Not yet: the human spot-check itself, the deduplication signals that would narrow the ranges, and `report`.
+- Validation outside the pipeline, in `col4a1a2-dev`: subagent comparisons and the c2 gate, the survey coverage audit, and the person's labels (`docs/validation.md`).
+
+Not yet: enough labels to state precision, the deduplication signals that would narrow the ranges, and `report`.
 
 ## Milestones
 
-**M1. End to end on one window.** Done, except the human spot-check that seeds the labels in `data/curated/labels/`.
+**M1. End to end on one window.** Done.
 
 **M2. Bootstrap.** The whole back catalogue (discovery starts at 2000 by default), triaged and extracted: done for open access. Remaining: the labels and measured precision and recall. That means every published record reviewed, a census rather than a sample, plus about twenty papers read in full for recall. Thirty random papers would have held about 24 published records, clustered by paper: too few to state precision for the table.
 
@@ -43,7 +45,8 @@ Not yet: the human spot-check itself, the deduplication signals that would narro
 - **Closed-access papers yield title and abstract only**, and more of the relevant literature is closed than open: the gate keeps about a third of closed-access candidates against about 9% of open-access ones. Those with an abstract are extracted from it and marked `abstract_only` in the release, which gives about 0.28 confident records per paper against about 0.9 from full text; the 48 with a title only were extracted too and yield nothing confident. Measured, this is the largest gap, about 125 confident records across 214 papers, and our rules leave it closed: the text is on publisher sites. 27 more papers have a PMCID whose XML the publisher withholds.
 - **Some supplements and figures stay out of reach**: supplements the publisher hosts and PMC does not, bundles the Europe PMC endpoint fails to deliver (most requests; successes are kept and reused), author-manuscript bundles that are not ZIPs, and scanned PDFs (detected and recorded, never guessed at). Figures are transcribed only for papers whose text does not already name its variants, and a figure-sourced record is never confident.
 - **Discovery is bounded by wording.** Papers that name neither gene nor disease in title, abstract or index fields, and that no ClinVar record cites, are not found; the audit against reference sets estimates a few dozen in the window (`docs/measurements.md`, 2026-11-04). Triage cannot keep a paper whose abstract hides the gene unless PubTator's snippet or ClinVar vouches for it, so an estimated 25 to 55 relevant open-access papers remain rejected.
-- **No precision estimate exists**, for extraction or for review, because `data/curated/labels/` holds no record labels yet. `col4a1a2 labels export` writes the review page's data; labelling it is human work and the one thing blocking a stated accuracy figure.
+- **No stated precision yet.** One non-specialist labeled 50 records and stopped: counts and inheritance are written in field shorthand that needs a specialist reader, and the first 20 labels were revised with a model's help (`docs/validation.md`, section 6). Recall reading continues; 14 of 20 papers are done, 12 of 12 variants found.
+- **Review prompt c3.** `c2` restates the de novo definition without the extraction prompt's exception for untested paternity, which disputed one correct record (39350129), and its `basis` field costs output without being used. A `c3` that takes definitions from the extraction prompt and drops `basis` means a full re-review, about $15 through batches; it waits until more than one record needs it.
 - **`missed_variants` needs a relevance filter** before its count can be read as recall: common SNPs from association sections ground correctly but should never be records.
 - **`variant_type` has no class for a copy-number gain**; `derive.py` flags gains typed `deletion_cnv`, and the fix waits for a prompt revision that is worth re-extracting for.
 - **Deduplication reports ranges, not verdicts.** The variants table brackets overlap between papers; the signals that would narrow a range (allele frequency, author and centre overlap, resolved prior-report claims) are designed in `docs/methods.md` and not built.

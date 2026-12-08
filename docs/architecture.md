@@ -11,13 +11,13 @@ flowchart LR
     EUT["NCBI E-utilities<br/>full-text fallback"]
   end
 
-  FETCH["fetch-papers"]
+  FETCH["papers fetch"]
   GATE{"triage gate<br/>Haiku, abstract only"}
   SNAP[("data/raw/&lt;date&gt;<br/>papers · full text · manifest")]
-  EXTRACT["extract<br/>Opus, full text"]
+  EXTRACT["extractions run<br/>Opus, full text, batched"]
   RECS[("data/curated<br/>extractions · challenges · ledger")]
-  CHALLENGE["challenge<br/>adversarial review"]
-  PUBLISH["publish<br/>CI, tracked files only"]
+  CHALLENGE["challenges run<br/>adversarial review, batched"]
+  PUBLISH["release build<br/>CI, tracked files only"]
   SITE[("evidence + literature<br/>CSV · JSONL · datapackage · site")]
   REPORT["report (planned)<br/>offline"]
 
@@ -46,11 +46,11 @@ Rejected candidates are still recorded in the snapshot and the ledger, with the 
 
 **`report`** (planned) diffs two snapshots into a monthly Markdown and HTML summary.
 
-**`extractions export`** and **`extractions import`** cover extraction without API access. The first writes each backlog paper's system prompt, output schema and user message to a directory outside the repository, since it holds article text. The second grounds answers written there, by a Claude Code subagent for instance, and stores them under their own `requested_model` (default `claude-code-subagent`), as a comparison model. It refuses the configured model's name, so an imported row can never pass for an API result. It also writes no ledger event, and the row has no usage or archived response. `challenges export` and `challenges import` do the same for `challenges run`: they use the same system prompt, user message and `challenge.check`, so a refutation whose quote does not ground is still counted as fabricated, and the rows are stored under the label, which `publish` and `check` never read as the configured reviewer.
+Validation sits outside the pipeline, in `col4a1a2-dev` (`docs/validation.md`). `subagents export` and `subagents import` write the same prompts the API receives for Claude Code subagents to answer, then ground and check their answers and keep them under their own label in the gitignored `data/validation/`, never in the curated logs; `subagents gate` compares the API's current review with subagent runs. `survey` matches three published surveys' variant tables against the current records. `labels` is the person's side (below).
 
 **`challenges run`** asks a second model call to refute each extracted record, and verifies the reviewer's own output before storing it: a disputed verdict must cite a sentence that grounds against the paper text, or it is recorded as fabricated rather than believed.
 
-`labels sample` draws the person's review queues once, `labels export` writes the review page's data (records without Claude's counts, each quote with a paragraph of context) to the gitignored `data/review/`, `labels import` checks the labels file the page saves and appends its rows to `data/curated/labels/`, and `labels score` reports precision and recall against them (`docs/review.md`). `normalize` asks Ensembl VEP for one canonical spelling of each extracted variant on the reference transcript and appends its answers to the tracked `data/curated/normalized.jsonl`, which `publish` joins to the records without touching the network. `list`, `show`, `ledger` and `status` are read-only views; `ledger` reports the denominator, and `status` prints the whole database as tables (papers by stage, records and variants by gene, verdicts, and what holds records out of the confident set, with how many each reason holds back on its own), computed by `publish.gather` so it always agrees with the release. `check` validates every tracked file and is run by `.githooks/pre-commit`.
+`col4a1a2-dev labels sample` draws the person's review queues once, `labels export` writes the review page's data (records without Claude's counts, each quote with a paragraph of context, and nothing that shows Claude's list for a recall paper) to the gitignored `data/review/`, `labels import` checks the labels file the page saves and appends its rows to `data/curated/labels/`, and `labels score` reports precision and recall against them (`docs/review.md`). `variants normalize` asks Ensembl VEP for one canonical spelling of each extracted variant on the reference transcript and appends its answers to the tracked `data/curated/normalized.jsonl`, which `release build` joins to the records without touching the network. `papers list`, `extractions show`, `ledger` and `status` are read-only views; `ledger` reports the denominator, and `status` prints the whole database as tables (papers by stage, records and variants by gene, verdicts, and what holds records out of the confident set, with how many each reason holds back on its own), computed by `publish.gather` so it always agrees with the release. `check` validates every tracked file and is run by `.githooks/pre-commit`.
 
 ## Modules
 
@@ -72,7 +72,7 @@ Rejected candidates are still recorded in the snapshot and the ledger, with the 
 | `extract/cache.py` | `KeyedCache`, the shape of the three caches of model answers; the newest `written_at` per key wins. |
 | `extract/rows.py` | Which extraction and challenge rows are current, and which challenge reviewed which records. |
 | `extract/llm.py` | The one path every Claude call takes: sends the structured-output schema, archives the raw response before validating it, replays an identical request from the archive, and stamps provenance (served and requested model, effort, time). |
-| `extract/batch.py` | Batch passes: defers what the archive cannot answer, sends it as one Message Batch at half price, archives the answers under the synchronous request's digest, and retries refusals synchronously with the fallback. |
+| `extract/batch.py` | Batch passes: defers what the archive cannot answer, sends it as Message Batches at half price (split at the API's limits), archives the answers under the synchronous request's digest, and retries refusals and errors synchronously with the fallback. Its state files and a submitting marker make a killed run resume without paying twice. |
 | `extract/verify.py` | String-matches every quote against the source and decides whether a record needs human review. |
 | `extract/derive.py` | Deterministic consistency checks and the `variant_type` cross-check. No model, no network. |
 | `extract/challenge.py` | Adversarial review of records, and the verification of the reviewer's own claims. |
@@ -84,7 +84,8 @@ Rejected candidates are still recorded in the snapshot and the ledger, with the 
 | `schemas.py`, `jsonl.py` | The row and document model for every file we write, found by filename, and the JSONL reader/writer that validates against it. `col4a1a2-dev schemas` writes these models to `schemas/` as JSON Schema. |
 | `digest.py` | sha256 of bytes, text and canonical JSON, used by every resume and cache key. |
 | `ledger.py` | Append-only record of every candidate ever considered, folded on read. Resume reads the extraction events, never the fold. |
-| `labels.py` | A person's labels: the once-only seeded sample, the review page's data, the import of what the page saves (each miss located in the paper's text), and the scores, derived by comparing the labels with the records. |
+| `labels.py` | A person's labels: the once-only seeded sample, the review page's data, the import of what the page saves (each entry matched to a record by `normalize.designation_keys`, each miss located in the paper's text), and the scores. `check` and `release build` read it; its command line is `col4a1a2-dev labels`. |
+| `dev/` | `col4a1a2-dev`: tools that measure the pipeline rather than run it. `labels` (with `review_page.html`), `subagents`, `survey`, `triage`, `probe`, `citations`, `schemas` and `fixtures`; see `docs/validation.md`. |
 | `check.py` | `col4a1a2 check`: parse and schema validity, duplicate rows, foreign keys, append-only logs and migration losses, and the links between tracked files and snapshots. Run by the pre-commit hook. |
 
 ## Data lifecycle
@@ -97,7 +98,8 @@ Bootstrap and monthly refresh run the same code; only the date window differs.
 | `data/responses/<YYYY-MM>/` | no | Every raw Claude response, thinking included, one JSON document per call, archived before parsing. Paid for, so outside `data/cache/` and never evicted; untracked because thinking can paraphrase article text. |
 | `data/cache/http.sqlite` | no | Response cache, so a repeated fetch makes no network requests. |
 | `data/cache/bundles/<pmcid>/` | no | Supplementary files and figure images, shared across snapshots. The endpoint they come from fails or stalls for most requests, so a successful download is reused by every later run rather than re-attempted. |
-| `data/review/` | no | The review page's data from `labels export`: evidence quotes with a paragraph of context each, never whole articles. |
+| `data/review/` | no | The review page's data from `col4a1a2-dev labels export`: evidence quotes with a paragraph of context each, never whole articles. |
+| `data/validation/` | no | What `col4a1a2-dev subagents import` and `survey` write: comparison rows answered outside the API, and the survey audit. Never counted. |
 | `data/curated/` | yes | `labels/` (a person's labels: `triage.json`, the hand-assigned triage labels; `sample.json`, the review sample, drawn once; and the append-only `record_labels.jsonl`, `paper_labels.jsonl` and `missed_labels.jsonl`), and the append-only logs `extractions.jsonl`, `triage.jsonl`, `figures.jsonl`, `challenges.jsonl`, `discovery.jsonl`, `normalized.jsonl` and `ledger.jsonl`. The logs use a union merge driver and are folded by `written_at`, so line order never changes the result. |
 | `schemas/` | yes | JSON Schema for every artefact, exported from `schemas.py` and checked against it by the tests. |
 | `_site/` | no | The release `release build` builds; CI builds its own and deploys it. |

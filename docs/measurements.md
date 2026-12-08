@@ -588,7 +588,7 @@ Credit ran out with 34 kept papers unextracted. To keep working, `export-inputs`
 
 Both sides are Opus 5.5 reading the same input, so this measures reproducibility, not accuracy. The sample also excludes the two papers the API declined mid-output. The backlog prompts therefore add one sentence, restating the schema's own rule that `n_total_carriers` is null unless stated. One subagent wrote a throwaway formatting script against instructions; it checked no quotes. The API cost of the 15 papers was about $2.30; the subagents used about 955k tokens on the Claude Code plan.
 
-**Backlog.** `export-inputs` found 34 papers. The 27 abstract-only papers went to three subagents, nine each; each of the 7 full texts got its own subagent. Every answer validated, grounded and imported (`import-extractions`, 0 rejected). The pilot's 15 answers were imported under the same label, so the comparison can be reproduced from tracked files.
+**Backlog.** `export-inputs` found 34 papers. The 27 abstract-only papers went to three subagents, nine each; each of the 7 full texts got its own subagent. Every answer validated, grounded and imported (`import-extractions`, 0 rejected). The pilot's 15 answers were imported under the same label, so the comparison can be reproduced from tracked files. (Those rows were dropped before landing on 2026-12-08, with the backlog's; the commands are now `col4a1a2-dev subagents`, and [validation](validation.md) summarizes what they showed.)
 
 - **The 27 abstracts:** none reports a variant in a named individual. Most are off-topic hits: guidelines, other collagens, linkage studies done before the genes were known. Three need full text to rule out: 16374828, a COL4A1 porencephaly family whose variant is named only in an earlier paper; 20805207 and 7605270, which have a title and nothing else.
 - **The 7 full texts:** six have no new variant-level data (three reviews, a methods paper, a case report with no genetic testing, and a functional study). One variant comes from 40629513: COL4A2 c.4951C>T (p.Arg1651Cys) in one family, with 5/5 quotes grounded.
@@ -732,7 +732,7 @@ Two fresh subagent runs reviewed the 25 calibration papers (82 records) under th
 
 ## Survey coverage audit (2026-12-03)
 
-Three review papers tabulate COL4A1/COL4A2 variants against the papers that reported them. We used their tables as an outside reference: for each (variant, cited paper) pair, does our current extraction table have that variant for that PMID, and if not, why not? The audit ran offline from snapshot texts, the tracked ledger and the current extractions (`rows.latest_extractions` with the configured model, 633 papers). The script and its full output are in `data/cache/survey-audit/` (`audit.py`, `results.json`). Both are untracked.
+Three review papers tabulate COL4A1/COL4A2 variants against the papers that reported them. We used their tables as an outside reference: for each (variant, cited paper) pair, does our current extraction table have that variant for that PMID, and if not, why not? The audit ran offline from snapshot texts, the tracked ledger and the current extractions (`rows.latest_extractions` with the configured model, 633 papers). The script and its full output are in `data/cache/survey-audit/` (`audit.py`, `results.json`). Both are untracked. (Since 2026-12-08 the audit is `col4a1a2-dev survey`, matching through the shared keys; it reproduces this run pair for pair on the same data. See [validation](validation.md).)
 
 Method:
 
@@ -874,7 +874,7 @@ Machine-extracted; recall measured by one non-specialist on 14 papers as describ
 
 ## Subagent rows dropped before landing (2026-12-08)
 
-The 49 extraction rows and 244 `c1` challenge rows that Claude Code subagents produced (`requested_model = "claude-code-subagent"`, 2026-11-05) are removed from `extractions.jsonl` and `challenges.jsonl` before this branch reaches main. They never counted, never reached the ledger, and their `c1` reviews were superseded by the API's `c2` review. The rule is that a dataset and the mechanism that built it are kept or dropped together: the export/import tool stays, in `col4a1a2-dev`, and writes its rows to the gitignored `data/validation/`. The numbers the rows produced stay in the entries above and in `docs/validation.md`. A local tag, `backup/review-rubric-pre-squash`, keeps the rows.
+The 49 extraction rows and 244 `c1` challenge rows that Claude Code subagents produced (`requested_model = "claude-code-subagent"`, 2026-11-05) are removed from `extractions.jsonl` and `challenges.jsonl` before this branch reaches main. They never counted, never reached the ledger, and their `c1` reviews were superseded by the API's `c2` review. The rule is that a dataset and the mechanism that built it are kept or dropped together: the export/import tool stays, in `col4a1a2-dev`, and writes its rows to the gitignored `data/validation/`. The numbers the rows produced stay in the entries above and in [validation](validation.md). A local tag, `backup/review-rubric-pre-squash`, keeps the rows.
 
 ## Fetch fixes before landing, measured (2026-12-08)
 
