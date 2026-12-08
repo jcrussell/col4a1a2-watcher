@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import datetime as dt
 import re
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -83,6 +84,55 @@ def clean_p(s: str | None) -> str | None:
             rest = AA3[rest.upper()]
         s = f"p.{AA3[ref]}{pos}{rest}"
     return s.replace("*", "Ter")
+
+
+# A person's typed designation may hold several forms ("c.3715G>A, p.G1239R"), a
+# gene name, spaces inside a change ("c.3715 G > A"), trailing words ("het"), a
+# bare one-letter change ("G1580R") or a dash for an HGVS range.
+_PIECES = re.compile(r"[,;/]|\s+(?=[cpg]\.)")
+_GENE = re.compile(r"\bCOL4A[12]\b\s*:?\s*", re.IGNORECASE)
+_BARE_P = re.compile(r"^([ACDEFGHIKLMNPQRSTVWY])(\d+)([ACDEFGHIKLMNPQRSTVWY*X])$")
+_DASHES = str.maketrans({c: "-" for c in "\u2010\u2011\u2012\u2013\u2014\u2015\u2212"})
+# A range ("c.4582-4586dup"), unlike an intronic offset ("c.3635-3C>T"), ends in an
+# indel, so only a dash between two positions followed by one becomes HGVS's "_".
+# Annotations a paper puts in brackets around a c. form: an intron number,
+# "c.4150+1(IVS46)G>T", or the transcript, "(NM_001845)c.4150+1G>T".
+_IVS = re.compile(r"\(\s*(?:IVS\s*\d+|N[MRGCP]_\d+(?:\.\d+)?)\s*\)", re.IGNORECASE)
+_RANGE = re.compile(r"(?<=\d)-(?=\d+(?:[+-]\d+)?(?:del|dup|ins|inv))", re.IGNORECASE)
+
+
+def designation_keys(s: str | None) -> set[str]:
+    """Every coding or protein change a written designation names, in one
+    comparable form (`clean_c`, `clean_p`, casefolded), plus the whole text
+    without spaces, so two spellings of the same change compare equal and an
+    identical genomic position does too. A c. form and a p. form never match
+    each other here; `record_keys` adds the other form from Ensembl's answer."""
+    s = unicodedata.normalize("NFKC", s or "")  # full-width brackets and signs, as some papers write them
+    s = _GENE.sub("", _IVS.sub("", s.translate(_DASHES)).strip())
+    out = {"=" + re.sub(r"\s+", "", s).casefold()} if s else set()
+    for piece in _PIECES.split(s):
+        piece = re.sub(r"\s*>\s*", ">", piece.strip())
+        piece = re.sub(r"(?<=\d)\s+(?=[ACGTacgt]>)", "", piece)
+        piece = _RANGE.sub("_", piece.split()[0] if piece.split() else "")
+        if _BARE_P.match(piece):
+            piece = "p." + piece
+        for key in (clean_c(piece), clean_p(piece)):
+            if key:
+                out.add(key.casefold())
+    return out
+
+
+def record_keys(v: dict, answers: dict[str, dict]) -> set[str]:
+    """What a record can be matched on: its own designations, and the coding and
+    protein change Ensembl returned for any of its queries."""
+    out = set()
+    for f in ("as_written", "hgvs_c", "hgvs_p"):
+        out |= designation_keys(v.get(f))
+    for q in queries_for(v):
+        a = answers.get(query_key(q)) or {}
+        if a.get("status") == "ok":
+            out |= designation_keys(a.get("hgvs_c")) | designation_keys(a.get("hgvs_p"))
+    return out
 
 
 def queries_for(v: dict) -> list[dict]:

@@ -549,7 +549,7 @@ class LabelMiss(Row):
     start: int
     end: int
     region: str
-    offered: bool   # one of the paper's candidates on the review page
+    offered: bool   # one of the paper's candidate strings (variant-like text or a challenge report); not shown to the person
     reported: bool  # one the current challenge listed as missed
 
 
@@ -560,6 +560,9 @@ class MissedLabelRow(Row):
     pmid: str
     text_sha256: str
     misses: list[LabelMiss]
+    # Records of this paper the person also found, searching without seeing
+    # Claude's list: how thoroughly the paper was read, beside what Claude missed.
+    found_records: list[str] = []
     n_reported: int  # distinct misses the challenge reported, to score how many were real
     annotated_at: str
     written_at: str
@@ -581,6 +584,11 @@ class PageQuote(Row):
     quote: str
     context: str = Field(description="The paragraph around the quote, at most about 1200 characters; "
                                      "empty when the quote does not ground")
+    table_caption: str = Field(default="", description="When the quote is a table row: the table's caption, if any")
+    table_header: str = Field(default="", description="When the quote is a table row: the table's first row, "
+                                                      "cells separated by ' | '; empty otherwise")
+    table_row: str = Field(default="", description="When the quote is a table row: the whole source row or rows "
+                                                   "it falls in, which the page lines up against the header")
 
 
 class PageRecord(Row):
@@ -609,6 +617,8 @@ class PagePaper(Row):
     pmc_url: str
     pubmed_url: str
     stratum: Literal["with_records", "without_records"]
+    scope: Literal["abstract", "full_text"] = Field(description="What Claude read: the abstract only, or the "
+                                                                "full text; misses are sought in that much")
     record_keys: list[str]
     candidates: list[str] = Field(description="Variant-like strings in the text that no record covers, "
                                               "and the challenge's reported misses")
@@ -665,7 +675,9 @@ class LabelsFilePaper(Row):
     pmid: str
     complete: bool
     note: str = ""
-    misses: list[str] = []
+    # Every COL4A1 or COL4A2 variant the person found, without seeing Claude's
+    # list; `labels import` matches each to a record or keeps it as a miss.
+    found: list[str] = []
     annotated_at: AwareDatetimeStr
 
 

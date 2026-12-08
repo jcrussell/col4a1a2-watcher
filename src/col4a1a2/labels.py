@@ -19,11 +19,13 @@ Two queues, because they answer different questions:
   seeing Claude's counts, inheritance or phenotypes; `score` derives every
   error by comparison. A queue stopped part way is still a random sample of
   the published table, so its interval is honest at any length.
-- **Papers**, for recall. A stratified sample read in full, listing every
-  variant no record covers. Candidates are offered from `patterns.HGVS_LIKE`
-  and from the challenge's grounded missed-variant reports, and `score`
-  reports misses inside and outside them separately, so the candidates' own
-  pull on what gets found is measured rather than hidden.
+- **Papers**, for recall. A stratified sample, each read as far as Claude read
+  it (the abstract, or the article without supplements), listing every variant
+  in the paper's own patients without seeing Claude's list. Import matches each
+  entry to a record (`normalize.designation_keys`); the rest are misses. Misses
+  are also checked against candidate strings (`patterns.HGVS_LIKE` and the
+  challenge's grounded missed-variant reports, never shown to the person), so
+  `score` reports misses inside and outside them separately.
 
 Offsets are Python string indices, which are code points.
 """
@@ -47,6 +49,7 @@ from col4a1a2.extract import rows as rows_mod
 from col4a1a2.extract.challenge import record_key
 from col4a1a2.extract.schema import PHENOTYPE_SYSTEMS
 from col4a1a2.extract.verify import locate, locate_all, normalise
+from col4a1a2.normalize import designation_keys, load_answers, record_keys
 from col4a1a2.patterns import HGVS_LIKE
 from col4a1a2.sources.fulltext import TextRegion
 
@@ -62,6 +65,13 @@ IDENTITY = ("gene", "as_written", "hgvs_c", "hgvs_p")
 COUNTS = ("n_probands", "n_families", "inh_de_novo_confirmed", "inh_inherited")
 FIELDS = (*COUNTS, "phenotype_systems", "same_family_as_prior_report")  # asked only of an `ok` record
 JUDGED = (*IDENTITY, *FIELDS)
+# Questions no longer put to the person, nor scored. `phenotype_systems`, since
+# 2026-12-05: the quotes are chosen to support the variant and the counts, so
+# the symptoms are mostly not on the page, and the vocabulary is specialist.
+# Labels given earlier keep their answers; `fields_digest` still covers the field.
+NOT_ASKED = frozenset({"phenotype_systems"})
+# Regions that mean Claude read more than the title and abstract.
+FULL_TEXT = frozenset({"body", "supplement", "figure_transcript"})
 
 RECALL_WITH = 13     # papers with records, read in full
 RECALL_WITHOUT = 7   # extracted papers with no record
@@ -283,6 +293,7 @@ def candidates(text: str, regions: list[TextRegion], variants: list[dict], repor
 
 
 TABLE_MARK = "[TABLE]"  # how `sources/fulltext.py` opens a table: caption line, then the header row
+CELL = " | "           # how a parsed table, a spreadsheet or a figure transcript separates cells
 
 
 def context(text: str, start: int, end: int, region: TextRegion | None) -> str:
@@ -294,16 +305,41 @@ def context(text: str, start: int, end: int, region: TextRegion | None) -> str:
     b = text.find("\n\n", end, hi)
     b = hi if b < 0 else b
     width = max(CONTEXT_MAX, end - start)
-    block = a
     if b - a > width:
         a0 = min(max(a, start - (width - (end - start)) // 2), b - width)
         a, b = _snap(text, a0, start, a), _snap(text, a0 + width, end, b, back=True)
-    # A row means nothing without its columns: when the cut falls inside a
-    # table, keep the caption and header row, and mark the rows left out.
-    if a > block and text.startswith(TABLE_MARK, block):
-        head = text[block:].split("\n", 2)[:2]
-        return "\n".join(head) + "\n…\n" + text[a:b].strip()
     return text[a:b].strip()
+
+
+def table_head(text: str, start: int, end: int, region: TextRegion | None) -> tuple[str, str, str]:
+    """For a quote inside a parsed table: the caption, the header row, and the
+    whole source row(s) the quote falls in. ("", "", "") otherwise.
+
+    A row means nothing without its columns, and a quote may hold only part
+    of one, so the page lines up the whole row against the header, and only
+    when their cells match one to one. The table is the nearest `TABLE_MARK`
+    above the quote with no blank line between: a caption may run over
+    several lines, and a section line or a wrapped cell may sit between the
+    header and the row. The header is the first `CELL`-separated line after
+    the caption with two or more filled cells, which skips a spreadsheet's
+    title rows. A figure transcript has no mark, and its "rows" are printed
+    labels, so it gets nothing. A quote that starts on the header line gets
+    nothing either: it carries its own."""
+    lo, hi = (region.start, region.end) if region else (0, len(text))
+    at = max(lo, text.rfind("\n", lo, start) + 1)
+    stop = text.find("\n", max(at, end - 1), hi)
+    row = text[at:hi if stop < 0 else stop]
+    mark = text.rfind(TABLE_MARK, lo, at)
+    if CELL not in row or mark < 0 or (mark > lo and text[mark - 1] != "\n") or "\n\n" in text[mark:at]:
+        return "", "", ""
+    lines = text[mark:at].split("\n")[:-1]
+    caption = [lines[0][len(TABLE_MARK):].strip()]
+    for line in lines[1:]:
+        if CELL not in line:
+            caption.append(line.strip())
+        elif sum(bool(c.strip()) for c in line.split(CELL)) >= 2:
+            return " ".join(c for c in caption if c), line, row
+    return "", "", ""
 
 
 def _snap(text: str, cut: int, keep: int, edge: int, *, back: bool = False) -> int:
@@ -360,7 +396,9 @@ def page(st: Settings) -> tuple[dict, Exported]:
             out.quotes += 1
             hit = locate(q, p["text"], regions)
             out.ungrounded += hit is None
-            quotes.append({"quote": q, "context": context(p["text"], *hit) if hit else ""})
+            caption, header, row = table_head(p["text"], *hit) if hit else ("", "", "")
+            quotes.append({"quote": q, "context": context(p["text"], *hit) if hit else "",
+                           "table_caption": caption, "table_header": header, "table_row": row})
         pmc, pubmed = _urls(r.pmid, e.get("pmcid") or "")
         page_records.append({
             "record_key": key, "queue": stratum, "position": position, "pmid": r.pmid,
@@ -392,6 +430,7 @@ def page(st: Settings) -> tuple[dict, Exported]:
             "pmid": pmid, "citation": (by_paper.get(pmid) or {}).get("citation") or p.get("citation") or "",
             "pmc_url": pmc, "pubmed_url": pubmed,
             "stratum": "with_records" if variants else "without_records",
+            "scope": "full_text" if FULL_TEXT & {r.kind for r in _regions(p)} else "abstract",
             "record_keys": [record_key(pmid, i, v) for i, v in enumerate(variants)],
             "candidates": offered,
         })
@@ -433,15 +472,15 @@ def _record_row(g: schemas.LabelsFileRecord, r: Record, now: str, errors: list[s
     n_errors = len(errors)
     # The fields describe a carrier record; for any other judgment there is none,
     # so they are neither required nor stored nor scored, and nor is abstaining on them.
-    asked = set(schemas.ABSTAINABLE) if g.judgment == "ok" else {"variant"}
+    asked = set(schemas.ABSTAINABLE) - NOT_ASKED if g.judgment == "ok" else {"variant"}
     abstained = set(g.abstained) & asked
     answers = {"variant": g.variant_ok, **{k: getattr(g, k) for k in FIELDS}}
     for k in sorted(asked, key=schemas.ABSTAINABLE.index):
         if k in abstained and answers[k] is not None:
             errors.append(f"{where}: `{k}` is both answered and abstained on")
         elif k not in abstained and answers[k] is None:
-            need = {"variant": "say whether the variant is right", "phenotype_systems":
-                    "unanswered (an empty list means none)"}.get(k, "needs a whole number" if k in COUNTS else "unanswered")
+            need = {"variant": "say whether the variant is right"}.get(
+                k, "needs a whole number" if k in COUNTS else "unanswered")
             errors.append(f"{where}: `{k}` {need}, or abstain on it")
     if g.variant_ok is False and not g.hgvs_fix.strip():
         errors.append(f"{where}: the variant is marked wrong; give the right one in `hgvs_fix`")
@@ -461,19 +500,28 @@ def _record_row(g: schemas.LabelsFileRecord, r: Record, now: str, errors: list[s
 
 
 def _miss_rows(g: schemas.LabelsFilePaper, x: dict, paper: dict, offered: list[str], reported: list[str],
-               now: str, errors: list[str]) -> tuple[dict, dict] | None:
+               keys: dict[str, set[str]], now: str, errors: list[str]) -> tuple[dict, dict] | None:
+    """Sort what the person found into records they also found and misses.
+    `keys` maps each of the paper's record keys to what it can be matched on
+    (`normalize.record_keys`); an entry matching none is a miss, and a miss must
+    occur in the text as written."""
     where = f"paper {g.pmid}"
     n_errors = len(errors)
     text, regions = paper["text"], _regions(paper)
     offered_n = {normalise(c) for c in offered}
     reported_n = {normalise(c) for c in reported}
     misses: dict[str, dict] = {}
-    for m in g.misses:
+    found: set[str] = set()
+    for m in g.found:
         name = normalise(m)
         if not name or name in misses:
             continue
         if len(m) > MISS_MAX:
-            errors.append(f"{where}: a miss is {len(m)} characters; give the designation, not the sentence")
+            errors.append(f"{where}: an entry is {len(m)} characters; give the designation, not the sentence")
+            continue
+        mine = designation_keys(m)
+        if hits := [k for k, ks in keys.items() if ks & mine]:
+            found.update(hits)
             continue
         hits = locate_all(m, text, regions)
         if not hits:
@@ -487,7 +535,8 @@ def _miss_rows(g: schemas.LabelsFilePaper, x: dict, paper: dict, offered: list[s
         return None
     sha = x["text_sha256"]
     return ({"pmid": g.pmid, "text_sha256": sha, "misses": sorted(misses.values(), key=lambda m: m["start"]),
-             "n_reported": len(reported_n), "annotated_at": g.annotated_at, "written_at": now},
+             "found_records": sorted(found), "n_reported": len(reported_n),
+             "annotated_at": g.annotated_at, "written_at": now},
             {"pmid": g.pmid, "text_sha256": sha, "complete": g.complete, "note": g.note.strip(),
              "annotated_at": g.annotated_at, "written_at": now})
 
@@ -544,6 +593,7 @@ def import_labels(st: Settings, path: Path) -> Imported:
 
     challenges = _challenge(st)
     by_pmid = {x["pmid"]: x for x in rows_mod.latest_extractions(st.extractions, st.extract_model)}
+    answers = load_answers(st.normalized)
     cache: dict = {}
     seen = set()
     for g in got.papers:
@@ -562,7 +612,9 @@ def import_labels(st: Settings, path: Path) -> Imported:
         p = _paper(st, x, cache)
         reported = reported_misses(x, challenges)
         offered = candidates(p["text"], _regions(p), x["extraction"].get("variants") or [], reported)
-        rows = _miss_rows(g, x, p, offered, reported, now, errors)
+        keys = {record_key(g.pmid, i, v): record_keys(v, answers)
+                for i, v in enumerate(x["extraction"].get("variants") or [])}
+        rows = _miss_rows(g, x, p, offered, reported, keys, now, errors)
         if rows:
             missed, paper = rows
             if fresh(missed, have_missed, _paper_key(missed), f"{where} misses"):
@@ -602,16 +654,33 @@ def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
     return max(0.0, (c - h) / d), min(1.0, (c + h) / d)
 
 
+def _abstained(g: dict) -> list[str]:
+    """Questions still asked that the person abstained on; an abstention on a
+    retired question (`NOT_ASKED`) excludes nothing."""
+    return [f for f in g.get("abstained") or () if f not in NOT_ASKED]
+
+
 def compare(variant: dict, g: dict) -> dict[str, bool]:
     """Field by field, whether Claude's record says what the person read.
     Only meaningful for an `ok` judgment, the only one with fields to compare.
     A question the person abstained on is left out: there is nothing to compare."""
     out = {"variant": g["variant_ok"]}
     out.update({k: variant.get(k) == g[k] for k in COUNTS})
-    out["phenotype_systems"] = phenotypes(variant) == g["phenotype_systems"]
     out["same_family_as_prior_report"] = bool(variant.get("same_family_as_prior_report")) \
         == g["same_family_as_prior_report"]
     return {k: v for k, v in out.items() if k not in set(g.get("abstained") or ())}
+
+
+def _supplement_only(r: Record, text: str, regions: list) -> bool:
+    """Whether the record's variant is named only in a supplement, outside what
+    the person was asked to read. Where the designation is named decides it, not
+    where the quotes are: a record's quotes may include a general sentence from
+    the abstract that names no variant."""
+    kinds = set()
+    for f in ("as_written", "hgvs_c", "hgvs_p"):
+        if name := (r.variant.get(f) or "").strip():
+            kinds |= {h[2].kind if h[2] else None for h in locate_all(name, text, regions)}
+    return bool(kinds) and kinds <= {"supplement"}
 
 
 def score(st: Settings) -> dict:
@@ -628,7 +697,7 @@ def score(st: Settings) -> dict:
         ok = [k for k in judged if by_key[k]["judgment"] == "ok"]
         # A record with any abstained answer cannot be called all right or all
         # wrong, so it leaves the precision denominator; its answered fields still count.
-        partial = [k for k in ok if by_key[k].get("abstained")]
+        partial = [k for k in ok if _abstained(by_key[k])]
         whole = [k for k in judged if k not in set(partial)]
         right_n: dict[str, int] = {}
         asked_n: dict[str, int] = {}
@@ -636,7 +705,7 @@ def score(st: Settings) -> dict:
         correct = 0
         for k in ok:
             cmp = compare(records[k].variant, by_key[k])
-            for f in by_key[k].get("abstained") or ():
+            for f in _abstained(by_key[k]):
                 abstained_n[f] = abstained_n.get(f, 0) + 1
             for f, right in cmp.items():
                 right_n[f] = right_n.get(f, 0) + right
@@ -656,39 +725,59 @@ def score(st: Settings) -> dict:
             "papers": len({by_key[k]["pmid"] for k in keys}),
         }
 
-    # Recall counts distinct variants on both sides: a paper names a variant
-    # many times, and neither a record nor a miss is a mention.
+    # Recall is measured against the person's own blind list: each entry either
+    # matched one of Claude's records at import (`found_records`) or is a miss. So a
+    # paper scores once it is marked complete, whether or not its records have
+    # record labels. Distinct variants on both sides: a paper names a variant many
+    # times, and neither a record nor a miss is a mention. Scope is the article:
+    # a record grounded only in a supplement is left out of the reader's count.
     missed = _newest(jsonl.read(st.labels_dir / MISSED), _paper_key)
     papers = _newest(jsonl.read(st.labels_dir / PAPERS), _paper_key)
+    by_pmid = {x["pmid"]: x for x in rows_mod.latest_extractions(st.extractions, st.extract_model)}
     found = miss_offered = miss_not = reported_real = reported_offered = 0
-    done, waiting = [], []
+    reader_found = reader_of = supplement_only = 0
+    done, waiting, listed = [], [], []
+    by_scope: dict[str, int] = {}
+    cache: dict = {}
     for pmid in s["recall_pmids"]:
         sha = s["eligible"][pmid]
-        paper = papers.get((pmid, sha))
-        mine = [r for r in records.values() if r.pmid == pmid]
-        if not (paper and paper["complete"]) or any(r.key not in by_key for r in mine):
+        paper, row = papers.get((pmid, sha)), missed.get((pmid, sha))
+        if not (paper and paper["complete"] and row is not None and "found_records" in row):
             waiting.append(pmid)
             continue
         done.append(pmid)
-        confirmed = {normalise(r.variant["as_written"]) for r in mine
-                     if by_key[r.key]["judgment"] == "ok" and by_key[r.key]["variant_ok"]}
-        found += len(confirmed)
-        row = missed.get((pmid, sha)) or {}
+        mine = [r for r in records.values() if r.pmid == pmid]
+        text = _paper(st, by_pmid[pmid], cache)
+        regions = _regions(text)
+        scope = "full_text" if FULL_TEXT & {r.kind for r in regions} else "abstract"
+        by_scope[scope] = by_scope.get(scope, 0) + 1
+        got = set(row["found_records"]) & {r.key for r in mine}
+        found += len(got)
+        for r in mine:
+            if r.key not in got and _supplement_only(r, text["text"], regions):
+                supplement_only += 1
+                continue
+            reader_of += 1
+            reader_found += r.key in got
         distinct: dict[str, dict] = {}
         for m in row.get("misses") or []:
             distinct.setdefault(normalise(m["as_written"]), m)
-        for name, m in distinct.items():
-            if name in confirmed:
-                continue
+        for m in distinct.values():
+            listed.append([pmid, m["as_written"]])
             miss_offered += m["offered"]
             miss_not += not m["offered"]
             reported_real += m["reported"]
         reported_offered += row.get("n_reported", 0)
     total = found + miss_offered + miss_not
     lo, hi = wilson(found, total)
-    recall = {"papers_done": len(done), "papers_waiting": len(waiting), "found": found,
-              "missed_in_candidates": miss_offered, "missed_outside_candidates": miss_not,
+    recall = {"papers_done": len(done), "papers_waiting": len(waiting), "papers_by_scope": by_scope,
+              "found": found, "missed_in_candidates": miss_offered, "missed_outside_candidates": miss_not,
               "recall": found / total if total else None, "interval_95": [round(lo, 3), round(hi, 3)],
               "challenge_reports_real": f"{reported_real} of {reported_offered}",
-              "scope": "variants in the extracted open-access text of the sampled papers"}
+              # How many of Claude's records the person found without seeing them: a check on
+              # how thoroughly the papers were read, since recall is only as good as that reading.
+              "reader_found_records": f"{reader_found} of {reader_of}", "supplement_only_records": supplement_only,
+              "misses": listed,
+              "scope": "variants the person found in the article text Claude read (abstract, or full text "
+                       "without supplements) of the sampled papers"}
     return {"records": strata, "recall": recall, "stale_verdicts": stale, "disagreements": disagreements}

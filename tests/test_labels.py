@@ -79,8 +79,8 @@ def _record(key, **over):
     return r
 
 
-def _paper(pmid, misses=(), **over):
-    p = {"pmid": pmid, "complete": True, "note": "", "misses": list(misses), "annotated_at": "2026-12-01T11:00:00Z"}
+def _paper(pmid, found=(), **over):
+    p = {"pmid": pmid, "complete": True, "note": "", "found": list(found), "annotated_at": "2026-12-01T11:00:00Z"}
     p.update(over)
     return p
 
@@ -137,14 +137,14 @@ def test_the_page_data_follows_the_contract(world, tmp_path):
     q = r["quotes"][0]
     assert q["quote"] in q["context"] and q["context"] in TEXT_1 and not q["context"].startswith("TITLE")
     ungrounded = next(r for r in doc["records"] if r["record_key"] == keys[1])["quotes"][1]
-    assert ungrounded == {"quote": "not in the text", "context": ""}
+    assert ungrounded == {"quote": "not in the text", "context": "", "table_caption": "", "table_header": "", "table_row": ""}
     assert c.records == 2 and c.quotes == 4 and c.ungrounded == 1 and c.papers == 2
     papers = {p["pmid"]: p for p in doc["papers"]}
     assert papers["1"]["stratum"] == "with_records" and papers["1"]["record_keys"] == keys
     assert papers["1"]["candidates"] == []  # every variant-like string is a record's
     assert papers["2"] == {"pmid": "2", "citation": "", "pmc_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC2/",
                            "pubmed_url": "https://pubmed.ncbi.nlm.nih.gov/2/", "stratum": "without_records",
-                           "record_keys": [], "candidates": ["p.Gly624Asp"]}
+                           "scope": "full_text", "record_keys": [], "candidates": ["p.Gly624Asp"]}
 
 
 def test_the_page_never_shows_claude_s_counts(world, tmp_path):
@@ -171,16 +171,49 @@ def test_context_is_cut_around_a_long_paragraph():
     assert "the quote" in got and len(got) <= labels.CONTEXT_MAX
 
 
-def test_a_cut_inside_a_table_keeps_its_caption_and_header():
+def test_a_table_row_comes_with_its_caption_header_and_whole_row():
     rows = "\n".join(f"F{i} | GENE{i} | c.{i}A>G | Maternal" for i in range(200))
-    text = "Intro.\n\n[TABLE] Table 3 Variants per family\nFamily | Gene | Mutation | Inheritance\n" + rows + "\n\nEnd."
-    q = "F150 | GENE150 | c.150A>G | Maternal"
+    text = "Intro.\n\nBODY:\n[TABLE] Table 3 Variants per family\nFamily | Gene | Mutation | Inheritance\n" + rows + "\n\nEnd."
+    q = "GENE150 | c.150A>G"  # part of a row
     a = text.index(q)
-    got = labels.context(text, a, a + len(q), None)
-    assert got.startswith("[TABLE] Table 3 Variants per family\nFamily | Gene | Mutation | Inheritance\n…\n")
-    assert q in got
-    short = "[TABLE] T\nA | B\nx | y"
-    assert labels.context(short, short.index("x"), len(short), None) == short, "an uncut table is left as it is"
+    assert labels.table_head(text, a, a + len(q), None) == (
+        "Table 3 Variants per family", "Family | Gene | Mutation | Inheritance", "F150 | GENE150 | c.150A>G | Maternal")
+    two = "F150 | GENE150 | c.150A>G | Maternal\nF151"
+    b = text.index(two)
+    assert labels.table_head(text, b, b + len(two), None)[2].endswith("F151 | GENE151 | c.151A>G | Maternal")
+    h = text.index("Family | Gene")
+    assert labels.table_head(text, h, h + 13, None) == ("", "", ""), "a quote of the header carries its own"
+    p = text.index("Intro")
+    assert labels.table_head(text, p, p + 5, None) == ("", "", "")
+
+
+def test_a_spreadsheet_title_row_is_not_taken_for_the_header():
+    text = "[TABLE] Sheet1\neTable 2. Variants |  | \nCode | Gene | Change\nP1 | COL4A1 | c.1A>G"
+    a = text.index("P1")
+    assert labels.table_head(text, a, len(text), None)[1] == "Code | Gene | Change"
+
+
+def test_a_caption_over_two_lines_and_a_section_line_still_find_the_header():
+    text = ("[TABLE] Table 1. Mutations identified\nin twelve families.\nFamily | Change | Phenotype\n"
+            "Pathogenic variants\nA1 | c.1A>G | VUR\nB2 | c.2C>T | MCDK")
+    b = text.index("B2")
+    assert labels.table_head(text, b, len(text), None) == (
+        "Table 1. Mutations identified in twelve families.", "Family | Change | Phenotype", "B2 | c.2C>T | MCDK")
+
+
+def test_a_wrapped_pdf_table_gets_its_header_but_no_alignment():
+    # The page transposes only when cells match one to one; a wrapped row does not.
+    text = "[TABLE] page 5\nlab | sex\n14 | male | <1 | cataract;\ninfarction\n16 | male | <1 | stroke"
+    a = text.index("16 |")
+    _, header, row = labels.table_head(text, a, len(text), None)
+    assert header == "lab | sex" and len(row.split(" | ")) != len(header.split(" | "))
+
+
+def test_no_mark_or_a_blank_line_means_no_header():
+    fig = "A | exon 3 | c.164G>A\nA | exon 4 | c.300G>A"  # a figure transcript's labels
+    assert labels.table_head(fig, fig.index("A | exon 4"), len(fig), None) == ("", "", "")
+    gap = "[TABLE] T\nA | B\nx | y\n\nlater | row"
+    assert labels.table_head(gap, gap.index("later"), len(gap), None) == ("", "", "")
 
 
 def test_export_refuses_text_that_no_longer_matches(world):
@@ -294,14 +327,36 @@ def test_an_abstained_answer_is_stored_and_left_out_of_the_score(world, tmp_path
                 abstained=["phenotype_systems", "variant", "n_families"])]))
     rows = {r["record_key"]: r for r in jsonl.read(st.labels_dir / labels.RECORDS)}
     assert "abstained" not in rows[keys[0]]
-    assert rows[keys[1]]["abstained"] == ["variant", "n_families", "phenotype_systems"]
+    assert rows[keys[1]]["abstained"] == ["variant", "n_families"]
     assert rows[keys[1]]["variant_ok"] is None and rows[keys[1]]["phenotype_systems"] is None
     pub = labels.score(st)["records"]["published"]
     # The record with abstentions is neither all right nor all wrong: out of the rate, in the fields it answered.
     assert pub["with_abstentions"] == 1 and pub["all_fields_correct"] == 1 and pub["precision"] == 1.0
     assert pub["field_correct"]["n_probands"] == "2 of 2" and pub["field_correct"]["n_families"] == "1 of 1"
     assert pub["field_correct"]["variant"] == "1 of 1"
-    assert pub["field_abstained"] == {"variant": 1, "n_families": 1, "phenotype_systems": 1}
+    assert pub["field_abstained"] == {"variant": 1, "n_families": 1}, "organ systems are no longer asked"
+    assert "phenotype_systems" not in pub["field_correct"]
+
+
+def test_organ_systems_are_neither_required_nor_scored(world, tmp_path):
+    st, keys = _ready(world)
+    labels.import_labels(st, _file(tmp_path, [_record(keys[0], phenotype_systems=None),
+                                              _record(keys[1], phenotype_systems=["muscle"])]))
+    rows = {r["record_key"]: r for r in jsonl.read(st.labels_dir / labels.RECORDS)}
+    assert rows[keys[0]]["phenotype_systems"] is None and rows[keys[1]]["phenotype_systems"] == ["muscle"]
+    assert all(f != "phenotype_systems" for _, f in labels.score(st)["disagreements"])
+
+
+
+def test_an_old_abstention_on_organ_systems_does_not_exclude_the_record(world, tmp_path):
+    st, keys = _ready(world)
+    path = _file(tmp_path, [_record(keys[0])])
+    labels.import_labels(st, path)
+    rows = jsonl.read(st.labels_dir / labels.RECORDS)
+    rows[0].update(phenotype_systems=None, abstained=["phenotype_systems"])  # as a label from before 2026-12-05
+    jsonl.write(st.labels_dir / labels.RECORDS, rows)
+    pub = labels.score(st)["records"]["published"]
+    assert pub["with_abstentions"] == 0 and pub["all_fields_correct"] == 1 and pub["field_abstained"] == {}
 
 
 @pytest.mark.parametrize("over,message", [
@@ -347,6 +402,34 @@ def test_score_derives_errors_field_by_field(world, tmp_path):
     assert rc["papers_done"] == 1 and rc["found"] == 0 and rc["missed_in_candidates"] == 1
 
 
+def test_a_found_variant_is_matched_to_its_record_in_any_spelling(world, tmp_path):
+    st, keys = _ready(world, both=True)
+    # Paper 1's records: c.1537G>A (p.Gly513Ser) and c.2000C>T. The person, blind to
+    # them, writes the first in one-letter protein form and misses the second.
+    labels.import_labels(st, _file(tmp_path, [_record(k) for k in keys], [_paper("1", ["p.G513S"]), _paper("2")]))
+    row = next(r for r in jsonl.read(st.labels_dir / labels.MISSED) if r["pmid"] == "1")
+    assert row["misses"] == [] and row["found_records"] == [keys[0]]
+    rc = labels.score(st)["recall"]
+    assert rc["reader_found_records"] == "1 of 2" and rc["misses"] == []
+
+
+def test_designation_keys_compare_spellings():
+    from col4a1a2.normalize import designation_keys as k
+    assert k("c.3715G>A, p.G1239R") & k("c.3715 G > A") and k("G1239R") & k("p.(Gly1239Arg)")
+    assert k("c.4582–4586dupCCCATG") & k("c.4582_4586dupCCCATG")
+    assert k("c.3635-3C>T") & k("NM_001846.4:c.3635−3C>T") and not k("c.3635-3C>T") & k("c.3635_3C>T")
+    assert not k("c.3715G>A") & k("c.3715G>C")
+    assert k("c.4150+1(IVS46)G>T") & k("（NM_001845）c.4150+1（IVS46）G＞T") & k("c.4150+1G>T")
+
+
+def test_a_blind_paper_scores_without_record_labels(world, tmp_path):
+    st, _ = _ready(world, both=True)
+    labels.import_labels(st, _file(tmp_path, [], [_paper("1", ["c.2000C>T"]), _paper("2", [], complete=False)]))
+    rc = labels.score(st)["recall"]
+    assert rc["papers_done"] == 1 and rc["papers_waiting"] == 1 and rc["found"] == 1 and rc["recall"] == 1.0
+    assert rc["reader_found_records"] == "1 of 2" and rc["papers_by_scope"] == {"full_text": 1}
+
+
 def test_recall_counts_variants_not_mentions(world, tmp_path):
     st, keys = _ready(world, both=True)
     # The challenge of paper 2, which has no records, reported the variant as missed.
@@ -356,8 +439,10 @@ def test_recall_counts_variants_not_mentions(world, tmp_path):
         challenge={"pmid": "2", "duplicate_record_keys": [], "missed_variants": ["p.Gly624Asp"], "notes": "",
                    "verdicts": []},
         report={"pmid": "2", "disputed": [], "fabricated": [], "duplicates": [], "missed_grounded": ["p.Gly624Asp"]}))
+    # Paper 1's two records are each listed, one of them twice in two spellings.
     labels.import_labels(st, _file(tmp_path, [_record(k) for k in keys],
-                                   [_paper("1"), _paper("2", ["p.Gly624Asp", "P.GLY624ASP"])]))
+                                   [_paper("1", ["c.1537G>A", "p.Gly513Ser", "c.2000C>T"]),
+                                    _paper("2", ["p.Gly624Asp", "P.GLY624ASP"])]))
     rc = labels.score(st)["recall"]
     assert rc["papers_done"] == 2 and rc["found"] == 2 and rc["missed_in_candidates"] == 1
     assert rc["challenge_reports_real"] == "1 of 1"

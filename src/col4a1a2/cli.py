@@ -1224,7 +1224,8 @@ def cmd_labels(a: argparse.Namespace) -> int:
             print(f"recall ({rc['scope']}): {rc['found']} found, {rc['missed_in_candidates']} missed inside "
                   f"candidates, {rc['missed_outside_candidates']} outside; {p}; {rc['papers_done']} papers done, "
                   f"{rc['papers_waiting']} waiting; challenge-reported misses that were real: "
-                  f"{rc['challenge_reports_real']}")
+                  f"{rc['challenge_reports_real']}; Claude's records the reader found unaided: "
+                  f"{rc['reader_found_records']}")
             print(f"{res['stale_verdicts']} labels on records that have since changed; "
                   f"{len(res['disagreements'])} field disagreements (--json lists them)")
     except labels.LabelsError as e:

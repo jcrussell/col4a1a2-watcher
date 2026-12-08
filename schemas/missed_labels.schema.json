@@ -49,6 +49,14 @@
       "title": "Annotated At",
       "type": "string"
     },
+    "found_records": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Found Records",
+      "type": "array"
+    },
     "misses": {
       "items": {
         "$ref": "#/$defs/LabelMiss"
