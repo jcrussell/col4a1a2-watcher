@@ -240,9 +240,12 @@ def import_challenges(a: argparse.Namespace, st: Settings, snap: Path) -> int:
 
 
 def run_verdicts(run: Path) -> dict[str, str]:
-    """record_key -> verdict over every <pmid>.json answer in one run's directory."""
+    """record_key -> verdict over every <pmid>.json answer in one run's directory,
+    given as the answers themselves or as the work directory `export` made."""
     from col4a1a2.extract.challenge import PaperChallenge
 
+    if (run / "out").is_dir():
+        run = run / "out"
     out: dict[str, str] = {}
     for f in sorted(run.glob("*.json")):
         for v in PaperChallenge.model_validate_json(f.read_text(encoding="utf-8")).verdicts:

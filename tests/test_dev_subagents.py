@@ -105,3 +105,7 @@ def test_the_gate_needs_the_minimum_and_every_record_reviewed(tmp_path):
                                                           basis="Stated in Table 1.")])
     (run / "1.json").write_text(ch.model_dump_json())
     assert subagents.run_verdicts(run) == {"1:0:ab": "upheld"}
+    work = tmp_path / "work"
+    (work / "out").mkdir(parents=True)
+    (work / "out" / "1.json").write_text(ch.model_dump_json())
+    assert subagents.run_verdicts(work) == {"1:0:ab": "upheld"}, "the directory export made, answers in out/"
