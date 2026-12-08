@@ -19,14 +19,13 @@ from __future__ import annotations
 
 import base64
 import logging
-import re
 from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, Field
 
 from col4a1a2.digest import sha256_bytes
 from col4a1a2.extract.cache import KeyedCache
-from col4a1a2.patterns import HGVS_LIKE
+from col4a1a2.patterns import HGVS_LIKE, PEDIGREE, VARIANT_CAPTION
 from col4a1a2.sources.fulltext import FigureRef, rows_to_text, text_deficit
 
 if TYPE_CHECKING:
@@ -37,9 +36,6 @@ log = logging.getLogger("col4a1a2")
 FIGURE_PROMPT_VERSION = "f1"
 MAX_FIGURES_PER_PAPER = 3
 MAX_FIGURE_TOKENS = 4000
-
-VARIANT_CAPTION = re.compile(r"\b(variants?|mutations?|genotypes?|HGVS|pathogenic)\b", re.IGNORECASE)
-PEDIGREE = re.compile(r"\bpedigrees?\b", re.IGNORECASE)
 
 MEDIA_TYPES = {
     "jpg": "image/jpeg", "jpeg": "image/jpeg",

@@ -120,6 +120,33 @@
       "default": null,
       "title": "Clinvar Records"
     },
+    "clinvar_terms": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Clinvar Terms"
+    },
+    "clinvar_undated": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Clinvar Undated"
+    },
     "date_from": {
       "anyOf": [
         {

@@ -28,9 +28,11 @@ user_agent = "col4a1a2-watcher/{version} ({repository}; joncrussell@gmail.com)"
 # transcription-factor papers and a 1950 laboratory method; "HANAC syndrome"
 # matches neither.
 #
-# Broad protein-name clauses ("collagen type IV alpha 1" and the rest) were
-# measured and rejected: they add 63 papers for one relevant hit we already
-# hold, nearly all of it collagen-IV cell biology.
+# Protein-name clauses ("collagen type IV alpha 1", ...) were measured in
+# October and rejected: 63 papers beyond the symbols, for one relevant hit we
+# already held, nearly all of it collagen-IV cell biology. The 2026-11-04
+# coverage audit re-measured five narrow phrases, that one among them, against
+# reference sets the October count did not have, and adopted them (below).
 #
 # Measured: symbols alone match 1,469 papers; with the disease names 1,485, so
 # +16, of which 3 are open access (docs/measurements.md).

@@ -214,12 +214,23 @@ def gene_rows_only(sheets: list[Sheet], *, header_rows: int = HEADER_ROWS,
     Measured: the files that overflowed the cap were variant tables across
     hundreds of genes, where `HGVS_LIKE` keeps nearly every row and the 362
     rows naming our genes came after the cap.
+
+    The header is the leading rows before the first one carrying variant
+    notation, at most `header_rows` of them. A fixed count would keep the
+    first data rows of a one-line header as "header", and one of those naming
+    our gene would make every variant row of every gene look ours.
     """
     out: list[Sheet] = []
     for sh in sheets:
-        head = sh.rows[:header_rows]
+        n_head = 0
+        for r in sh.rows[:header_rows]:
+            joined = " ".join(r)
+            if HGVS_LIKE.search(joined) or EXTRA_VARIANT_RE.search(joined):
+                break
+            n_head += 1
+        head = sh.rows[:n_head]
         about_ours = bool(GENE_IN_CELL.search(" ".join([sh.name, *(" ".join(r) for r in head)])))
-        body = [r for r in sh.rows[header_rows:]
+        body = [r for r in sh.rows[n_head:]
                 if GENE_IN_CELL.search(" ".join(r)) or (about_ours and is_relevant(r))]
         if body:
             out.append(Sheet(name=sh.name, rows=head + body[:max_rows], rows_total=sh.rows_total,

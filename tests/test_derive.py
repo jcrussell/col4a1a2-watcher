@@ -34,6 +34,11 @@ from col4a1a2.extract.derive import check_extraction, check_record, derive_varia
     ("", "c.2345-12_2346del", "splice"),
     # An intronic offset far from the exon is not a splice-site change.
     ("", "c.1340-458delC", "intronic"),
+    # A range inside one intron: its end nearest the exon decides.
+    ("", "c.1340-480_1340-458del", "intronic"),
+    ("", "c.100+60_100+80dup", "intronic"),
+    ("", "c.1340-480_1340-2del", "splice"),
+    ("", "c.1120+2_1120+8del", "splice"),
     ("", "c.-12G>A", "utr"),
     ("", "c.*44G>A", "utr"),
 ])

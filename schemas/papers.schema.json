@@ -118,18 +118,6 @@
     "FigureMeta": {
       "additionalProperties": false,
       "properties": {
-        "archive": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Archive"
-        },
         "contains_variant_labels": {
           "anyOf": [
             {
@@ -158,18 +146,6 @@
           ],
           "default": null,
           "title": "Figure Prompt Version"
-        },
-        "gene_rows_only": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Gene Rows Only"
         },
         "image_sha256": {
           "default": "",
@@ -244,18 +220,6 @@
         "label": {
           "title": "Label",
           "type": "string"
-        },
-        "n_tables": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "N Tables"
         },
         "start": {
           "title": "Start",

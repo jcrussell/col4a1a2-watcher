@@ -875,3 +875,17 @@ Machine-extracted; recall measured by one non-specialist on 14 papers as describ
 ## Subagent rows dropped before landing (2026-12-08)
 
 The 49 extraction rows and 244 `c1` challenge rows that Claude Code subagents produced (`requested_model = "claude-code-subagent"`, 2026-11-05) are removed from `extractions.jsonl` and `challenges.jsonl` before this branch reaches main. They never counted, never reached the ledger, and their `c1` reviews were superseded by the API's `c2` review. The rule is that a dataset and the mechanism that built it are kept or dropped together: the export/import tool stays, in `col4a1a2-dev`, and writes its rows to the gitignored `data/validation/`. The numbers the rows produced stay in the entries above and in `docs/validation.md`. A local tag, `backup/review-rubric-pre-squash`, keeps the rows.
+
+## Fetch fixes before landing, measured (2026-12-08)
+
+Snapshots are immutable, so none of these changes touches a stored text; they take effect at the next `papers fetch`, and a paper whose text they change is re-extracted and re-reviewed there. Each was measured on the local corpus before it was committed.
+
+**Supplement header rows.** `gene_rows_only`, which cuts an oversized supplement to the rows naming our genes, kept the first three rows of every sheet as its header. A sheet whose data starts on row two therefore kept one or two rows from other genes (CCDC40, FKRP, UBE3B, PKD1, MEGF6 among them). The header is now the leading rows before the first row with a variant designation. Rebuilding the supplement text of all 157 papers with supplements from the bundle store, old code against new, changes 9: 28750028, 32901917, 34077496, 34313325, 34691145, 38126872, 39433808, 40201566 and 40236513. Eight lose other genes' rows. In 34077496, cutting a PDF table frees enough of the per-paper budget for a spreadsheet naming two COL4A1 patients (p.G1210V and c.145_150del) to fit; the current extraction already records both, from the text the November snapshot held. Re-extracting and re-reviewing the nine at their last recorded usage would cost $1.53 and $1.24 synchronously, about $1.39 through batches. The strict cut also now stands only when some of it rendered, so a file whose gene rows do not fit is no longer dropped in favor of nothing.
+
+**Archives.** Members under `__MACOSX/` and AppleDouble `._` files are skipped, and two members sharing a basename keep their folder path in the name. No archive in the corpus has either, so no text changes.
+
+**Derived splice calls.** A range from one intron into another (`c.1971_1990+24del` has one end in an exon; `c.100+60_100+80del` has none) was read as splice whatever its offsets. A range with an end in an exon is splice; otherwise the smaller offset decides, as for a single position. One of 695 derived variants changes: 42099677 `c.1971_1990+24del`, from no call to splice.
+
+**Snippet promoter.** Narrowing "express" to exclude "expressivity" changes no paper's verdict across the 1,640 cached PubTator snippets. Two widenings the review proposed, "familial" and "transcript", were measured and not adopted: they flagged three background sentences and a proteomics table, and no carrier.
+
+**ClinVar papers without a date.** A paper only ClinVar cited, for which Europe PMC returned no metadata, was taken into a windowed run whatever its date. It is now left out of windowed runs and counted (`clinvar_undated` in the manifest, with `clinvar_terms`); a run with no window still takes it.

@@ -37,10 +37,9 @@ _NONSENSE = re.compile(r"(Ter\d*|\*\d*)\s*\)?\s*$", re.IGNORECASE)
 _INDEL = re.compile(r"(del|dup|ins|delins)", re.IGNORECASE)
 _GLYCINE = re.compile(r"^p\.\(?Gly\d+(?!\d)(?!.*fs)", re.IGNORECASE)
 _MISSENSE = re.compile(r"^p\.\(?[A-Z][a-z]{2}\d+[A-Z][a-z]{2}\)?$")
-_INTRON_OFFSET = re.compile(r"c\.\d+[+-](\d+)")
-# A range from an intron into the exon, c.2345-12_2346del, removes the splice
-# site whatever the offset.
-_INTO_EXON = re.compile(r"c\.\d+[+-]\d+_\d+(?![+-]\d)")
+# A coding position with an optional intronic offset, then optionally a range
+# end: c.1340-458, c.2345-12_2346, c.1340-480_1340-458.
+_C_POSITIONS = re.compile(r"c\.\d+([+-]\d+)?(?:_\d+([+-]\d+)?)?")
 # Within this many bases of the exon is a splice-site call; beyond the second
 # limit is deep intronic. Between them (c.1340+25) nomenclature cannot decide.
 SPLICE_MAX_OFFSET = 10
@@ -86,10 +85,16 @@ def derive_variant_type(hgvs_p: str, hgvs_c: str) -> str | None:
 
     # Without a protein change, only the structural cases are decidable.
     if c:
-        m = _INTRON_OFFSET.search(c)
-        if m:
-            offset = int(m.group(1))
-            if offset <= SPLICE_MAX_OFFSET or _INTO_EXON.search(c):
+        m = _C_POSITIONS.search(c)
+        if m and (m.group(1) or m.group(2)):
+            ends = [m.group(1)] + ([m.group(2)] if "_" in m.group(0) else [])
+            # A range with one end in the exon (c.2345-12_2346del) removes the
+            # splice site whatever the offset; otherwise the end nearest the
+            # exon decides (c.1340-480_1340-2del reaches the splice site).
+            if None in ends:
+                return "splice"
+            offset = min(abs(int(e)) for e in ends)
+            if offset <= SPLICE_MAX_OFFSET:
                 return "splice"
             return "intronic" if offset >= DEEP_INTRONIC_MIN_OFFSET else None
         if _UTR_C.search(c):

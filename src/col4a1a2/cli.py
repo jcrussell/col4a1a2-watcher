@@ -194,12 +194,15 @@ def _enrich(
                     # A file that does not fit is cut to the rows naming our
                     # genes before any sheet is left out; one that fits is
                     # rendered as before, so its text and hash do not change.
+                    # The cut stands only if some of it fits; otherwise the
+                    # sheets that did fit are kept rather than nothing.
                     strict = tabular.gene_rows_only(parsed, max_rows=st.supplements_max_rows_per_sheet)
                     if strict:
-                        sheets = strict
-                        text, rendered = tabular.sheets_to_text(
-                            meta["label"], m.name, sheets, max_chars=char_budget)
-                        meta["gene_rows_only"] = True
+                        s_text, s_rendered = tabular.sheets_to_text(
+                            meta["label"], m.name, strict, max_chars=char_budget)
+                        if s_rendered:
+                            sheets, text, rendered = strict, s_text, s_rendered
+                            meta["gene_rows_only"] = True
                 # Record only the sheets that actually reached the prompt; claiming
                 # the rest would be exactly the silent truncation this guards against.
                 meta["sheets"] = [sh.summary() for sh in sheets[:rendered]]
@@ -383,8 +386,16 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
                 continue
         m.source = "pubtator" if pmid in pubtator_hits else "clinvar"
         by_pmid[pmid] = m
+    n_clinvar_undated = 0
     for pmid in missing:
         if pmid in by_pmid or pmid not in (pubtator_hits.keys() | clinvar_pmids):
+            continue
+        if pmid not in pubtator_hits and (a.date_from or a.date_to):
+            # A ClinVar citation Europe PMC cannot resolve has no date, so a
+            # windowed run cannot place it; it would otherwise be added again
+            # by every monthly run. A run with no window takes it.
+            n_clinvar_undated += 1
+            clinvar_pmids.discard(pmid)
             continue
         # Nothing is known about this paper beyond the finding source's own
         # row, so `is_open_access=False` here means "not retrieved".
@@ -616,7 +627,9 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
         "pmid_lookup_requested": n_lookup_requested,
         "pmid_lookup_resolved": n_lookup_resolved,
         **clinvar_counts,
+        "clinvar_terms": list(st.clinvar_terms) if not a.skip_clinvar else [],
         "clinvar_out_of_window": n_clinvar_out_of_window,
+        "clinvar_undated": n_clinvar_undated,
         "pubtator_export_requested": n_pubtator_requested,
         "pubtator_export_resolved": len(annots),
         # Anything that changes the assembled text changes the resume key, so

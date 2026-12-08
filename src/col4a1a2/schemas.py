@@ -133,8 +133,6 @@ class FigureMeta(Row):
     label: str = ""
     member: str = ""
     selected: bool = False
-    gene_rows_only: bool | None = None   # cut to rows naming our genes to fit the character cap
-    archive: str | None = None           # the ZIP member this file was read from
     select_reason: str = ""
     transcribed: bool = False
     skip_reason: str = ""
@@ -161,7 +159,6 @@ class Region(Row):
     grounding tell a figure transcript from the author's own words."""
 
     kind: str
-    n_tables: int | None = None
     label: str
     start: int
     end: int
@@ -411,6 +408,10 @@ class ManifestRow(Row):
     clinvar_records: int | None = None
     clinvar_cited_pmids: int | None = None
     clinvar_out_of_window: int | None = None
+    # The ClinVar searches this run used ([] with --skip-clinvar), and the
+    # cited papers a windowed run left out because no date could be found.
+    clinvar_terms: list[str] | None = None
+    clinvar_undated: int | None = None
     pubtator_export_requested: int | None = None
     pubtator_export_resolved: int | None = None
     text_affecting: dict[str, float] | None = None

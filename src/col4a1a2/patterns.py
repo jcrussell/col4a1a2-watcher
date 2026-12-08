@@ -6,9 +6,11 @@ to one is a change in behaviour that belongs in a commit. The fetch command
 and the dev triage tool share these definitions, so the tool that measures the
 deployed keyword rule scores exactly that rule.
 
-Two of them change the assembled paper text when edited (`HGVS_LIKE` and
-`GENE_IN_CELL`, through supplement row filtering and the figure gate), and so
-change the resume key: an edit re-extracts every affected paper at full price.
+Four of them change the assembled paper text when edited (`HGVS_LIKE` and
+`GENE_IN_CELL`, through supplement row filtering and the figure gate, and
+`VARIANT_CAPTION` and `PEDIGREE`, through figure selection), and so change the
+resume key: an edit re-extracts every affected paper at full price. The
+`SNIPPET_*` pair changes which rejected papers triage keeps.
 """
 
 from __future__ import annotations
@@ -61,9 +63,19 @@ SNIPPET_CARRIER = re.compile(
     r"patients?|probands?|famil(y|ies)|carriers?|carrying|carried|de novo|heterozygous|(likely )?pathogenic|"
     r"novel|harbou?r|individuals?|cases?|sibling|child|fetus|fetal", re.IGNORECASE)
 # A sentence about something else: expression, association, animals, tumours,
-# or the Alport genes.
+# or the Alport genes. "Expressivity" is a word of carrier sentences, so it is
+# let through. Measured over 1,640 cached snippets (2026-12-08): that changes
+# no paper, while also admitting "familial" or a bare "transcript" would flag
+# three background sentences and a proteomics table, and no carrier.
 SNIPPET_ELSEWHERE = re.compile(
-    r"express|GWAS|genome-wide association|polymorphism|\bSNPs?\b|\brs\d|mice|mouse|murine|zebrafish|\brats?\b|"
-    r"cell line|tumou?r|cancer|carcinoma|methylat|differentially|hub gene|transcript|Mendelian random|COL4A[345]",
+    r"express(?!ivity)|GWAS|genome-wide association|polymorphism|\bSNPs?\b|\brs\d|mice|mouse|murine|"
+    r"zebrafish|\brats?\b|cell line|tumou?r|cancer|carcinoma|methylat|differentially|hub gene|"
+    r"transcript|Mendelian random|COL4A[345]",
     re.IGNORECASE)
+
+# Figure captions that make a figure worth transcribing: one about variants,
+# and one showing a pedigree. They change which figures are transcribed, and
+# so the assembled text and the resume key.
+VARIANT_CAPTION = re.compile(r"\b(variants?|mutations?|genotypes?|HGVS|pathogenic)\b", re.IGNORECASE)
+PEDIGREE = re.compile(r"\bpedigrees?\b", re.IGNORECASE)
 

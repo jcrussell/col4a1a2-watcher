@@ -85,6 +85,8 @@ def test_a_snippet_naming_a_human_variant_in_our_gene_shows_a_carrier():
     assert snippet_carrier([words], genes)
     assert not snippet_carrier([words.replace("patients", "mice")], genes)
     assert not snippet_carrier(["@GENE_COL4A1 @GENE_1282 @@@COL4A1@@@ expression rose in patients"], genes)
+    assert snippet_carrier(["Two patients carried @GENE_1282 @@@COL4A1@@@ variants with variable expressivity"],
+                           genes), "expressivity is about carriers, not expression"
     assert not snippet_carrier([], genes)
 
 

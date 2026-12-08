@@ -106,6 +106,12 @@ def bundle_url(pmcid: str) -> str:
     return f"{BASE}/{pmcid}/supplementaryFiles"
 
 
+def is_resource_fork(name: str) -> bool:
+    """A macOS `__MACOSX/` entry or `._` AppleDouble file, never content."""
+    norm = name.replace("\\", "/")
+    return norm.startswith("__MACOSX/") or "/__MACOSX/" in norm or posixpath.basename(norm).startswith("._")
+
+
 def safe_member_name(name: str) -> str | None:
     """The basename of a ZIP member, or None if the name tries to escape.
 
@@ -186,12 +192,23 @@ def _open_zip(data: bytes, *, max_member_bytes: int, budget: int,
     total = 0
     # Sorted so two fetches of the same bundle produce the same ordering, which
     # keeps the assembled prompt text deterministic.
-    for info in sorted(zf.infolist(), key=lambda i: i.filename):
-        base = safe_member_name(info.filename)
+    infos = sorted(zf.infolist(), key=lambda i: i.filename)
+    bases = [safe_member_name(i.filename) for i in infos]
+    # Two members in different folders can share a basename (A/S1.csv,
+    # B/S1.csv). Those, and only those, keep their folders in the name, so a
+    # unique basename names the member exactly as it always has.
+    shared = {b for b in bases if b is not None and bases.count(b) > 1}
+    for info, base in zip(infos, bases):
         if base is None:
             members.append(BundleMember(name=prefix + info.filename, stem="", ext="", size=info.file_size,
                                         skip_reason="unsafe member name"))
             continue
+        if is_resource_fork(info.filename):
+            # macOS archive junk: binary metadata with a data extension, which
+            # would otherwise be decoded as a table and put in the prompt.
+            continue
+        if base in shared:
+            base = info.filename.replace("\\", "/").strip("/").replace("/", "__")
         name = prefix + base
         ext = base.rsplit(".", 1)[-1].lower() if "." in base else ""
         stem = name.rsplit(".", 1)[0] if "." in base else name
@@ -217,9 +234,12 @@ def expand_archives(bundle: Bundle, *, max_member_bytes: int = MAX_MEMBER_BYTES,
     Authors often deposit their supplementary tables as a single archive.
     Expansion runs in memory, after either a fetch or a reload from disk, so
     the archive is the one thing stored and nothing is counted twice. Nested
-    members are named `<archive stem>__<basename>`, which cannot collide with a
-    top-level name, and fall under the same per-member and total caps as the
-    bundle itself. Returns how many members were added.
+    members are named `<archive stem>__<basename>`, or `<archive
+    stem>__<folder>__<basename>` when two share a basename, which keeps them
+    apart from each other and from the bundle's own files in practice; a
+    publisher's file literally named that way would still collide. They fall
+    under the same per-member and total caps as the bundle itself, and macOS
+    resource forks are left out. Returns how many members were added.
     """
     used = sum(len(m.data) for m in bundle.members if m.data is not None and not m.archive)
     added: list[BundleMember] = []

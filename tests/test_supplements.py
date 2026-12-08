@@ -327,6 +327,18 @@ def test_archive_members_obey_the_bundle_caps():
     assert got["a__small.csv"].data == b"y" and got["a__small.csv"].archive == "a.zip"
 
 
+def test_archive_resource_forks_are_skipped_and_shared_basenames_kept_apart():
+    """A macOS-made ZIP carries binary `._` twins with data extensions; they are
+    never content. Two folders holding the same filename must not merge."""
+    b = sup.Bundle(pmcid="PMC1", status=200, members=[
+        sup.BundleMember(name="a.zip", stem="a", ext="zip", size=0, data=_zip({
+            "tables/S1.csv": b"x", "__MACOSX/tables/._S1.csv": b"\x00\x05\x16\x07Mac OS X",
+            "tables/._S2.csv": b"\x00junk", "A/S3.csv": b"a", "B/S3.csv": b"b"}))])
+    sup.expand_archives(b)
+    got = {m.name: m.data for m in b.members if m.archive}
+    assert got == {"a__S1.csv": b"x", "a__A__S3.csv": b"a", "a__B__S3.csv": b"b"}
+
+
 def test_a_file_over_the_cap_is_cut_to_rows_naming_our_genes(tmp_path):
     """A variant table across hundreds of genes keeps nearly every row under the
     HGVS filter; when it does not fit, the rows naming COL4A1/COL4A2 go in
@@ -342,5 +354,21 @@ def test_a_file_over_the_cap_is_cut_to_rows_naming_our_genes(tmp_path):
                     st=_settings(supplements_max_chars_per_paper=3000),
                     want_supplements=True, want_figures=False, force_figures=False)
     text = e.supplements[0][1]
-    assert "c.4150G>A" in text and "GENE1," not in text
+    assert "gene | variant | who" in text and "COL4A2 | c.4150G>A" in text
+    assert "GENE1 |" not in text and "GENE2 |" not in text, "a data row is never kept as header"
     assert e.supplement_meta[0]["gene_rows_only"] is True
+
+
+def test_gene_rows_only_finds_the_header_and_a_sheet_about_our_gene():
+    from col4a1a2.sources.tabular import Sheet, gene_rows_only
+
+    other = Sheet(name="all", rows=[["gene", "variant"], ["COL4A1", "c.1G>A"], ["GENE2", "c.2G>A"],
+                                    ["GENE3", "c.3G>A"]], rows_total=4)
+    [kept] = gene_rows_only([other])
+    assert kept.rows == [["gene", "variant"], ["COL4A1", "c.1G>A"]], \
+        "a gene row right under a one-line header does not make the sheet ours"
+
+    ours = Sheet(name="COL4A1 carriers", rows=[["Patient", "Change"], ["", "(cDNA)"], ["P1", "c.4G>A"],
+                                                ["P2", "no variant"]], rows_total=4)
+    [kept] = gene_rows_only([ours])
+    assert kept.rows == [["Patient", "Change"], ["", "(cDNA)"], ["P1", "c.4G>A"]]
