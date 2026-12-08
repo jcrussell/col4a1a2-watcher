@@ -72,6 +72,7 @@ Rejected candidates are still recorded in the snapshot and the ledger, with the 
 | `extract/cache.py` | `KeyedCache`, the shape of the three caches of model answers; the newest `written_at` per key wins. |
 | `extract/rows.py` | Which extraction and challenge rows are current, and which challenge reviewed which records. |
 | `extract/llm.py` | The one path every Claude call takes: sends the structured-output schema, archives the raw response before validating it, replays an identical request from the archive, and stamps provenance (served and requested model, effort, time). |
+| `extract/batch.py` | Batch passes: defers what the archive cannot answer, sends it as one Message Batch at half price, archives the answers under the synchronous request's digest, and retries refusals synchronously with the fallback. |
 | `extract/verify.py` | String-matches every quote against the source and decides whether a record needs human review. |
 | `extract/derive.py` | Deterministic consistency checks and the `variant_type` cross-check. No model, no network. |
 | `extract/challenge.py` | Adversarial review of records, and the verification of the reviewer's own claims. |

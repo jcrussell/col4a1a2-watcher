@@ -34,7 +34,7 @@ Not yet: the human spot-check itself, the deduplication signals that would narro
 
 **M2. Bootstrap.** The whole back catalogue (discovery starts at 2000 by default), triaged and extracted: done for open access. Remaining: the labels and measured precision and recall. That means every published record reviewed, a census rather than a sample, plus about twenty papers read in full for recall. Thirty random papers would have held about 24 published records, clustered by paper: too few to state precision for the table.
 
-**M3. Watcher.** ClinVar diff, `report`, `watch` as a single scheduled command, snapshot freshness keys, idempotence tests. Runs monthly after the ClinVar release, with extraction through the Batches API at half price.
+**M3. Watcher.** ClinVar diff, `report`, `watch` as a single scheduled command, snapshot freshness keys, idempotence tests. Runs monthly after the ClinVar release. Extraction and review already go through the Batches API at half price (2026-12-03).
 
 **M4. Publish.** Static tables and report, README carrying the measured accuracy and the known limits, outreach to the Gould Syndrome Foundation and the Gould lab with the first report.
 

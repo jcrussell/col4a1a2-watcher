@@ -22,7 +22,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from col4a1a2 import jsonl
-from col4a1a2.extract.llm import billed_attempts
+from col4a1a2.extract.llm import billed_attempts, price_factor
 from col4a1a2.schemas import RESPONSE_SUFFIX
 
 TABLES = {"triage": "triage", "figures": "figure", "extractions": "extract", "challenges": "challenge"}
@@ -33,6 +33,7 @@ def archived_calls(root: Path) -> Iterator[dict]:
     for p in sorted(root.glob(f"*/*{RESPONSE_SUFFIX}")) if root.exists() else ():
         rec = json.loads(p.read_text(encoding="utf-8"))
         yield {"source": "archive", "site": rec["site"], "written_at": rec["written_at"],
+               "factor": price_factor(rec),
                "attempts": billed_attempts(rec["response"], rec["requested_model"])}
 
 
@@ -62,7 +63,7 @@ def tally(responses_dir: Path, curated_dir: Path, price_for) -> dict:
             if price is None:
                 unpriced.add(model)
             else:
-                g["usd"] += price.cost(**usage)
+                g["usd"] += c.get("factor", 1.0) * price.cost(**usage)
     rows = [{"source": s, "site": site, "model": m, **g} for (s, site, m), g in sorted(groups.items())]
     return {"archive_starts": start, "rows": rows, "unpriced": sorted(unpriced),
             "total_usd": sum(r["usd"] for r in rows),

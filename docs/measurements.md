@@ -680,3 +680,137 @@ The same 25 calibration papers (82 records, 38 figure-sourced) were reviewed in 
 - **What is left between the two round-2 runs:** two records, both `n_families` with no family described: a single-patient abstract (31416498) and a partly trio-tested cohort (35531120). The database's definition covers cohort screening but not a single case whose family is unmentioned. That is a gap in the extraction definitions, not in the rubric.
 
 `c2` is not in the code yet. Bumping the prompt version makes every `c1` review stale: the confident set would be empty (514 records, all not reviewed), and `check` refuses the commit because the ledger's 474 challenged papers would have no current review. So the prompt change lands in the same commit as the re-review under it, once it is decided whether subagent reviews may count.
+
+## Spend, reconciled against the Console (2026-12-03)
+
+The Console's November cost export bills $38.44 for 2026-11-03 to 11-05, the only November days with spend. `col4a1a2 spend` tallies $38.45 from the response archive for the same calls. The archive and the meter agree to the cent.
+
+| Day | Console | Archive calls |
+|---|---|---|
+| 2026-11-03 | $3.39 | 190 |
+| 2026-11-04 | $13.20 | 801 |
+| 2026-11-05 | $21.86 | 291 |
+
+- **The other ~$61 of the ~$100 spent was in October,** before the archive existed (it starts 2026-11-03 21:40 UTC). `spend` estimates that period at $34.26 from table rows. Rows keep only the call that produced them, so retries, errored and truncated calls, probes and dev comparisons are missing. The figure is a lower bound, and `spend` now says so.
+- **Every call since is archived and metered,** at the rates of the model that served it. Batch answers are billed at half price, and both the meter and the tally apply that factor (`batch_id` on the archived record).
+
+## The c2 rubric, stress-tested across the corpus with subagents (2026-12-03)
+
+Every paid review is archived against its exact request, so changing the rubric after the API has run means paying for the whole re-review again. Before spending, subagents reviewed all 196 papers with records outside the 25 calibration papers (432 records) under the November `c2` text. Each also logged where the rubric failed to decide a case. These rows are comparison data only: they are not imported, and they never count.
+
+| Verdict | Records |
+|---|---|
+| upheld | 305 |
+| unverifiable | 125 |
+| disputed | 2 |
+| missed variants | 4 |
+
+- **Process checks.** Every answer was written as literal JSON, and no command generated verdicts or sentences. No reason sentence repeats anywhere among the 432 verdicts. One reviewer first filled shared sentence tails from a shell variable, then rewrote all 30 by hand.
+- **Rubric gaps.** 204 gaps across 142 papers. By field: `n_families` 52, `n_tested` 29, inheritance 61 (unknown 20, de novo confirmed 16, inherited 15, other 10), variant designation 20, missed-variant scope 17, `n_probands` 16, others 9.
+
+Decisions, folded into `c2` before the API runs it:
+
+| Gap | Ruling |
+|---|---|
+| `n_families` for cohort carriers | 0 is stated for a screened carrier with no family study described; 1 is stated when the text describes the family or tests a relative (trio parents count), and for a single-patient report; otherwise unsettled. A family count alone never disputes a record. |
+| Inheritance | Abstain when the paper does not say. The paper's words or the field's shorthand count as stated: trio sequencing, "absent in both parents", a PS2 code, m/p segregation codes, a named carrier parent. Silence states "unknown". |
+| No real designation ("a COL4A1 mutation") | The variant field is unsettled, so the record is never confident. |
+| `n_tested` | Stated if the text gives that number as a denominator, or 1 for a single-patient report. Never grounds for a dispute. |
+| Missed-variant scope | Leave out gene-burden input lists, calls that failed validation, and rows cut from a truncated table. A two-gene copy-number change recorded for one gene goes in notes. |
+| Gene of a cytoband deletion | Stated only if the text says the gene lies within it. |
+
+Two fresh subagent runs reviewed the 25 calibration papers (82 records) under the final text.
+
+| Comparison | Agree |
+|---|---|
+| Final run a vs run b | 79/82 |
+| Final run a vs November round 2 | 79/82 |
+
+- **The three splits:** the two records of one cytoband deletion, since fixed by the gene ruling, and one variant of uncertain significance given only as a table row.
+- **Tomorrow's gate:** the API under the final `c2` must match at least one subagent run on 79 of the 82 records, or the rubric is revised before the full re-review.
+- **Zero-record papers (412):** not reviewed by subagents. Their review is only the missed-variant list, whose scope ruling above came from the papers with records.
+
+## Survey coverage audit (2026-12-03)
+
+Three review papers tabulate COL4A1/COL4A2 variants against the papers that reported them. We used their tables as an outside reference: for each (variant, cited paper) pair, does our current extraction table have that variant for that PMID, and if not, why not? The audit ran offline from snapshot texts, the tracked ledger and the current extractions (`rows.latest_extractions` with the configured model, 633 papers). The script and its full output are in `data/cache/survey-audit/` (`audit.py`, `results.json`). Both are untracked.
+
+Method:
+
+- **Tables parsed by script.** 38392956 from Supplementary Table S3 as parsed from its PDF. We used S3 because our parse of S2 is row-capped. 22914737 from JATS Tables 2 and 3, keeping row spans. 36270382 from Supplementary Table 7, with VEP's canonical HGVSc from Supplementary Table 2 as an alternate spelling.
+- **Citations resolved to PMIDs** through each survey's JATS reference list. The ledger, by DOI and then by title, was the fallback, but it was never needed.
+- **Matching.** A pair counts as covered when a current record for that PMID shares a c. change, a p. change or an rsID. We normalized one- and three-letter amino acids, dropped `p.`, brackets and transcript prefixes, cut frameshifts at `fs`, and used the record's own VEP keys from `normalized.jsonl`. We also used c.→p. from VEP answers already on disk.
+- **Text kind.** `abstract_only` and `has_abstract` come from the ledger's `fetched_texts` for the extracted text hash, the same facts `publish` uses. The model's notes were not used.
+
+### Per survey
+
+| Survey | Variants | Cited papers | Pairs | Covered | Abstract only | Title only | Kept, not read | Not in ledger | Out of scope | Unresolved refs |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 38392956 (S3) | 53 | 53 | 57 | 29 | 15 | 10 | 1 | 2 | 0 | 4 |
+| 22914737 (T2, T3) | 42 | 25 | 51 | 13 | 30 | 6 | 2 | 0 | 0 | 0 |
+| 36270382 (ST7) | 21 | 7 | 21 | 10 | 0 | 0 | 0 | 8 | 3 | 0 |
+
+- 22914737's covered count includes 2 pairs matched by hand (see below).
+- "Out of scope" means association-study rsIDs. The extraction prompt excludes these by design.
+- The 4 unresolved references in 38392956 have no PMID or DOI in the survey's reference list and no title match in the ledger. They are a Portuguese-language journal, a conference abstract, a Japanese-language journal and a small non-indexed journal. They are probably not in PubMed; we could not confirm that offline.
+
+### Pooled
+
+Pairs are deduplicated across surveys on (gene, variant, PMID). That gives 114 pairs over 71 papers. Without the 3 association SNPs, 111 pairs are in scope.
+
+| Outcome | Pairs | Share of 111 |
+|---|---|---|
+| Covered (44 by notation, 1 by hand) | 45 | 41% |
+| Extracted from abstract only, variant not recorded | 38 | 34% |
+| Extracted from title only, variant not recorded | 15 | 14% |
+| Not in ledger | 10 | 9% |
+| In ledger, kept by triage, no open full text (`kept_not_read`) | 3 | 3% |
+| Full text held and extracted, variant missed | 0 | 0% |
+
+Coverage by the kind of text we extracted from:
+
+| Text extracted | Covered | Not covered |
+|---|---|---|
+| Full text | 24 | 0 |
+| Abstract only | 20 | 38 |
+| Title only | 1 | 15 |
+| No extraction (in ledger) | 0 | 3 |
+| Not in ledger | 0 | 10 |
+
+- **When we hold the full text, we find the variant.** All 24 full-text pairs are covered. Only one needed a hand match.
+- **Every miss is a missing text.** Either we have no full text, or the paper was never a candidate.
+- **The cited literature is old and closed.** The uncovered abstract- and title-only papers are mostly 2004–2014 case reports and family studies in subscription journals. None is open access in Europe PMC.
+- **No abstract-only miss was an extraction error.** For every uncovered abstract- or title-only pair, a text search for the variant (c. form, three-letter and one-letter protein forms) finds nothing in our text. Abstracts of that era say "a novel COL4A1 mutation" without naming it. The model either recorded an unnamed variant or returned no records.
+- **"Not in ledger" means discovery missed the paper, not that a filter dropped it.** There are 4 papers: an exome cerebral palsy cohort (JAMA 2021, 7 pairs), a cerebral palsy sequencing study (2019), a renal cysts letter (2018) and a nephrology Q&A (2018). The likely cause is that none names COL4A1/COL4A2 in its title or abstract, so our query and PubTator would not surface them. That is an inference; we did not check their abstracts offline.
+
+### Hand checks (step 3)
+
+- **19840616**, survey designation `p.P1530_M1531dup`. Before hand checks this was the only "full text held, variant missed" pair. Our record is the paper's own nonstandard `c.4582–4586dupCCCATG`, an in-frame 6-nt duplication with no protein change stated. Same variant; only the notation differs.
+- **22333902**, survey designation `p.R1069fs`, abstract only. Our record is `c.3206delC`. 38392956 cites the same paper for `c.3206delC`. VEP 3′-shifts the deletion to `c.3207+1del`, so there is no protein key to join on. Same variant.
+- **Survey errors and disagreements:**
+  - 38392956 S3 writes `p.Prp654Gln`, a typo for Pro.
+  - 22914737 lists `p.G528D` for the HANAC families. 38392956 lists `c.1583G>A, p.Gly528Glu` for the same two papers, and c.1583G>A (GGA→GAA) gives Glu. We cannot check either against our text, which is abstract only.
+  - 22914737 writes the start-codon variant as `p.M1L`; 38392956 writes it as `c.1A>T`. These are the same change.
+- **36270382 Supplementary Table 7 is row-capped in our parse (67 of 174 rows, gene rows kept).** The 21 COL4A1 rows and 7 papers we recovered match the feasibility count.
+
+### Texts that would recover the most pairs
+
+These 36 papers account for all 66 uncovered in-scope pairs. The 11 with two or more pairs account for 41.
+
+| PMID | First author, journal, year | Pairs | Our state |
+|---|---|---|---|
+| 33528536 | Moreno-De-Luca, JAMA, 2021 | 7 | not in ledger |
+| 22134833 | Livingston, Neuropediatrics, 2011 | 5 | abstract only |
+| 18160688 | Plaisier, N Engl J Med, 2007 | 4 | abstract only |
+| 19949034 | Alamowitch, Neurology, 2009 | 4 | abstract only (has PMCID, not OA) |
+| 21357838 | Meuwissen, Neurology, 2011 | 4 | title only |
+| 22574627 | Shah, Dev Med Child Neurol, 2012 | 4 | abstract only |
+| 16107487 | Breedveld, J Med Genet, 2005 | 3 | abstract only (has PMCID, not OA) |
+| 20818663 | Plaisier, Am J Med Genet A, 2010 | 3 | abstract only |
+| 22209247 | Jeanne, Am J Hum Genet, 2012 | 3 | abstract only (has PMCID, not OA) |
+| 15905400 | Gould, Science, 2005 | 2 | abstract only |
+| 21500141 | Vermeulen, Neuropediatrics, 2011 | 2 | abstract only |
+
+- **Five uncovered papers have a PMCID but are not open access:** 19949034, 16107487, 22209247, 31903434 and 20805207, worth 12 pairs. Any route to their text is a licensing question first (`docs/sources.md`). The fetcher is not at fault.
+- **Many named variants are not in our table.** The founding papers for the HANAC (Plaisier, Alamowitch), porencephaly (Gould, Breedveld) and calcification (Livingston) phenotypes are all abstract only here. The table is weakest exactly where the disease was first described.
+
+Machine-extracted and machine-matched, spot-checked by hand on the 2 pairs above only. For research use; not clinical advice.

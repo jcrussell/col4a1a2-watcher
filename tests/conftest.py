@@ -19,6 +19,7 @@ import argparse
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -104,6 +105,35 @@ class _Beta:
         self.messages = _Messages(owner)
 
 
+class _Batches:
+    """The Message Batches API, answered at once from the same canned responses.
+
+    A request the fake would raise on comes back `errored`, as the API reports
+    a failed request inside a batch rather than failing the batch.
+    """
+
+    def __init__(self, owner: FakeAnthropic):
+        self._owner = owner
+        self._messages = _Messages(owner)
+
+    def create(self, *, requests):
+        bid = f"msgbatch_{len(self._owner.batches) + 1:04d}"
+        self._owner.batches[bid] = list(requests)
+        return SimpleNamespace(id=bid, processing_status="in_progress")
+
+    def retrieve(self, bid):
+        return SimpleNamespace(id=bid, processing_status="ended", request_counts=None)
+
+    def results(self, bid):
+        for r in self._owner.batches[bid]:
+            try:
+                msg = self._messages._next({**r["params"], "batch": bid})
+                result = SimpleNamespace(type="succeeded", message=msg)
+            except Exception:  # noqa: BLE001  (the fake's configured failure)
+                result = SimpleNamespace(type="errored", message=None)
+            yield SimpleNamespace(custom_id=r["custom_id"], result=result)
+
+
 class FakeAnthropic:
     """Replays canned Pydantic models, so schema drift breaks the test."""
 
@@ -115,6 +145,8 @@ class FakeAnthropic:
         self.calls: list[dict] = []
         self.beta = _Beta(self)
         self.messages = _Messages(self)
+        self.batches: dict[str, list[dict]] = {}
+        self.messages.batches = _Batches(self)
 
 
 @pytest.fixture

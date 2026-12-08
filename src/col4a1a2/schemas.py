@@ -673,6 +673,9 @@ class LabelsFile(Row):
 class ApiResponse(Row):
     """One archived Claude response, written by `extract/llm.py` before parsing.
 
+    `batch_id` is set when the answer came through a batch (`extract/batch.py`);
+    a batch refusal is archived under `<digest>-batch-refusal`, so it is paid
+    for on the books but never replays as the answer to the request.
     `request` summarises the call (prompt version, input hash, pmid) in place
     of the request text, which the snapshot already holds. `response` is the
     API's message as returned, thinking included.
@@ -685,6 +688,7 @@ class ApiResponse(Row):
     effort: str | None
     max_tokens: int
     betas: list[str]
+    batch_id: str | None = None  # answered through the Message Batches API, billed at half price
     request: Loose
     response: Loose
 

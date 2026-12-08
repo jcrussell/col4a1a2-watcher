@@ -21,6 +21,7 @@ from col4a1a2.digest import sha256_text
 from col4a1a2.discovery import DiscoveryLog
 from col4a1a2.discovery import plan as plan_slices
 from col4a1a2.extract import rows as rows_mod
+from col4a1a2.extract.batch import Batch, Deferred, passes
 from col4a1a2.extract.challenge import records_digest
 from col4a1a2.extract.llm import Policy, ResponseArchive, SpendMeter
 from col4a1a2.extract.prompt import PaperInput
@@ -740,76 +741,89 @@ def cmd_extract(a: argparse.Namespace) -> int:
         print(f"TOTAL\t{len(papers)} papers\t{total} input tokens\tmean {total // max(1, len(papers))}")
         return 0
 
-    n_failed = 0
-    n_ok = 0
-    n_skipped = 0
     meter = SpendMeter(st.price_for, archive, a.budget_usd)
-    for p in papers:
-        text_hash = sha256_text(p.text)
-        if (p.pmid, text_hash) in done or (
-                is_current and not a.no_llm_cache
-                and not ledger.needs_extraction(p.pmid, text_hash, PROMPT_VERSION, model)):
-            log.info("skip %s (already extracted at %s on identical text)", p.pmid, PROMPT_VERSION)
-            n_skipped += 1
-            continue
-        if meter.over_budget():
-            log.warning("budget of $%.2f reached after %d papers%s; stopping", a.budget_usd, n_ok,
-                        f" (no price for {', '.join(sorted(meter.unpriced))})" if meter.unpriced else "")
-            break
-        log.info("extracting %s (%s)", p.pmid, "abstract" if p.abstract_only else "full text")
-        try:
-            with meter.metered():
-                res = extract_paper(client, p, model=model, effort=effort, text_sha256=text_hash,
-                                    archive=archive, refresh=a.no_llm_cache)
-        except (ExtractionRefused, ExtractionTruncated, PydanticValidationError) as e:
-            # One unusable paper must not abort the batch; record why and move on.
-            log.warning("%s: %s", p.pmid, e)
-            jsonl.append(out_path, {"pmid": p.pmid, "pmcid": p.pmcid, "snapshot": snap.name,
-                                    "prompt_version": PROMPT_VERSION,
-                                    "requested_model": model, "effort": effort,
-                                    "written_at": dt.datetime.now(dt.UTC).isoformat(),
-                                    "text_sha256": text_hash, "error": type(e).__name__,
-                                    "detail": str(e)})
-            n_failed += 1
-            if not is_current:
+
+    # Each pass runs the whole loop; with a batch, calls the archive cannot
+    # answer are deferred, sent together at half price, and answered from the
+    # archive on the next pass (`extract/batch.py`).
+    def one_pass() -> tuple[int, int, int, int]:
+        n_failed = 0
+        n_ok = 0
+        n_skipped = 0
+        n_deferred = 0
+        for p in papers:
+            text_hash = sha256_text(p.text)
+            if (p.pmid, text_hash) in done or (
+                    is_current and not a.no_llm_cache
+                    and not ledger.needs_extraction(p.pmid, text_hash, PROMPT_VERSION, model)):
+                log.info("skip %s (already extracted at %s on identical text)", p.pmid, PROMPT_VERSION)
+                n_skipped += 1
                 continue
-            ledger.record(identity=p.pmid, stage="fetched", snapshot=snap.name,
-                          text_sha256=text_hash, prompt_version=PROMPT_VERSION,
-                          last_error=type(e).__name__,
-                          requested_model=model,
-                          attempts=ledger.failures(p.pmid, text_hash, PROMPT_VERSION, model) + 1)
-            continue
-        rep = ground(res.extraction, texts[p.pmid], regions_by_pmid.get(p.pmid, []))
-        reply = res.reply
-        row = {
-            "pmid": p.pmid, "pmcid": p.pmcid, **reply.provenance(), "snapshot": snap.name,
-            "prompt_version": res.prompt_version,
-            "text_sha256": text_hash,
-            "schema_version": res.schema_version, "stop_reason": reply.stop_reason,
-            "usage": reply.usage_row(),
-            "grounding": _grounding_row(rep),
-            "extraction": json.loads(res.raw_json),
-        }
-        # Data before index: the result row lands before the ledger event, so
-        # a crash between them leaves an unindexed result (harmless, reported
-        # by `check`) and never an index entry pointing at nothing.
-        jsonl.append(out_path, row)
-        ex = res.extraction
-        n_ok += 1
-        if is_current:
-            ledger.record(identity=p.pmid, stage="extracted", snapshot=snap.name,
-                          text_sha256=text_hash, prompt_version=res.prompt_version,
-                          requested_model=reply.requested_model,
-                          n_variants=len(ex.variants), n_grounded=rep.grounded_quotes,
-                          n_ungrounded=len(rep.ungrounded), needs_review=rep.needs_review,
-                          n_figure_sourced=len(rep.figure_sourced),
-                          last_error=None, attempts=0)
-        print(f"{p.pmid}: {ex.paper_type.value}, variants={len(ex.variants)}, "
-              f"quotes grounded {rep.grounded_quotes}/{rep.total_quotes}, "
-              f"tokens in={reply.usage['input']} out={reply.usage['output']} "
-              f"cache_read={reply.usage['cache_read']}"
-              + ("  [REVIEW]" if rep.needs_review else ""))
-    print(f"\n{n_ok} extracted, {n_skipped} already done, {n_failed} failed, ${meter.spent:.2f} spent")
+            if meter.over_budget():
+                log.warning("budget of $%.2f reached after %d papers%s; stopping", a.budget_usd, n_ok,
+                            f" (no price for {', '.join(sorted(meter.unpriced))})" if meter.unpriced else "")
+                break
+            log.info("extracting %s (%s)", p.pmid, "abstract" if p.abstract_only else "full text")
+            try:
+                with meter.metered():
+                    res = extract_paper(client, p, model=model, effort=effort, text_sha256=text_hash,
+                                        archive=archive, refresh=a.no_llm_cache)
+            except Deferred:
+                n_deferred += 1
+                continue
+            except (ExtractionRefused, ExtractionTruncated, PydanticValidationError) as e:
+                # One unusable paper must not abort the batch; record why and move on.
+                log.warning("%s: %s", p.pmid, e)
+                jsonl.append(out_path, {"pmid": p.pmid, "pmcid": p.pmcid, "snapshot": snap.name,
+                                        "prompt_version": PROMPT_VERSION,
+                                        "requested_model": model, "effort": effort,
+                                        "written_at": dt.datetime.now(dt.UTC).isoformat(),
+                                        "text_sha256": text_hash, "error": type(e).__name__,
+                                        "detail": str(e)})
+                n_failed += 1
+                if not is_current:
+                    continue
+                ledger.record(identity=p.pmid, stage="fetched", snapshot=snap.name,
+                              text_sha256=text_hash, prompt_version=PROMPT_VERSION,
+                              last_error=type(e).__name__,
+                              requested_model=model,
+                              attempts=ledger.failures(p.pmid, text_hash, PROMPT_VERSION, model) + 1)
+                continue
+            rep = ground(res.extraction, texts[p.pmid], regions_by_pmid.get(p.pmid, []))
+            reply = res.reply
+            row = {
+                "pmid": p.pmid, "pmcid": p.pmcid, **reply.provenance(), "snapshot": snap.name,
+                "prompt_version": res.prompt_version,
+                "text_sha256": text_hash,
+                "schema_version": res.schema_version, "stop_reason": reply.stop_reason,
+                "usage": reply.usage_row(),
+                "grounding": _grounding_row(rep),
+                "extraction": json.loads(res.raw_json),
+            }
+            # Data before index: the result row lands before the ledger event, so
+            # a crash between them leaves an unindexed result (harmless, reported
+            # by `check`) and never an index entry pointing at nothing.
+            jsonl.append(out_path, row)
+            ex = res.extraction
+            n_ok += 1
+            if is_current:
+                ledger.record(identity=p.pmid, stage="extracted", snapshot=snap.name,
+                              text_sha256=text_hash, prompt_version=res.prompt_version,
+                              requested_model=reply.requested_model,
+                              n_variants=len(ex.variants), n_grounded=rep.grounded_quotes,
+                              n_ungrounded=len(rep.ungrounded), needs_review=rep.needs_review,
+                              n_figure_sourced=len(rep.figure_sourced),
+                              last_error=None, attempts=0)
+            print(f"{p.pmid}: {ex.paper_type.value}, variants={len(ex.variants)}, "
+                  f"quotes grounded {rep.grounded_quotes}/{rep.total_quotes}, "
+                  f"tokens in={reply.usage['input']} out={reply.usage['output']} "
+                  f"cache_read={reply.usage['cache_read']}"
+                  + ("  [REVIEW]" if rep.needs_review else ""))
+        return n_ok, n_skipped, n_failed, n_deferred
+
+    n_ok, n_skipped, n_failed, n_deferred = passes(Batch(st.batches_dir), client, archive, meter, one_pass)
+    print(f"\n{n_ok} extracted, {n_skipped} already done, {n_failed} failed"
+          f"{f', {n_deferred} left for a later run' if n_deferred else ''}, ${meter.spent:.2f} spent")
     if ledger.appended:
         log.info("ledger: %d events appended", ledger.appended)
     return 0
@@ -1040,60 +1054,68 @@ def cmd_challenge(a: argparse.Namespace) -> int:
     # The reviewer runs on the extraction model, and reviews only current rows.
     model = st.extract_model
     meter = SpendMeter(st.price_for, archive, a.budget_usd)
-    n_done = n_failed = 0
 
-    for r in rows:
-        pmid = r["pmid"]
-        paper = papers[pmid]
-        text = paper["text"]
-        # The reviewer grounds against the text the records were extracted
-        # from. If the paper's text has grown since, the records are stale:
-        # re-extract first, then challenge what that produces.
-        if paper.get("text_sha256") != r["text_sha256"]:
-            log.warning("skip %s: text changed since extraction; re-extract before challenging", pmid)
-            continue
-        recs = rows_mod.review_records(r)
-        digest = records_digest(recs)
-        cached = cache.get(r["text_sha256"], digest, model, refresh=a.no_llm_cache)
-        if cached is not None:
-            log.info("skip %s (challenged at %s on identical text and records)", pmid,
-                     cached.get("challenge_prompt_version"))
-            continue
-        if meter.over_budget():
-            log.warning("budget of $%.2f reached after %d papers%s; stopping", a.budget_usd, n_done,
-                        f" (no price for {', '.join(sorted(meter.unpriced))})" if meter.unpriced else "")
-            break
-        log.info("challenging %s (%d records)", pmid, len(recs))
-        try:
-            with meter.metered():
-                ch, reply = challenge_paper(client, pmid=pmid, source_text=text, records=recs,
-                                            model=model, effort=a.effort,
-                                            archive=archive, refresh=a.no_llm_cache)
-        except (ChallengeFailed, Exception) as e:  # fails closed: never "nothing to refute"
-            if isinstance(e, KeyboardInterrupt):
-                raise
-            log.warning("%s: challenge failed (%s: %s)", pmid, type(e).__name__, e)
-            n_failed += 1
-            continue
-        rep = check(ch, recs, text)
-        # Data before index, as in `cmd_extract`.
-        cache.put(pmid=pmid, text_sha256=r["text_sha256"], records_digest=digest,
-                  challenge=ch, report=rep, usage=reply.usage_row(), provenance=reply.provenance())
-        ledger.record(identity=pmid, stage="challenged", snapshot=snap.name,
-                      challenge={k: rep.as_dict()[k] for k in
-                                 ("n_records", "n_upheld", "n_disputed", "n_unverifiable",
-                                  "n_fabricated", "incomplete")})
-        n_done += 1
-        flags = []
-        if rep.incomplete:
-            flags.append("INCOMPLETE")
-        if rep.fabricated:
-            flags.append(f"{len(rep.fabricated)} FABRICATED")
-        print(f"{pmid}: {len(recs)} records -> upheld={len(rep.upheld)} disputed={len(rep.disputed)} "
-              f"unverifiable={len(rep.unverifiable)} missed={len(rep.missed_grounded)}"
-              f"{'  ' + ' '.join(flags) if flags else ''}  [{reply.effort}]")
+    def one_pass() -> tuple[int, int, int]:
+        n_done = n_failed = n_deferred = 0
+        for r in rows:
+            pmid = r["pmid"]
+            paper = papers[pmid]
+            text = paper["text"]
+            # The reviewer grounds against the text the records were extracted
+            # from. If the paper's text has grown since, the records are stale:
+            # re-extract first, then challenge what that produces.
+            if paper.get("text_sha256") != r["text_sha256"]:
+                log.warning("skip %s: text changed since extraction; re-extract before challenging", pmid)
+                continue
+            recs = rows_mod.review_records(r)
+            digest = records_digest(recs)
+            cached = cache.get(r["text_sha256"], digest, model, refresh=a.no_llm_cache)
+            if cached is not None:
+                log.info("skip %s (challenged at %s on identical text and records)", pmid,
+                         cached.get("challenge_prompt_version"))
+                continue
+            if meter.over_budget():
+                log.warning("budget of $%.2f reached after %d papers%s; stopping", a.budget_usd, n_done,
+                            f" (no price for {', '.join(sorted(meter.unpriced))})" if meter.unpriced else "")
+                break
+            log.info("challenging %s (%d records)", pmid, len(recs))
+            try:
+                with meter.metered():
+                    ch, reply = challenge_paper(client, pmid=pmid, source_text=text, records=recs,
+                                                model=model, effort=a.effort,
+                                                archive=archive, refresh=a.no_llm_cache)
+            except Deferred:
+                n_deferred += 1
+                continue
+            except (ChallengeFailed, Exception) as e:  # fails closed: never "nothing to refute"
+                if isinstance(e, KeyboardInterrupt):
+                    raise
+                log.warning("%s: challenge failed (%s: %s)", pmid, type(e).__name__, e)
+                n_failed += 1
+                continue
+            rep = check(ch, recs, text)
+            # Data before index, as in `cmd_extract`.
+            cache.put(pmid=pmid, text_sha256=r["text_sha256"], records_digest=digest,
+                      challenge=ch, report=rep, usage=reply.usage_row(), provenance=reply.provenance())
+            ledger.record(identity=pmid, stage="challenged", snapshot=snap.name,
+                          challenge={k: rep.as_dict()[k] for k in
+                                     ("n_records", "n_upheld", "n_disputed", "n_unverifiable",
+                                      "n_fabricated", "incomplete")})
+            n_done += 1
+            flags = []
+            if rep.incomplete:
+                flags.append("INCOMPLETE")
+            if rep.fabricated:
+                flags.append(f"{len(rep.fabricated)} FABRICATED")
+            print(f"{pmid}: {len(recs)} records -> upheld={len(rep.upheld)} disputed={len(rep.disputed)} "
+                  f"unverifiable={len(rep.unverifiable)} missed={len(rep.missed_grounded)}"
+                  f"{'  ' + ' '.join(flags) if flags else ''}  [{reply.effort}]")
+        return n_done, n_failed, n_deferred
 
-    print(f"\n{n_done} challenged, {n_failed} failed, cache hits {cache.hits}, ${meter.spent:.2f} spent")
+    n_done, n_failed, n_deferred = passes(Batch(st.batches_dir), client, archive, meter, one_pass)
+    print(f"\n{n_done} challenged, {n_failed} failed"
+          f"{f', {n_deferred} left for a later run' if n_deferred else ''}, cache hits {cache.hits}, "
+          f"${meter.spent:.2f} spent")
     return 0
 
 
@@ -1150,8 +1172,12 @@ def cmd_spend(a: argparse.Namespace) -> int:
     for r in t["rows"]:
         print(f"{r['source']:8} {r['site']:10} {r['model']:18} {r['calls']:>6} {r['input']:>11,} "
               f"{r['output']:>10,} {r['cache_read']:>11,} {r['cache_write']:>11,} {r['usd']:>9.2f}")
-    print(f"total ${t['total_usd']:.2f}, of which ${t['estimated_usd']:.2f} is estimated from table rows "
-          f"written before the archive began ({t['archive_starts'] or 'no archive yet'})")
+    # Rows hold only the call that produced them, so before the archive began
+    # retries, errors and dev measurements are missing: a lower bound. Checked
+    # against the Console for 2026-11-03 to 11-05, the archive matched to the cent.
+    print(f"total at least ${t['total_usd']:.2f}: the archive's ${t['total_usd'] - t['estimated_usd']:.2f} is "
+          f"exact, and the ${t['estimated_usd']:.2f} before it began ({t['archive_starts'] or 'no archive yet'}) "
+          "is a lower bound from table rows, which miss retries, errors and dev calls")
     if t["unpriced"]:
         print(f"no price configured for {', '.join(t['unpriced'])}; their calls are not in the total")
     return 0

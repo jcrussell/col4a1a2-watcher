@@ -11,6 +11,18 @@
   "additionalProperties": false,
   "description": "The whole document *.response.json. One archived Claude response, written by `extract/llm.py` before parsing.",
   "properties": {
+    "batch_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Batch Id"
+    },
     "betas": {
       "items": {
         "type": "string"

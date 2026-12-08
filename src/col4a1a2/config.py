@@ -116,6 +116,11 @@ class Settings:
         return self.cache_dir / "bundles"
 
     @property
+    def batches_dir(self) -> Path:
+        """State of in-flight Message Batches, so a killed run resumes rather than resubmits."""
+        return self.cache_dir / "batches"
+
+    @property
     def review_dir(self) -> Path:
         """The review page's data (`labels export`). It holds evidence quotes
         with their context, so it sits beside data/raw/ and is never tracked."""

@@ -150,15 +150,17 @@ class SpendMeter:
             for attempts in self.archive.paid[mark:]:
                 self.charge(attempts)
 
-    def charge(self, attempts: list[tuple[str, dict]]) -> None:
-        for model, usage in attempts:
+    def charge(self, attempts: list[tuple]) -> None:
+        """Each attempt is (model, usage) or (model, usage, fraction of standard rates)."""
+        for model, usage, *rest in attempts:
+            factor = rest[0] if rest else 1.0
             price = self.price_for(model)
             if price is None:
                 if model not in self.unpriced:
                     log.warning("no price for %s; spend from here on is unknown", model)
                 self.unpriced.add(model)
                 continue
-            self.spent += price.cost(**usage)
+            self.spent += factor * price.cost(**usage)
 
 
 @dataclass
@@ -198,8 +200,12 @@ class ResponseArchive:
         self.root = root
         self._index: dict[str, Path] | None = None
         self.hits = 0
-        # The billed attempts of every call this run paid for, in order.
-        self.paid: list[list[tuple[str, dict]]] = []
+        # The billed attempts of every call this run paid for, in order, each
+        # with the fraction of the model's rates it is billed at.
+        self.paid: list[list[tuple[str, dict, float]]] = []
+        # Set while a verb runs in batch passes (`extract/batch.py`).
+        self.batch = None
+        self._mean_output: dict[tuple[str, str], float] | None = None
 
     def _scan(self) -> dict[str, Path]:
         if self._index is None:
@@ -213,8 +219,21 @@ class ResponseArchive:
         p = self._scan().get(digest)
         return json.loads(p.read_text(encoding="utf-8")) if p else None
 
+    def mean_output(self, site: str, model: str) -> float | None:
+        """Mean output tokens of archived answers at `site` from `model`, for pricing a batch."""
+        if self._mean_output is None:
+            sums: dict[tuple[str, str], list[int]] = {}
+            for p in self._scan().values():
+                rec = json.loads(p.read_text(encoding="utf-8"))
+                n = ((rec.get("response") or {}).get("usage") or {}).get("output_tokens")
+                if n:
+                    sums.setdefault((rec["site"], rec["requested_model"]), []).append(n)
+            self._mean_output = {k: sum(v) / len(v) for k, v in sums.items()}
+        return self._mean_output.get((site, model))
+
     def put(self, record: dict) -> Path | None:
-        self.paid.append(billed_attempts(record["response"], record["requested_model"]))
+        factor = price_factor(record)
+        self.paid.append([(m, u, factor) for m, u in billed_attempts(record["response"], record["requested_model"])])
         if self.root is None:
             return None
         from col4a1a2 import schemas
@@ -227,6 +246,22 @@ class ResponseArchive:
         schemas.write_document(path, record)
         self._scan()[record["digest"]] = path
         return path
+
+
+def price_factor(record: dict) -> float:
+    """The fraction of standard rates an archived answer was billed at."""
+    from col4a1a2.extract.batch import BATCH_PRICE_FACTOR
+
+    return BATCH_PRICE_FACTOR if record.get("batch_id") else 1.0
+
+
+def _replay(rec: dict, digest: str, model: str, effort: str | None,
+            output_format: type[BaseModel]) -> Reply:
+    raw = rec["response"]
+    return Reply(parsed=parse(raw, output_format), stop_reason=raw.get("stop_reason"),
+                 stop_details=raw.get("stop_details"), model=raw.get("model") or model,
+                 requested_model=model, effort=effort, usage=_usage(raw),
+                 written_at=rec["written_at"], digest=digest, from_archive=True)
 
 
 def _dump(resp: Any) -> dict:
@@ -325,16 +360,24 @@ def call(client: Any, *, site: str, model: str, effort: str | None, max_tokens: 
     if use_beta:
         kwargs.update(betas=[FALLBACK_BETA], fallbacks="default")
     digest = request_digest(kwargs)
+    batch = archive.batch if archive is not None else None
 
-    if archive is not None and not refresh:
+    # An answer a batch archived during this run replays even under `refresh`:
+    # it is the fresh answer the refresh asked for.
+    if archive is not None and (not refresh or (batch is not None and digest in batch.answered)):
         rec = archive.get(digest)
         if rec is not None:
             archive.hits += 1
-            raw = rec["response"]
-            return Reply(parsed=parse(raw, output_format), stop_reason=raw.get("stop_reason"),
-                         stop_details=raw.get("stop_details"), model=raw.get("model") or model,
-                         requested_model=model, effort=effort, usage=_usage(raw),
-                         written_at=rec["written_at"], digest=digest, from_archive=True)
+            return _replay(rec, digest, model, effort, output_format)
+
+    if batch is not None and digest not in batch.tried:
+        from col4a1a2.extract.batch import Pending
+
+        if digest in batch.unsent:
+            batch.skip(digest)
+        batch.defer(Pending(digest=digest, site=site, requested_model=model, effort=effort,
+                            max_tokens=max_tokens, request=request,
+                            params={k: v for k, v in kwargs.items() if k not in ("betas", "fallbacks")}))
 
     api = client.beta.messages if use_beta else client.messages
     if stream:
