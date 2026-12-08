@@ -23,12 +23,20 @@ def test_every_jsonl_and_json_file_we_write_has_a_model():
         text = src.read_text(encoding="utf-8")
         for name in ("ledger.jsonl", "discovery.jsonl", "triage.jsonl",
                      "figures.jsonl", "challenges.jsonl", "papers.jsonl",
-                     "extractions.jsonl", "review.jsonl", "manifest.json",
-                     "labels.json"):
+                     "extractions.jsonl", "manifest.json", "triage.json",
+                     "sample.json", "record_labels.jsonl", "missed_labels.jsonl",
+                     "paper_labels.jsonl", "labels-page.json"):
             if name in text:
                 written.add(name)
     assert written, "found no artefact names in src/, so this test proves nothing"
     assert written <= set(schemas.MODELS), f"no model for {written - set(schemas.MODELS)}"
+
+
+def test_model_lookup_tells_a_document_from_a_log_of_the_same_stem():
+    """`model_for` keys on the whole basename: the hand-assigned triage labels
+    (`labels/triage.json`) and the triage log (`triage.jsonl`) share a stem."""
+    assert schemas.model_for("data/curated/labels/triage.json") is schemas.TriageLabels
+    assert schemas.model_for("data/curated/triage.jsonl") is schemas.TriageDecisionRow
 
 
 def test_the_repository_s_own_data_validates():
@@ -41,7 +49,9 @@ def test_the_repository_s_own_data_validates():
             if line.strip():
                 model.model_validate(json.loads(line))
                 checked += 1
-    for path in sorted((REPO / "data").rglob("manifest.json")):
+    documents = [*(REPO / "data").rglob("manifest.json"), *(REPO / "data" / "curated").rglob("*.json")]
+    for path in sorted(documents):
+        assert schemas.model_for(path) is not None, f"no model for {path}"
         schemas.validate(path, json.loads(path.read_text(encoding="utf-8")))
         checked += 1
     assert checked > 1000, f"only {checked} rows checked; is data/ present?"

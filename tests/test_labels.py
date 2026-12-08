@@ -1,0 +1,351 @@
+"""A person's labels: sample once, export the page's data, import what the page saves, score it.
+
+The review page is never run here. Its labels file is built the way the
+page's contract says it saves one.
+"""
+
+import json
+
+import pytest
+from conftest import make_challenge_row, make_extraction_row, make_settings, make_snapshot, make_variant
+
+from col4a1a2 import jsonl, labels, publish, schemas
+from col4a1a2.cli import main
+from col4a1a2.digest import sha256_text
+from col4a1a2.extract.challenge import record_key
+from col4a1a2.extract.rows import records_digest_for
+from col4a1a2.extract.schema import PHENOTYPE_SYSTEMS
+from col4a1a2.ledger import Ledger
+
+TEXT_1 = ("TITLE: A family with \U0001d441 = 2 carriers\n\nBODY:\nWe found two unrelated probands carrying "
+          "COL4A1 c.1537G>A (p.Gly513Ser). Both variants arose de novo, with both parents tested negative. "
+          "A third patient carried c.2000C>T in COL4A2.")
+TEXT_2 = "TITLE: A cohort\n\nBODY:\nNo pathogenic variants were found; p.Gly624Asp was seen in a control."
+
+
+def _regions(text):
+    body = text.index("BODY")
+    return [{"kind": "title", "label": "", "start": 0, "end": body - 2},
+            {"kind": "body", "label": "", "start": body, "end": len(text)}]
+
+
+@pytest.fixture
+def world(tmp_path):
+    st = make_settings(tmp_path)
+    variants = [make_variant(as_written="c.1537G>A", hgvs_c="c.1537G>A", hgvs_p="p.Gly513Ser",
+                             n_probands=2, n_families=2, inh_de_novo_confirmed=2, inh_unknown=0,
+                             phenotype_systems="cerebrovascular",
+                             evidence_quotes=["We found two unrelated probands carrying COL4A1 c.1537G>A",
+                                              "Both variants arose de novo"]),
+                make_variant(as_written="c.2000C>T", gene="COL4A2", hgvs_c="c.2000C>T", hgvs_p="",
+                             evidence_quotes=["A third patient carried c.2000C>T in COL4A2.", "not in the text"])]
+    rows = [make_extraction_row("1", variants=variants, text_sha256=sha256_text(TEXT_1)),
+            make_extraction_row("2", variants=[], text_sha256=sha256_text(TEXT_2))]
+    make_snapshot(st, papers=[{"pmid": p, "text": t, "text_sha256": sha256_text(t), "regions": _regions(t)}
+                              for p, t in (("1", TEXT_1), ("2", TEXT_2))], extractions=rows)
+    keys = [record_key("1", i, v) for i, v in enumerate(variants)]
+    jsonl.write(st.curated_dir / "challenges.jsonl", [make_challenge_row(
+        "1", text_sha256=rows[0]["text_sha256"], records_digest=records_digest_for(rows[0]),
+        challenge={"pmid": "1", "duplicate_record_keys": [], "missed_variants": [], "notes": "",
+                   "verdicts": [{"record_key": k, "verdict": "upheld"} for k in keys]},
+        report={"pmid": "1", "disputed": [], "fabricated": [], "duplicates": [], "missed_grounded": []})])
+    led = Ledger(st.curated_dir / "ledger.jsonl")
+    for r in rows:
+        led.record_candidate(pmid=r["pmid"], doi=None, title="T", journal="J", first_pub_date="2026-01-01",
+                             is_open_access=True, has_pmcid=True, found_by={"europepmc"}, dropped_at="")
+    return st, keys
+
+
+def _both_papers_in_recall(st):
+    """Paper 1 is the largest, so the draw leaves it out of recall; put it in by hand."""
+    s = labels.load_sample(st)
+    s["recall_pmids"] = ["1", "2"]
+    schemas.write_document(st.labels_dir / labels.SAMPLE, s)
+
+
+def _ready(world, *, both=False):
+    st, keys = world
+    labels.sample(st, seed=1)
+    if both:
+        _both_papers_in_recall(st)
+    return st, keys
+
+
+def _record(key, **over):
+    r = {"record_key": key, "judgment": "ok", "variant_ok": True, "hgvs_fix": "", "n_probands": 2,
+         "n_families": 2, "inh_de_novo_confirmed": 2, "inh_inherited": 0, "phenotype_systems": ["cerebrovascular"],
+         "same_family_as_prior_report": False, "note": "", "annotated_at": "2026-12-01T10:00:00Z"}
+    r.update(over)
+    return r
+
+
+def _paper(pmid, misses=(), **over):
+    p = {"pmid": pmid, "complete": True, "note": "", "misses": list(misses), "annotated_at": "2026-12-01T11:00:00Z"}
+    p.update(over)
+    return p
+
+
+def _file(tmp_path, records=(), papers=(), name="labels.json"):
+    path = tmp_path / name
+    path.write_text(json.dumps({"records": list(records), "papers": list(papers)}), encoding="utf-8")
+    return path
+
+
+# ------------------------------------------------------------------ sample
+
+
+def test_the_sample_is_drawn_once_and_reproducibly(world):
+    st, keys = world
+    s = labels.sample(st, seed=7)
+    assert sorted(s["published"]) == sorted(keys)
+    assert s["unpublished"] == []
+    assert s["eligible"] == {"1": sha256_text(TEXT_1), "2": sha256_text(TEXT_2)}
+    with pytest.raises(labels.LabelsError, match="drawn once"):
+        labels.sample(st, seed=7)
+    (st.labels_dir / labels.SAMPLE).unlink()
+    assert labels.sample(st, seed=7)["published"] == s["published"]
+
+
+def test_the_paper_with_most_records_is_kept_out_of_recall(world):
+    st, _ = world
+    s = labels.sample(st, seed=1)
+    assert s["recall_strata"] == {"with_records": [], "without_records": ["2"]}
+
+
+# ------------------------------------------------------------------ export
+
+
+def test_the_page_data_follows_the_contract(world, tmp_path):
+    st, keys = _ready(world, both=True)
+    c = labels.export(st, tmp_path / "page.json")
+    doc = json.loads((tmp_path / "page.json").read_text())
+    schemas.LabelsPage.model_validate(doc)
+    assert set(doc) == {"_about", "generated_from", "phenotype_systems", "judgments", "records", "papers"}
+    assert "Machine-extracted" in doc["_about"] and "not clinical advice" in doc["_about"]
+    assert doc["generated_from"] == labels.load_sample(st)["written_at"]
+    assert doc["phenotype_systems"] == list(PHENOTYPE_SYSTEMS)
+    assert doc["judgments"] == ["ok", "not_a_carrier_record", "duplicate", "unresolvable"]
+    assert [r["record_key"] for r in doc["records"]] == labels.load_sample(st)["published"]
+    assert [r["position"] for r in doc["records"]] == [0, 1]
+    r = next(r for r in doc["records"] if r["record_key"] == keys[0])
+    assert r["queue"] == "published" and r["pmid"] == "1" and r["gene"] == "COL4A1"
+    assert r["pmc_url"] == "https://pmc.ncbi.nlm.nih.gov/articles/PMC1/"
+    assert r["pubmed_url"] == "https://pubmed.ncbi.nlm.nih.gov/1/"
+    assert (r["as_written"], r["hgvs_c"], r["hgvs_p"]) == ("c.1537G>A", "c.1537G>A", "p.Gly513Ser")
+    assert r["figure_sourced"] is False and r["abstract_only"] is False
+    # The context is the paragraph around the quote, from the paper's own text.
+    q = r["quotes"][0]
+    assert q["quote"] in q["context"] and q["context"] in TEXT_1 and not q["context"].startswith("TITLE")
+    ungrounded = next(r for r in doc["records"] if r["record_key"] == keys[1])["quotes"][1]
+    assert ungrounded == {"quote": "not in the text", "context": ""}
+    assert c.records == 2 and c.quotes == 4 and c.ungrounded == 1 and c.papers == 2
+    papers = {p["pmid"]: p for p in doc["papers"]}
+    assert papers["1"]["stratum"] == "with_records" and papers["1"]["record_keys"] == keys
+    assert papers["1"]["candidates"] == []  # every variant-like string is a record's
+    assert papers["2"] == {"pmid": "2", "citation": "", "pmc_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC2/",
+                           "pubmed_url": "https://pubmed.ncbi.nlm.nih.gov/2/", "stratum": "without_records",
+                           "record_keys": [], "candidates": ["p.Gly624Asp"]}
+
+
+def test_the_page_never_shows_claude_s_counts(world, tmp_path):
+    st, _ = _ready(world, both=True)
+    labels.export(st, tmp_path / "page.json")
+    doc = json.loads((tmp_path / "page.json").read_text())
+    for r in doc["records"]:
+        assert not set(r) & {*labels.COUNTS, "inh_unknown", "inh_de_novo_assumed", "phenotype_systems",
+                             "same_family_as_prior_report", "confidence", "n_tested"}
+    shown = json.dumps(doc["records"])
+    assert "cerebrovascular" not in shown
+
+
+def test_the_default_export_goes_to_the_untracked_review_directory(world):
+    st, _ = _ready(world)
+    assert labels.export(st).path == st.review_dir / labels.PAGE
+    assert (st.review_dir / labels.PAGE).exists()
+
+
+def test_context_is_cut_around_a_long_paragraph():
+    text = "x" * 3000 + " the quote " + "y" * 3000
+    a = text.index("the quote")
+    got = labels.context(text, a, a + 9, None)
+    assert "the quote" in got and len(got) <= labels.CONTEXT_MAX
+
+
+def test_export_refuses_text_that_no_longer_matches(world):
+    st, _ = _ready(world)
+    snap = st.snapshot_root / "s1" / "papers.jsonl"
+    rows = jsonl.read(snap)
+    rows[0]["text"] += " edited"
+    jsonl.write(snap, rows)
+    with pytest.raises(labels.LabelsError, match="no longer matches"):
+        labels.export(st)
+
+
+# ------------------------------------------------------------------ import
+
+
+def test_labels_round_trip_and_reimport_is_a_no_op(world, tmp_path):
+    st, keys = _ready(world)
+    path = _file(tmp_path, [_record(k) for k in keys], [_paper("2", ["p.Gly624Asp"])])
+    got = labels.import_labels(st, path)
+    assert len(got.records) == 2 and len(got.missed) == 1 and len(got.papers) == 1
+    rows = jsonl.read(st.labels_dir / labels.RECORDS)
+    assert {r["record_key"] for r in rows} == set(keys)
+    x = next(r for r in jsonl.read(st.extractions) if r["pmid"] == "1")
+    assert rows[0]["text_sha256"] == x["text_sha256"] and rows[0]["prompt_version"] == x["prompt_version"]
+    assert labels.checked_keys(st) == set(keys)
+    [miss] = jsonl.read(st.labels_dir / labels.MISSED)[0]["misses"]
+    i = TEXT_2.index("p.Gly624Asp")
+    assert miss == {"as_written": "p.Gly624Asp", "start": i, "end": i + 11, "region": "body",
+                    "offered": True, "reported": False}
+    before = {n: (st.labels_dir / n).read_bytes() for n in (labels.RECORDS, labels.MISSED, labels.PAPERS)}
+    again = labels.import_labels(st, path)
+    assert (again.records, again.missed, again.papers) == ([], [], []) and again.unchanged == 4
+    assert before == {n: (st.labels_dir / n).read_bytes() for n in before}
+
+
+def test_a_changed_label_is_appended_and_wins(world, tmp_path):
+    st, keys = _ready(world)
+    labels.import_labels(st, _file(tmp_path, [_record(keys[0])]))
+    labels.import_labels(st, _file(tmp_path, [_record(keys[0], n_probands=1, annotated_at="2026-12-02T00:00:00Z")]))
+    assert len(jsonl.read(st.labels_dir / labels.RECORDS)) == 2
+    assert labels.current_verdicts(st)[keys[0]]["n_probands"] == 1
+
+
+def test_an_older_label_is_refused(world, tmp_path):
+    st, keys = _ready(world)
+    labels.import_labels(st, _file(tmp_path, [_record(keys[0], annotated_at="2026-12-03T00:00:00Z")]))
+    with pytest.raises(labels.LabelsError, match="older"):
+        labels.import_labels(st, _file(tmp_path, [_record(keys[0], n_probands=1)]))
+
+
+def test_a_stale_record_is_refused_by_name(world, tmp_path):
+    st, keys = _ready(world)
+    rows = jsonl.read(st.extractions)
+    rows[0]["extraction"]["variants"][0]["n_probands"] = 5  # re-extracted: the record's key changes
+    jsonl.write(st.extractions, rows)
+    with pytest.raises(labels.LabelsError, match=f"{keys[0]} is no longer a current record"):
+        labels.import_labels(st, _file(tmp_path, [_record(k) for k in keys]))
+    assert not (st.labels_dir / labels.RECORDS).exists()
+
+
+def test_a_record_outside_the_sample_is_refused(world, tmp_path):
+    st, _ = _ready(world)
+    with pytest.raises(labels.LabelsError, match="nope is not in the sample"):
+        labels.import_labels(st, _file(tmp_path, [_record("nope")]))
+
+
+def test_an_unlocatable_miss_is_refused(world, tmp_path):
+    st, keys = _ready(world)
+    path = _file(tmp_path, [_record(keys[0])], [_paper("2", ["p.Gly624Asp", "c.9999G>A"])])
+    with pytest.raises(labels.LabelsError, match="'c.9999G>A' does not occur"):
+        labels.import_labels(st, path)
+    # One bad entry refuses the whole file.
+    assert not (st.labels_dir / labels.RECORDS).exists() and not (st.labels_dir / labels.MISSED).exists()
+
+
+@pytest.mark.parametrize("over,message", [
+    ({"n_families": None}, "`n_families` needs a whole number"),
+    ({"n_families": -1}, "greater than or equal to 0"),
+    ({"variant_ok": False}, "give the right one"),
+    ({"phenotype_systems": ["elbows"]}, "unknown phenotype systems"),
+    ({"same_family_as_prior_report": None}, "unanswered"),
+    ({"judgment": "maybe"}, "judgment"),
+    ({"note": "x" * 201}, "at most 200"),
+    ({"annotated_at": "2026-12-01T10:00:00"}, "time zone"),
+    ({"n_proband": 1}, "Extra inputs"),
+])
+def test_an_incomplete_or_unknown_answer_refuses_the_whole_file(world, tmp_path, over, message):
+    st, keys = _ready(world)
+    with pytest.raises(labels.LabelsError, match=message):
+        labels.import_labels(st, _file(tmp_path, [_record(keys[0]), _record(keys[1], **over)]))
+    assert not (st.labels_dir / labels.RECORDS).exists()
+
+
+def test_a_judgment_other_than_ok_needs_and_keeps_no_counts(world, tmp_path):
+    st, keys = _ready(world)
+    labels.import_labels(st, _file(tmp_path, [{"record_key": k, "judgment": "not_a_carrier_record",
+                                                "variant_ok": True, "n_probands": 3,
+                                                "annotated_at": "2026-12-01T10:00:00+00:00"} for k in keys]))
+    rows = jsonl.read(st.labels_dir / labels.RECORDS)
+    assert {r["judgment"] for r in rows} == {"not_a_carrier_record"} and rows[0].get("n_probands") is None
+    pub = labels.score(st)["records"]["published"]
+    assert pub["precision"] == 0.0 and pub["field_correct"] == {}
+
+
+def test_a_record_listed_twice_is_refused(world, tmp_path):
+    st, keys = _ready(world)
+    with pytest.raises(labels.LabelsError, match="appears twice"):
+        labels.import_labels(st, _file(tmp_path, [_record(keys[0]), _record(keys[0])]))
+
+
+# ------------------------------------------------------------------ score and publish
+
+
+def test_score_derives_errors_field_by_field(world, tmp_path):
+    st, keys = _ready(world)
+    # The second record really has one proband and is inherited: Claude said unknown.
+    records = [_record(keys[0]), _record(keys[1], n_probands=1, n_families=1, inh_de_novo_confirmed=0,
+                                         inh_inherited=1, phenotype_systems=[])]
+    labels.import_labels(st, _file(tmp_path, records, [_paper("2", ["p.Gly624Asp"])]))
+    res = labels.score(st)
+    pub = res["records"]["published"]
+    assert pub["reviewed"] == 2 and pub["all_fields_correct"] == 1 and pub["precision"] == 0.5
+    assert pub["field_correct"]["inh_inherited"] == "1 of 2" and pub["field_correct"]["n_probands"] == "2 of 2"
+    assert (keys[1], "inh_inherited") in [tuple(d) for d in res["disagreements"]]
+    rc = res["recall"]
+    assert rc["papers_done"] == 1 and rc["found"] == 0 and rc["missed_in_candidates"] == 1
+
+
+def test_recall_counts_variants_not_mentions(world, tmp_path):
+    st, keys = _ready(world, both=True)
+    # The challenge of paper 2, which has no records, reported the variant as missed.
+    row2 = next(r for r in jsonl.read(st.extractions) if r["pmid"] == "2")
+    jsonl.append(st.curated_dir / "challenges.jsonl", make_challenge_row(
+        "2", text_sha256=row2["text_sha256"], records_digest=records_digest_for(row2),
+        challenge={"pmid": "2", "duplicate_record_keys": [], "missed_variants": ["p.Gly624Asp"], "notes": "",
+                   "verdicts": []},
+        report={"pmid": "2", "disputed": [], "fabricated": [], "duplicates": [], "missed_grounded": ["p.Gly624Asp"]}))
+    labels.import_labels(st, _file(tmp_path, [_record(k) for k in keys],
+                                   [_paper("1"), _paper("2", ["p.Gly624Asp", "P.GLY624ASP"])]))
+    rc = labels.score(st)["recall"]
+    assert rc["papers_done"] == 2 and rc["found"] == 2 and rc["missed_in_candidates"] == 1
+    assert rc["challenge_reports_real"] == "1 of 1"
+
+
+def test_publish_states_how_many_published_records_a_person_checked(world, tmp_path):
+    st, keys = _ready(world)
+    assert "not yet spot-checked" in publish.gather(st).notice()
+    labels.import_labels(st, _file(tmp_path, [_record(keys[0])]))
+    assert "1 of these 2 records spot-checked by a person" in publish.gather(st).notice()
+
+
+def test_a_label_on_a_record_that_changed_no_longer_counts(world, tmp_path):
+    st, keys = _ready(world)
+    labels.import_labels(st, _file(tmp_path, [_record(k) for k in keys]))
+    assert labels.checked_keys(st) == set(keys)
+    rows = jsonl.read(st.extractions)
+    rows[0]["extraction"]["variants"][0]["phenotype_systems"] = "ocular"  # outside record_key's fields
+    jsonl.write(st.extractions, rows)
+    assert labels.checked_keys(st) == {keys[1]}
+
+
+def test_wilson_interval():
+    assert labels.wilson(0, 0) == (0.0, 1.0)
+    lo, hi = labels.wilson(24, 24)
+    assert 0.85 < lo < 0.87 and hi == 1.0
+
+
+# ------------------------------------------------------------------ the command line
+
+
+def test_the_labels_verbs_end_to_end(world, tmp_path, capsys, monkeypatch):
+    st, keys = world
+    monkeypatch.setattr("col4a1a2.cli.load_settings", lambda *a, **k: st)
+    assert main(["labels", "sample", "--seed", "3"]) == 0
+    assert main(["labels", "export", "--out", str(tmp_path / "page.json")]) == 0
+    assert (tmp_path / "page.json").exists()
+    path = _file(tmp_path, [_record(k) for k in keys])
+    assert main(["labels", "import", str(path)]) == 0
+    assert main(["labels", "score", "--json"]) == 0
+    assert '"precision": 0.5' in capsys.readouterr().out

@@ -138,11 +138,11 @@ def test_the_page_makes_no_requests_elsewhere(world, tmp_path):
         assert "@@" not in html.split('id="data-json">')[0], f"{name}: an unfilled placeholder"
 
 
-def test_a_gold_file_without_a_schema_stops_the_release(world):
+def test_a_labels_file_without_a_schema_stops_the_release(world):
     """The notice must never state a spot-check rate nothing validates."""
     st, _ = world
-    (st.curated_dir / "gold").mkdir()
-    (st.curated_dir / "gold" / "checks.jsonl").write_text("{}\n")
+    st.labels_dir.mkdir()
+    (st.labels_dir / "checks.jsonl").write_text("{}\n")
     with pytest.raises(RuntimeError, match="no schema"):
         publish.gather(st)
 

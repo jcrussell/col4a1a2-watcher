@@ -28,3 +28,7 @@ _site/
 
 # Reference papers, kept locally for reading.
 docs/refs/
+
+# The review page's data (`labels export`): evidence quotes with a paragraph
+# of context each. The labels that come back are in data/curated/labels/.
+data/review/

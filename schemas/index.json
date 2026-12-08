@@ -34,10 +34,10 @@
     "model": "FigureTranscriptRow",
     "schema": "schemas/figures.schema.json"
   },
-  "labels.json": {
+  "labels-page.json": {
     "format": "json",
-    "model": "TriageLabels",
-    "schema": "schemas/labels.schema.json"
+    "model": "LabelsPage",
+    "schema": "schemas/labels-page.schema.json"
   },
   "ledger.jsonl": {
     "format": "jsonl",
@@ -54,20 +54,45 @@
     "model": "ManifestRow",
     "schema": "schemas/manifest.schema.json"
   },
+  "missed_labels.jsonl": {
+    "format": "jsonl",
+    "model": "MissedLabelRow",
+    "schema": "schemas/missed_labels.schema.json"
+  },
   "normalized.jsonl": {
     "format": "jsonl",
     "model": "NormalizedRow",
     "schema": "schemas/normalized.schema.json"
+  },
+  "paper_labels.jsonl": {
+    "format": "jsonl",
+    "model": "PaperLabelRow",
+    "schema": "schemas/paper_labels.schema.json"
   },
   "papers.jsonl": {
     "format": "jsonl",
     "model": "PaperRow",
     "schema": "schemas/papers.schema.json"
   },
+  "record_labels.jsonl": {
+    "format": "jsonl",
+    "model": "RecordLabelRow",
+    "schema": "schemas/record_labels.schema.json"
+  },
   "review.jsonl": {
     "format": "jsonl",
     "model": "ReviewRow",
     "schema": "schemas/review.schema.json"
+  },
+  "sample.json": {
+    "format": "json",
+    "model": "LabelSample",
+    "schema": "schemas/sample.schema.json"
+  },
+  "triage.json": {
+    "format": "json",
+    "model": "TriageLabels",
+    "schema": "schemas/triage.json.schema.json"
   },
   "triage.jsonl": {
     "format": "jsonl",

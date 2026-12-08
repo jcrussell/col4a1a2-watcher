@@ -21,20 +21,30 @@ def normalise(s: str) -> str:
     return s.strip().casefold()
 
 
-def find_quote(quote: str, text_norm: str) -> int | None:
-    """Offset of a quote in normalised text, or None."""
+def find_span(quote: str, text_norm: str) -> tuple[int, int] | None:
+    """Where a quote sits in normalised text, as (start, end), or None.
+
+    The end is that of what matched: after the retry below, that is the quote
+    without its trailing punctuation, not the quote as given.
+    """
     q = normalise(quote)
     if not q:
         return None
     i = text_norm.find(q)
     if i >= 0:
-        return i
+        return i, i + len(q)
     # Tolerate a trailing citation marker or punctuation difference.
     q2 = re.sub(r"[\s.;:,]+$", "", q)
     if not q2:
         return None
     i = text_norm.find(q2)
-    return i if i >= 0 else None
+    return (i, i + len(q2)) if i >= 0 else None
+
+
+def find_quote(quote: str, text_norm: str) -> int | None:
+    """Offset of a quote in normalised text, or None."""
+    span = find_span(quote, text_norm)
+    return span[0] if span else None
 
 
 def quote_in_text(quote: str, text_norm: str) -> bool:
@@ -59,6 +69,92 @@ def _normalise_regions(source_text: str, regions: Sequence[TextRegion]) -> tuple
         parts.append(n)
         pos += len(n)
     return _SEP.join(parts), bounds
+
+
+def _normalise_mapped(raw: str) -> tuple[str, list[int]] | None:
+    """`normalise(raw)` built one character at a time, with each output
+    character's index in `raw`; None if the two ways of normalising disagree.
+
+    They agree unless NFKC composes across characters, which it does for
+    combining sequences. Disagreement is reported rather than patched, because
+    a guessed position would put a highlight on the wrong words.
+    """
+    out: list[str] = []
+    src: list[int] = []
+    for i, ch in enumerate(raw):
+        piece = unicodedata.normalize("NFKC", ch).translate(_DASHES).translate(_QUOTES)
+        for c in piece:
+            if re.match(r"\s", c):
+                if out and out[-1] == " ":
+                    continue
+                out.append(" ")
+                src.append(i)
+            else:
+                for folded in c.casefold():
+                    out.append(folded)
+                    src.append(i)
+    # normalise() strips after collapsing; casefold never makes whitespace.
+    lead = 0
+    while lead < len(out) and out[lead] == " ":
+        lead += 1
+    trail = len(out)
+    while trail > lead and out[trail - 1] == " ":
+        trail -= 1
+    out, src = out[lead:trail], src[lead:trail]
+    built = "".join(out)
+    return (built, src) if built == normalise(raw) else None
+
+
+def locate(quote: str, source_text: str, regions: Sequence[TextRegion] = ()) -> tuple[int, int, TextRegion | None] | None:
+    """The quote's position in the raw `source_text`, as grounding matches it.
+
+    Grounding finds a quote in normalised text and needs only which region it
+    fell in; a reviewer needs the raw characters to highlight. Same match, same
+    rule (`find_span`), regions searched in order as `ground` joins them; the
+    position is mapped back character by character, never searched for again.
+    Returns (start, end, region), or None when the quote does not ground or
+    its region cannot be mapped exactly.
+    """
+    spans = [(r.start, r.end, r) for r in regions] or [(0, len(source_text), None)]
+    for start, end, region in spans:
+        raw = source_text[start:end]
+        hit = find_span(quote, normalise(raw))
+        if hit is None:
+            continue
+        mapped = _normalise_mapped(raw)
+        if mapped is None:
+            return None
+        _, src = mapped
+        a, b = hit
+        return start + src[a], start + src[b - 1] + 1, region
+    return None
+
+
+def locate_all(quote: str, source_text: str, regions: Sequence[TextRegion] = ()) -> list[tuple[int, int, TextRegion | None]]:
+    """Every exact occurrence of `quote`, mapped back as `locate` maps one.
+
+    For highlighting each mention of a variant a record names, so a later
+    mention is not taken for a variant nobody recorded. No trailing-punctuation
+    retry: a designation either occurs or it does not.
+    """
+    q = normalise(quote)
+    out: list[tuple[int, int, TextRegion | None]] = []
+    if not q:
+        return out
+    for start, end, region in [(r.start, r.end, r) for r in regions] or [(0, len(source_text), None)]:
+        raw = source_text[start:end]
+        n = normalise(raw)
+        i = n.find(q)
+        if i < 0:
+            continue
+        mapped = _normalise_mapped(raw)
+        if mapped is None:
+            continue
+        _, src = mapped
+        while i >= 0:
+            out.append((start + src[i], start + src[i + len(q) - 1] + 1, region))
+            i = n.find(q, i + len(q))
+    return out
 
 
 def _region_at(offset: int, bounds: Sequence[tuple[int, int, TextRegion]]) -> TextRegion | None:

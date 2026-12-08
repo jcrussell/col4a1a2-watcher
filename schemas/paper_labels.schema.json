@@ -1,0 +1,41 @@
+{
+  "additionalProperties": false,
+  "description": "One row of paper_labels.jsonl. Whether a recall paper was read in full. Written after its misses, so a",
+  "properties": {
+    "annotated_at": {
+      "title": "Annotated At",
+      "type": "string"
+    },
+    "complete": {
+      "title": "Complete",
+      "type": "boolean"
+    },
+    "note": {
+      "default": "",
+      "maxLength": 200,
+      "title": "Note",
+      "type": "string"
+    },
+    "pmid": {
+      "title": "Pmid",
+      "type": "string"
+    },
+    "text_sha256": {
+      "title": "Text Sha256",
+      "type": "string"
+    },
+    "written_at": {
+      "title": "Written At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "pmid",
+    "text_sha256",
+    "complete",
+    "annotated_at",
+    "written_at"
+  ],
+  "title": "PaperLabelRow",
+  "type": "object"
+}

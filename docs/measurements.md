@@ -17,7 +17,7 @@ So the bootstrap corpus is roughly two thousand papers and the monthly increment
 
 ## Triage (2026-10-29 window, 20 labelled papers)
 
-Five of the twenty genuinely report COL4A1/COL4A2 variants in named individuals. Labels are in `data/curated/labels.json`. Reproduce with:
+Five of the twenty genuinely report COL4A1/COL4A2 variants in named individuals. Labels are in `data/curated/labels/triage.json`. Reproduce with:
 
 ```
 uv run col4a1a2-dev triage --snapshot data/raw/2026-10-29

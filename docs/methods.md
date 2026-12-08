@@ -78,7 +78,7 @@ Vision is gated twice. Per paper: a paper whose text already names variants gain
 
 Every variant record carries two to five verbatim quotes. `extract/verify.py` normalises whitespace, dashes and quote marks, then string-matches each quote against the source text. Any unmatched quote, and any low-confidence variant, puts the record on the spot-check queue. This is the main defence against fabricated detail, and it is not relaxed into fuzzy matching.
 
-Grounding also records **which region** of the input each quote matched: author text, a parsed supplement, or a figure transcription. Provenance is therefore computed from the match rather than declared by the model, which is the only version of it worth auditing. The distinction matters because the guarantees differ. A quote matching a parsed supplement is as verifiable as one matching a body table, since the parse is deterministic. A quote matching a figure transcription proves only fidelity to the transcription, so those records are flagged, are not given high confidence, and go to the front of the spot-check queue. Each region is normalised separately, which makes matching marginally stricter at the seams: a quote spanning two regions does not ground, which is correct, since it is verbatim in neither source.
+Grounding also records **which region** of the input each quote matched: author text, a parsed supplement, or a figure transcription. Provenance is therefore computed from the match rather than declared by the model, which is the only version of it worth auditing. The distinction matters because the guarantees differ. A quote matching a parsed supplement is as verifiable as one matching a body table, since the parse is deterministic. A quote matching a figure transcription proves only fidelity to the transcription, so those records are flagged, are not given high confidence, and go first among the unpublished records in the labels review. Each region is normalised separately, which makes matching marginally stricter at the seams: a quote spanning two regions does not ground, which is correct, since it is verbatim in neither source.
 
 ## Normalization
 
@@ -141,7 +141,7 @@ contradiction. It does not catch one quoting a real sentence that does not
 actually refute the claim, which is the likeliest over-refutation mode for
 count disputes. The number is therefore a fabrication rate and is named that;
 **there is no precision estimate for either extraction or review until
-`data/curated/gold/` is populated by hand**, and until then challenge verdicts
+`data/curated/labels/` is populated by hand**, and until then challenge verdicts
 are advisory and labelled so wherever they appear.
 
 Two deliberate omissions. The reviewer is not asked how confident it is, since
@@ -161,9 +161,8 @@ records at all, so the count needs a relevance filter before it can be read as
 recall.
 
 Nothing the reviewer proposes is applied. Count corrections are named
-`proposed_*`, `extractions.jsonl` is never rewritten, and `col4a1a2 labels queue`
-writes the whole queue to `review.jsonl` for a human, with a TSV export on
-request.
+`proposed_*`, and `extractions.jsonl` is never rewritten. A person's check
+is the labels, below.
 
 ## Deterministic checks
 
@@ -183,3 +182,25 @@ separate check flags families equal to probands at implausible magnitude, and
 `many_families_from_a_cohort` flags a large family count out of a screen of
 thousands. The codebook's rule (families are 0 for screened carriers) keeps
 both quiet on the current corpus.
+
+## The labels
+
+A person's verdicts, made on a private review page and imported by `col4a1a2 labels` into `data/curated/labels/`; the workflow is in [review](review.md). The design follows from the corpus. 209 extracted papers hold 233 records, 108 of those papers hold none, and one holds 38. A random sample of papers would put few published records in front of a person, clustered by paper. So precision and recall come from two queues with different units.
+
+**Precision, by record.** Every published record, in an order shuffled with a recorded seed, then the unpublished ones, with figure-sourced records first. The published queue is a census once finished, and a simple random sample of the published table at any point before that. `labels score` reports the proportion with every field right, with a Wilson 95% interval, and the papers the reviewed records come from. Records from one paper are not independent, so read the interval as optimistic when a few papers dominate. The unpublished records are scored separately. They show what the confidence filter removes and are never pooled with the published ones.
+
+**Truth first, errors derived.** The review page shows each record's designation and Claude's quotes, each with its paragraph of context, but not Claude's counts, inheritance or phenotypes. The person enters what the paper says:
+
+- whether the gene and variant are right;
+- probands, families, confirmed de novo and inherited;
+- the phenotype systems;
+- whether the paper says the patients were reported before;
+- a judgment (`ok`, `not_a_carrier_record`, `duplicate`, `unresolvable`).
+
+`score` compares those with the record field by field. Errors are never entered by hand, because a person checking Claude's answer tends to agree with it, and because "wrong counts" and "wrong variant" are not exclusive. `unresolvable` records leave the denominator and are counted beside it.
+
+**Recall, by paper.** About twenty papers, read in full. Thirteen are drawn from papers with records, leaving out the largest so one paper cannot dominate, and seven from extracted papers with none. The person lists every variant no record covers. `score` computes found / (found + missed), where found means a record whose variant the person confirmed. It counts only papers marked complete whose records have all been reviewed. The figure is recall within extracted open-access text. Closed-access papers and papers kept but never extracted are outside it, and the ledger counts them.
+
+Candidate strings are offered from `patterns.HGVS_LIKE` and from the challenge's `missed_variants` that occur in the text. They make misses easier to find, and so easier to find *there*. `score` therefore splits misses into those inside a candidate and those outside, which measures the pull instead of hiding it.
+
+**Verdicts are tied to the record as reviewed.** A record label carries the record's key, its text hash, its prompt version, and a digest of the judged fields. That digest is needed because `record_key` does not cover `phenotype_systems`. When a paper is re-extracted, its old verdicts stop counting (`labels.checked_keys`), `check` warns, and nothing is deleted. A quote's context comes from grounding's own match, mapped back to raw characters (`verify.locate`). A miss is located the same way, as code-point offsets in the paper's text; a miss that does not occur there refuses the import. Nothing is placed by guessing.

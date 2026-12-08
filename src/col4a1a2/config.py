@@ -116,6 +116,18 @@ class Settings:
         return self.cache_dir / "bundles"
 
     @property
+    def review_dir(self) -> Path:
+        """The review page's data (`labels export`). It holds evidence quotes
+        with their context, so it sits beside data/raw/ and is never tracked."""
+        return self.curated_dir.parent / "review"
+
+    @property
+    def labels_dir(self) -> Path:
+        """A person's labels: the triage labels, the review sample and the
+        record, paper and missed-variant labels. Tracked."""
+        return self.curated_dir / "labels"
+
+    @property
     def lock_file(self) -> Path:
         """Held by any command that writes, so two runs never interleave."""
         return self.curated_dir.parent / ".lock"

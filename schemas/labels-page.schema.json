@@ -1,0 +1,218 @@
+{
+  "$defs": {
+    "PagePaper": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "description": "Variant-like strings in the text that no record covers, and the challenge's reported misses",
+          "items": {
+            "type": "string"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "citation": {
+          "title": "Citation",
+          "type": "string"
+        },
+        "pmc_url": {
+          "title": "Pmc Url",
+          "type": "string"
+        },
+        "pmid": {
+          "title": "Pmid",
+          "type": "string"
+        },
+        "pubmed_url": {
+          "title": "Pubmed Url",
+          "type": "string"
+        },
+        "record_keys": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Record Keys",
+          "type": "array"
+        },
+        "stratum": {
+          "enum": [
+            "with_records",
+            "without_records"
+          ],
+          "title": "Stratum",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pmid",
+        "citation",
+        "pmc_url",
+        "pubmed_url",
+        "stratum",
+        "record_keys",
+        "candidates"
+      ],
+      "title": "PagePaper",
+      "type": "object"
+    },
+    "PageQuote": {
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "description": "The paragraph around the quote, at most about 1200 characters; empty when the quote does not ground",
+          "title": "Context",
+          "type": "string"
+        },
+        "quote": {
+          "title": "Quote",
+          "type": "string"
+        }
+      },
+      "required": [
+        "quote",
+        "context"
+      ],
+      "title": "PageQuote",
+      "type": "object"
+    },
+    "PageRecord": {
+      "additionalProperties": false,
+      "description": "One record to label. Claude's counts, inheritance and phenotypes are\ndeliberately absent: the person enters them blind.",
+      "properties": {
+        "abstract_only": {
+          "title": "Abstract Only",
+          "type": "boolean"
+        },
+        "as_written": {
+          "title": "As Written",
+          "type": "string"
+        },
+        "citation": {
+          "title": "Citation",
+          "type": "string"
+        },
+        "figure_sourced": {
+          "title": "Figure Sourced",
+          "type": "boolean"
+        },
+        "gene": {
+          "title": "Gene",
+          "type": "string"
+        },
+        "hgvs_c": {
+          "title": "Hgvs C",
+          "type": "string"
+        },
+        "hgvs_p": {
+          "title": "Hgvs P",
+          "type": "string"
+        },
+        "pmc_url": {
+          "title": "Pmc Url",
+          "type": "string"
+        },
+        "pmid": {
+          "title": "Pmid",
+          "type": "string"
+        },
+        "position": {
+          "description": "Index in the sample's queue, published records first",
+          "title": "Position",
+          "type": "integer"
+        },
+        "pubmed_url": {
+          "title": "Pubmed Url",
+          "type": "string"
+        },
+        "queue": {
+          "enum": [
+            "published",
+            "unpublished"
+          ],
+          "title": "Queue",
+          "type": "string"
+        },
+        "quotes": {
+          "items": {
+            "$ref": "#/$defs/PageQuote"
+          },
+          "title": "Quotes",
+          "type": "array"
+        },
+        "record_key": {
+          "title": "Record Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "record_key",
+        "queue",
+        "position",
+        "pmid",
+        "citation",
+        "pmc_url",
+        "pubmed_url",
+        "gene",
+        "as_written",
+        "hgvs_c",
+        "hgvs_p",
+        "figure_sourced",
+        "abstract_only",
+        "quotes"
+      ],
+      "title": "PageRecord",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The whole document labels-page.json. The review page's data, written by `labels export` to data/review/ (never",
+  "properties": {
+    "_about": {
+      "title": "About",
+      "type": "string"
+    },
+    "generated_from": {
+      "description": "The sample's written_at",
+      "title": "Generated From",
+      "type": "string"
+    },
+    "judgments": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Judgments",
+      "type": "array"
+    },
+    "papers": {
+      "items": {
+        "$ref": "#/$defs/PagePaper"
+      },
+      "title": "Papers",
+      "type": "array"
+    },
+    "phenotype_systems": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Phenotype Systems",
+      "type": "array"
+    },
+    "records": {
+      "items": {
+        "$ref": "#/$defs/PageRecord"
+      },
+      "title": "Records",
+      "type": "array"
+    }
+  },
+  "required": [
+    "_about",
+    "generated_from",
+    "phenotype_systems",
+    "judgments",
+    "records",
+    "papers"
+  ],
+  "title": "LabelsPage",
+  "type": "object"
+}

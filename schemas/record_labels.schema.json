@@ -1,0 +1,152 @@
+{
+  "additionalProperties": false,
+  "description": "One row of record_labels.jsonl. A person's reading of one record, entered without seeing Claude's values.",
+  "properties": {
+    "annotated_at": {
+      "title": "Annotated At",
+      "type": "string"
+    },
+    "fields_digest": {
+      "title": "Fields Digest",
+      "type": "string"
+    },
+    "hgvs_fix": {
+      "default": "",
+      "maxLength": 200,
+      "title": "Hgvs Fix",
+      "type": "string"
+    },
+    "inh_de_novo_confirmed": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Inh De Novo Confirmed"
+    },
+    "inh_inherited": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Inh Inherited"
+    },
+    "judgment": {
+      "enum": [
+        "ok",
+        "not_a_carrier_record",
+        "duplicate",
+        "unresolvable"
+      ],
+      "title": "Judgment",
+      "type": "string"
+    },
+    "n_families": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "N Families"
+    },
+    "n_probands": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "N Probands"
+    },
+    "note": {
+      "default": "",
+      "maxLength": 200,
+      "title": "Note",
+      "type": "string"
+    },
+    "phenotype_systems": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Phenotype Systems"
+    },
+    "pmid": {
+      "title": "Pmid",
+      "type": "string"
+    },
+    "prompt_version": {
+      "title": "Prompt Version",
+      "type": "string"
+    },
+    "record_key": {
+      "title": "Record Key",
+      "type": "string"
+    },
+    "same_family_as_prior_report": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Same Family As Prior Report"
+    },
+    "text_sha256": {
+      "title": "Text Sha256",
+      "type": "string"
+    },
+    "variant_ok": {
+      "title": "Variant Ok",
+      "type": "boolean"
+    },
+    "written_at": {
+      "title": "Written At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "pmid",
+    "record_key",
+    "text_sha256",
+    "prompt_version",
+    "fields_digest",
+    "variant_ok",
+    "judgment",
+    "annotated_at",
+    "written_at"
+  ],
+  "title": "RecordLabelRow",
+  "type": "object"
+}

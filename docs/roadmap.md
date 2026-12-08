@@ -24,13 +24,15 @@ In place:
 
 - The per-variant table: records grouped on the normalized key, proband and family counts as a range from full overlap to independence, population screens and reviews counted apart.
 
-Not yet: the human spot-check, the deduplication signals that would narrow the ranges, and `report`.
+- The review tooling: `col4a1a2 labels` draws the sample, writes the data for a private review page, imports the labels the page saves into `data/curated/labels/` and scores them (`docs/review.md`).
+
+Not yet: the human spot-check itself, the deduplication signals that would narrow the ranges, and `report`.
 
 ## Milestones
 
-**M1. End to end on one window.** Done, except the human spot-check that seeds the gold set in `data/curated/gold/`.
+**M1. End to end on one window.** Done, except the human spot-check that seeds the labels in `data/curated/labels/`.
 
-**M2. Bootstrap.** The whole back catalogue (discovery starts at 2000 by default), triaged and extracted: done for open access. Remaining: a gold set of thirty papers and measured precision and recall.
+**M2. Bootstrap.** The whole back catalogue (discovery starts at 2000 by default), triaged and extracted: done for open access. Remaining: the labels and measured precision and recall. That means every published record reviewed, a census rather than a sample, plus about twenty papers read in full for recall. Thirty random papers would have held about 24 published records, clustered by paper: too few to state precision for the table.
 
 **M3. Watcher.** ClinVar diff, `report`, `watch` as a single scheduled command, snapshot freshness keys, idempotence tests. Runs monthly after the ClinVar release, with extraction through the Batches API at half price.
 
@@ -41,7 +43,7 @@ Not yet: the human spot-check, the deduplication signals that would narrow the r
 - **Closed-access papers yield title and abstract only**, and more of the relevant literature is closed than open: the gate keeps about a third of closed-access candidates against about 9% of open-access ones. Those with an abstract are extracted from it and marked `abstract_only` in the release, which gives about 0.28 confident records per paper against about 0.9 from full text; the 48 with a title only were extracted too and yield nothing confident. Measured, this is the largest gap, about 125 confident records across 214 papers, and our rules leave it closed: the text is on publisher sites. 27 more papers have a PMCID whose XML the publisher withholds.
 - **Some supplements and figures stay out of reach**: supplements the publisher hosts and PMC does not, bundles the Europe PMC endpoint fails to deliver (most requests; successes are kept and reused), author-manuscript bundles that are not ZIPs, and scanned PDFs (detected and recorded, never guessed at). Figures are transcribed only for papers whose text does not already name its variants, and a figure-sourced record is never confident.
 - **Discovery is bounded by wording.** Papers that name neither gene nor disease in title, abstract or index fields, and that no ClinVar record cites, are not found; the audit against reference sets estimates a few dozen in the window (`docs/measurements.md`, 2026-11-04). Triage cannot keep a paper whose abstract hides the gene unless PubTator's snippet or ClinVar vouches for it, so an estimated 25 to 55 relevant open-access papers remain rejected.
-- **No precision estimate exists**, for extraction or for review, because `data/curated/gold/` is empty. `col4a1a2 labels queue` emits the queue; filling it is human work and the one thing blocking a stated accuracy figure.
+- **No precision estimate exists**, for extraction or for review, because `data/curated/labels/` holds no record labels yet. `col4a1a2 labels export` writes the review page's data; labelling it is human work and the one thing blocking a stated accuracy figure.
 - **`missed_variants` needs a relevance filter** before its count can be read as recall: common SNPs from association sections ground correctly but should never be records.
 - **`variant_type` has no class for a copy-number gain**; `derive.py` flags gains typed `deletion_cnv`, and the fix waits for a prompt revision that is worth re-extracting for.
 - **Deduplication reports ranges, not verdicts.** The variants table brackets overlap between papers; the signals that would narrow a range (allele frequency, author and centre overlap, resolved prior-report claims) are designed in `docs/methods.md` and not built.

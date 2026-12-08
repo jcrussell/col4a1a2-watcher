@@ -1,0 +1,68 @@
+{
+  "additionalProperties": false,
+  "description": "The whole document sample.json. What the person is asked to review, drawn once with a recorded seed.",
+  "properties": {
+    "_about": {
+      "title": "About",
+      "type": "string"
+    },
+    "eligible": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Eligible",
+      "type": "object"
+    },
+    "published": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Published",
+      "type": "array"
+    },
+    "recall_pmids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Recall Pmids",
+      "type": "array"
+    },
+    "recall_strata": {
+      "additionalProperties": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "title": "Recall Strata",
+      "type": "object"
+    },
+    "seed": {
+      "title": "Seed",
+      "type": "integer"
+    },
+    "unpublished": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Unpublished",
+      "type": "array"
+    },
+    "written_at": {
+      "title": "Written At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "_about",
+    "seed",
+    "published",
+    "unpublished",
+    "recall_pmids",
+    "recall_strata",
+    "eligible",
+    "written_at"
+  ],
+  "title": "LabelSample",
+  "type": "object"
+}

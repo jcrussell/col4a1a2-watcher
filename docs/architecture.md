@@ -50,7 +50,7 @@ Rejected candidates are still recorded in the snapshot and the ledger, with the 
 
 **`challenges run`** asks a second model call to refute each extracted record, and verifies the reviewer's own output before storing it: a disputed verdict must cite a sentence that grounds against the paper text, or it is recorded as fabricated rather than believed.
 
-`labels queue` writes the human spot-check queue to `review.jsonl` in the snapshot from both review signals (grounding and challenge), with an optional TSV export; its flags are the same `extract.rows.review_flags` that `publish` uses to decide what is confident. `normalize` asks Ensembl VEP for one canonical spelling of each extracted variant on the reference transcript and appends its answers to the tracked `data/curated/normalized.jsonl`, which `publish` joins to the records without touching the network. `list`, `show`, `ledger` and `status` are read-only views; `ledger` reports the denominator, and `status` prints the whole database as tables (papers by stage, records and variants by gene, verdicts, and what holds records out of the confident set, with how many each reason holds back on its own), computed by `publish.gather` so it always agrees with the release. `check` validates every tracked file and is run by `.githooks/pre-commit`.
+`labels sample` draws the person's review queues once, `labels export` writes the review page's data (records without Claude's counts, each quote with a paragraph of context) to the gitignored `data/review/`, `labels import` checks the labels file the page saves and appends its rows to `data/curated/labels/`, and `labels score` reports precision and recall against them (`docs/review.md`). `normalize` asks Ensembl VEP for one canonical spelling of each extracted variant on the reference transcript and appends its answers to the tracked `data/curated/normalized.jsonl`, which `publish` joins to the records without touching the network. `list`, `show`, `ledger` and `status` are read-only views; `ledger` reports the denominator, and `status` prints the whole database as tables (papers by stage, records and variants by gene, verdicts, and what holds records out of the confident set, with how many each reason holds back on its own), computed by `publish.gather` so it always agrees with the release. `check` validates every tracked file and is run by `.githooks/pre-commit`.
 
 ## Modules
 
@@ -83,6 +83,7 @@ Rejected candidates are still recorded in the snapshot and the ledger, with the 
 | `schemas.py`, `jsonl.py` | The row and document model for every file we write, found by filename, and the JSONL reader/writer that validates against it. `col4a1a2-dev schemas` writes these models to `schemas/` as JSON Schema. |
 | `digest.py` | sha256 of bytes, text and canonical JSON, used by every resume and cache key. |
 | `ledger.py` | Append-only record of every candidate ever considered, folded on read. Resume reads the extraction events, never the fold. |
+| `labels.py` | A person's labels: the once-only seeded sample, the review page's data, the import of what the page saves (each miss located in the paper's text), and the scores, derived by comparing the labels with the records. |
 | `check.py` | `col4a1a2 check`: parse and schema validity, duplicate rows, foreign keys, append-only logs and migration losses, and the links between tracked files and snapshots. Run by the pre-commit hook. |
 
 ## Data lifecycle
@@ -91,11 +92,12 @@ Bootstrap and monthly refresh run the same code; only the date window differs.
 
 | Path | Tracked | Contents |
 |---|---|---|
-| `data/raw/<date>/` | no | Snapshot: paper metadata, full texts, manifest, review queue. Full texts are never redistributed. |
+| `data/raw/<date>/` | no | Snapshot: paper metadata, full texts, manifest. Full texts are never redistributed. |
 | `data/responses/<YYYY-MM>/` | no | Every raw Claude response, thinking included, one JSON document per call, archived before parsing. Paid for, so outside `data/cache/` and never evicted; untracked because thinking can paraphrase article text. |
 | `data/cache/http.sqlite` | no | Response cache, so a repeated fetch makes no network requests. |
 | `data/cache/bundles/<pmcid>/` | no | Supplementary files and figure images, shared across snapshots. The endpoint they come from fails or stalls for most requests, so a successful download is reused by every later run rather than re-attempted. |
-| `data/curated/` | yes | `labels.json` (hand-assigned triage labels), `gold/` (human spot-check results), and the append-only logs `extractions.jsonl`, `triage.jsonl`, `figures.jsonl`, `challenges.jsonl`, `discovery.jsonl`, `normalized.jsonl` and `ledger.jsonl`. The logs use a union merge driver and are folded by `written_at`, so line order never changes the result. |
+| `data/review/` | no | The review page's data from `labels export`: evidence quotes with a paragraph of context each, never whole articles. |
+| `data/curated/` | yes | `labels/` (a person's labels: `triage.json`, the hand-assigned triage labels; `sample.json`, the review sample, drawn once; and the append-only `record_labels.jsonl`, `paper_labels.jsonl` and `missed_labels.jsonl`), and the append-only logs `extractions.jsonl`, `triage.jsonl`, `figures.jsonl`, `challenges.jsonl`, `discovery.jsonl`, `normalized.jsonl` and `ledger.jsonl`. The logs use a union merge driver and are folded by `written_at`, so line order never changes the result. |
 | `schemas/` | yes | JSON Schema for every artefact, exported from `schemas.py` and checked against it by the tests. |
 | `_site/` | no | The release `release build` builds; CI builds its own and deploys it. |
 

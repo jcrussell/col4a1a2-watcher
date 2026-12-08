@@ -13,7 +13,7 @@ from conftest import (
     make_variant,
 )
 
-from col4a1a2 import jsonl
+from col4a1a2 import jsonl, schemas
 from col4a1a2.check import Checker
 from col4a1a2.extract.rows import records_digest_for
 from col4a1a2.ledger import Ledger
@@ -160,3 +160,49 @@ def test_without_snapshots_the_cross_checks_are_skipped_not_failed(world):
     codes = _codes(st, repo, allow_rewrite=False)
     assert ("INFO", "no-snapshots") in codes
     assert not {c for lvl, c in codes if lvl == "ERROR"}
+
+
+def test_a_committed_label_sample_may_not_change(world):
+    """Redrawing or editing the sample after seeing results would make it a choice."""
+    st, repo, _snap = world
+    doc = {"_about": "a", "seed": 1, "published": [], "unpublished": [], "recall_pmids": [],
+           "recall_strata": {}, "eligible": {}, "written_at": "2026-11-01T00:00:00+00:00"}
+    path = st.labels_dir / "sample.json"
+    schemas.write_document(path, doc)
+    _git(repo, "add", "data/curated")
+    _commit(repo, "sample")
+    assert "rewritten-document" not in _errors(st, repo, allow_rewrite=False)
+    schemas.write_document(path, {**doc, "seed": 2})
+    assert "rewritten-document" in _errors(st, repo, allow_rewrite=False)
+
+
+def _paper_label(pmid="1", **over):
+    return {"pmid": pmid, "text_sha256": "h", "complete": True, "note": "",
+            "annotated_at": "2026-12-01T00:00:00+00:00", "written_at": "2026-12-01T00:00:01+00:00", **over}
+
+
+def test_the_label_logs_are_append_only(world):
+    st, repo, _ = world
+    path = st.labels_dir / "paper_labels.jsonl"
+    jsonl.append(path, _paper_label())
+    _git(repo, "add", "data/curated")
+    _commit(repo, "labels")
+    jsonl.append(path, _paper_label(complete=False, written_at="2026-12-02T00:00:00+00:00"))
+    assert "rewritten-log" not in _errors(st, repo, allow_rewrite=False)
+    jsonl.write(path, [_paper_label(note="edited")])
+    assert "rewritten-log" in _errors(st, repo, allow_rewrite=False)
+
+
+def test_a_label_on_an_unknown_paper_is_an_error(world):
+    st, repo, _ = world
+    jsonl.append(st.labels_dir / "paper_labels.jsonl", _paper_label("999"))
+    assert "dangling-pmid" in _errors(st, repo, allow_rewrite=False)
+
+
+def test_a_label_on_a_record_that_changed_is_a_warning(world):
+    st, repo, _ = world
+    jsonl.append(st.labels_dir / "record_labels.jsonl", {
+        "pmid": "1", "record_key": "gone", "text_sha256": "h", "prompt_version": "v", "fields_digest": "d",
+        "variant_ok": True, "judgment": "unresolvable", "annotated_at": "2026-12-01T00:00:00+00:00",
+        "written_at": "2026-12-01T00:00:01+00:00"})
+    assert ("WARN", "stale-label") in _codes(st, repo, allow_rewrite=False)

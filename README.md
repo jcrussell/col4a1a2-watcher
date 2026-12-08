@@ -29,9 +29,9 @@ uv run col4a1a2 extractions run --snapshot data/raw/2026-10-31 --count-only
 # Extract (skips papers already done at the current prompt version, model and text)
 uv run col4a1a2 extractions run --snapshot data/raw/2026-10-31 --budget-usd 20
 
-# Adversarially review the extracted records, then emit the spot-check queue
+# Adversarially review the extracted records, then hand a person the review page's data (docs/review.md)
 uv run col4a1a2 challenges run --snapshot data/raw/2026-10-31
-uv run col4a1a2 labels queue --snapshot data/raw/2026-10-31 --tsv queue.tsv
+uv run col4a1a2 labels export
 
 # Print records; summarise the denominator; check tracked data integrity
 uv run col4a1a2 extractions show --snapshot data/raw/2026-10-31

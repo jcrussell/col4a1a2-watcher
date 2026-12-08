@@ -1,0 +1,86 @@
+{
+  "$defs": {
+    "LabelMiss": {
+      "additionalProperties": false,
+      "description": "A variant the person found that no record covers. `as_written` is the\ndesignation as the text writes it, never a sentence; offsets are code\npoints, located by `labels import`, never typed.",
+      "properties": {
+        "as_written": {
+          "maxLength": 120,
+          "title": "As Written",
+          "type": "string"
+        },
+        "end": {
+          "title": "End",
+          "type": "integer"
+        },
+        "offered": {
+          "title": "Offered",
+          "type": "boolean"
+        },
+        "region": {
+          "title": "Region",
+          "type": "string"
+        },
+        "reported": {
+          "title": "Reported",
+          "type": "boolean"
+        },
+        "start": {
+          "title": "Start",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "as_written",
+        "start",
+        "end",
+        "region",
+        "offered",
+        "reported"
+      ],
+      "title": "LabelMiss",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One row of missed_labels.jsonl. Every miss in one paper as of one labelling. The newest row per paper",
+  "properties": {
+    "annotated_at": {
+      "title": "Annotated At",
+      "type": "string"
+    },
+    "misses": {
+      "items": {
+        "$ref": "#/$defs/LabelMiss"
+      },
+      "title": "Misses",
+      "type": "array"
+    },
+    "n_reported": {
+      "title": "N Reported",
+      "type": "integer"
+    },
+    "pmid": {
+      "title": "Pmid",
+      "type": "string"
+    },
+    "text_sha256": {
+      "title": "Text Sha256",
+      "type": "string"
+    },
+    "written_at": {
+      "title": "Written At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "pmid",
+    "text_sha256",
+    "misses",
+    "n_reported",
+    "annotated_at",
+    "written_at"
+  ],
+  "title": "MissedLabelRow",
+  "type": "object"
+}

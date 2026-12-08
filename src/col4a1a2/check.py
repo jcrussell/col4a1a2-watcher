@@ -20,11 +20,13 @@ Tracked files (always):
   `extractions.jsonl` (an index entry pointing at nothing makes resume skip a
   paper with no result: ERROR), and a current row the ledger never heard of is
   a WARN (the harmless orphan left by a crash between data and index);
-- each current challenge's `records_digest` matches the records it reviewed.
+- each current challenge's `records_digest` matches the records it reviewed;
+- the person's labels: the three label logs are append-only, the committed
+  review sample may not change at all, and a label on a record that has since
+  changed is a WARN (it no longer counts).
 
 Snapshots under `data/raw/` (when present; a fresh clone and CI have none):
 - every snapshot has a valid manifest, and its JSONL files validate;
-- each review-queue row points at an existing extraction;
 - every extraction row's snapshot is present, or `challenge` cannot read its text.
 """
 
@@ -44,7 +46,10 @@ from col4a1a2.config import Settings
 from col4a1a2.extract import rows as rows_mod
 
 APPEND_ONLY = ("ledger.jsonl", "triage.jsonl", "figures.jsonl", "challenges.jsonl", "discovery.jsonl",
-               "extractions.jsonl", "normalized.jsonl")
+               "extractions.jsonl", "normalized.jsonl",
+               "labels/record_labels.jsonl", "labels/missed_labels.jsonl", "labels/paper_labels.jsonl")
+LABEL_LOGS = APPEND_ONLY[-3:]
+TRIAGE_LABELS = "labels/triage.json"
 ALLOW_REWRITE = "COL4A1A2_ALLOW_REWRITE"
 
 
@@ -114,7 +119,7 @@ class Checker:
 
         cur = self.st.curated_dir
         data = {name: self.rows(cur / name) for name in APPEND_ONLY}
-        labels = self.document(cur / "labels.json") if (cur / "labels.json").exists() else None
+        labels = self.document(cur / TRIAGE_LABELS) if (cur / TRIAGE_LABELS).exists() else None
 
         fold = fold_rows(data["ledger.jsonl"])
         identities = set(fold)
@@ -132,8 +137,10 @@ class Checker:
         if labels:
             orphans = sorted(set(labels.get("labels", {})) - identities)
             if orphans:
-                self.add("ERROR", "dangling-pmid", cur / "labels.json",
+                self.add("ERROR", "dangling-pmid", cur / TRIAGE_LABELS,
                          f"{len(orphans)} PMIDs not in the ledger, e.g. {', '.join(orphans[:5])}")
+
+        self.labels(cur, data, identities)
 
         current_ch = self.current_challenges(data["challenges.jsonl"])
         missing = sorted(i for i, r in fold.items() if r.get("stage") == "challenged" and i not in current_ch)
@@ -149,6 +156,30 @@ class Checker:
         self.snapshots(data["extractions.jsonl"])
         self.responses()
         return self.findings
+
+    def labels(self, cur: Path, data: dict[str, list[dict]], identities: set[str]) -> None:
+        """A person's labels: on papers we know, and on records as they now stand."""
+        from col4a1a2 import labels
+
+        sample_path = self.st.labels_dir / labels.SAMPLE
+        if sample_path.exists():
+            self.document(sample_path)
+            self.unchanged(sample_path, "a sample is drawn once; redrawing or editing it after seeing "
+                                        "results would make it a choice")
+        for name in LABEL_LOGS:
+            self.duplicates(cur / name, data[name])
+            orphans = sorted({r["pmid"] for r in data[name]} - identities)
+            if orphans:
+                self.add("ERROR", "dangling-pmid", cur / name,
+                         f"{len(orphans)} PMIDs not in the ledger, e.g. {', '.join(orphans[:5])}")
+        rows = data[f"labels/{labels.RECORDS}"]
+        if rows:
+            current = labels.checked_keys(self.st)
+            stale = sorted({r["record_key"] for r in rows} - current)
+            if stale:
+                self.add("WARN", "stale-label", self.st.labels_dir / labels.RECORDS,
+                         f"{len(stale)} labels are on records that have since changed and no longer count, "
+                         f"e.g. {', '.join(stale[:3])}")
 
     def duplicates(self, path: Path, rows: list[dict]) -> None:
         counts = Counter(json.dumps(r, sort_keys=True) for r in rows)
@@ -184,6 +215,20 @@ class Checker:
         self.add("INFO", "rewritten-log", path, f"rewritten under {ALLOW_REWRITE}=1")
         if path.name == "ledger.jsonl":
             self.ledger_migration(path, head)
+
+    def unchanged(self, path: Path, why: str) -> None:
+        """A tracked document that may never change once committed."""
+        rel = path.relative_to(self.repo).as_posix() if path.is_relative_to(self.repo) else None
+        if rel is None:
+            return
+        try:
+            head = subprocess.run(["git", "-C", str(self.repo), "show", f"HEAD:{rel}"],
+                                  capture_output=True, check=True).stdout
+        except (subprocess.CalledProcessError, FileNotFoundError):
+            return  # not committed yet
+        if path.read_bytes() != head:
+            level = "INFO" if self.allow_rewrite else "ERROR"
+            self.add(level, "rewritten-document", path, f"differs from HEAD; {why}")
 
     def ledger_migration(self, path: Path, head: bytes) -> None:
         """A migration may reshape events; it may not lose a paper or a verdict."""
@@ -244,26 +289,18 @@ class Checker:
                      f"e.g. {', '.join(stale[:5])}")
 
     def snapshots(self, ext_rows: list[dict]) -> None:
-        """Snapshot directories, when this machine has them: manifests, texts, review queues."""
+        """Snapshot directories, when this machine has them: manifests and texts."""
         root = self.st.snapshot_root
         dirs = sorted(d for d in root.iterdir() if d.is_dir()) if root.exists() else []
         if not dirs:
             self.add("INFO", "no-snapshots", root, "skipped: no snapshots on this machine")
             return
-        have = {r["pmid"] for r in ext_rows if rows_mod.is_current_extraction(r, self.st.extract_model)}
-        review: list[dict] = []
         for d in dirs:
             if not (d / "manifest.json").exists():
                 self.add("ERROR", "no-manifest", d, "snapshot has no manifest.json")
             else:
                 self.document(d / "manifest.json")
             self.rows(d / "papers.jsonl")
-            review += self.rows(d / "review.jsonl")
-        bad_review = sorted({r["pmid"] for r in review if r["pmid"] not in have})
-        if bad_review:
-            self.add("ERROR", "review-of-missing-extraction", root,
-                     f"{len(bad_review)} review-queue PMIDs have no current extraction, "
-                     f"e.g. {', '.join(bad_review[:5])}")
         names = {d.name for d in dirs}
         textless = sorted({r["snapshot"] for r in ext_rows if r.get("snapshot") not in names})
         if textless:

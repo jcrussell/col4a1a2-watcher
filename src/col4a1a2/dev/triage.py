@@ -2,7 +2,7 @@
 
     uv run col4a1a2-dev triage --snapshot data/raw/2026-10-29
 
-Needs a fetched snapshot and `data/curated/labels.json`. Keyword rules
+Needs a fetched snapshot and `data/curated/labels/triage.json`. Keyword rules
 are scored offline from the snapshot. Pass --llm to also score the live Haiku
 gate, which costs about $0.0001 per paper and needs ANTHROPIC_API_KEY.
 
@@ -58,7 +58,7 @@ def llm_decisions(st: Settings) -> dict[str, bool]:
 
 def load(st: Settings, snapshot: Path) -> tuple[dict, dict]:
     papers = {r["pmid"]: r for r in jsonl.read(snapshot / "papers.jsonl")}
-    labels = json.loads((st.curated_dir / "labels.json").read_text())["labels"]
+    labels = json.loads((st.labels_dir / "triage.json").read_text())["labels"]
     return papers, labels
 
 

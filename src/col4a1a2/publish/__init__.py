@@ -74,24 +74,27 @@ class Release:
                 f"only. {variants_mod.RESIDUAL_RISK}")
 
     def notice(self) -> str:
-        checked = (f"{self.n_spot_checked} records spot-checked by a person" if self.n_spot_checked
-                   else "not yet spot-checked by a person")
+        checked = (f"{self.n_spot_checked} of these {len(self.evidence)} records spot-checked by a person"
+                   if self.n_spot_checked else "not yet spot-checked by a person")
         return ("Machine-extracted by Claude from published papers and "
                 f"{checked}. For research use only; not clinical advice. "
                 "Every record cites its paper; check the paper before relying on it.")
 
 
-def _spot_checked(st: Settings) -> int:
-    """People's verdicts on records, once they exist.
+def _spot_checked(st: Settings, keys: set[str]) -> int:
+    """Released records a person has read as they now stand. A label on a
+    record that has since changed counts for nothing (`labels.checked_keys`).
 
-    The gold files have no schema yet, so none may be counted: claiming a rate
-    from files nothing validates is exactly the claim the notice must not make.
+    A file in labels/ with no schema stops the release: claiming a rate from
+    files nothing validates is exactly the claim the notice must not make.
     """
-    gold = list((st.curated_dir / "gold").glob("*.jsonl"))
-    if gold:
-        raise RuntimeError("data/curated/gold/ has files but no schema; define one in schemas.py "
-                           "before publish may state a spot-check rate")
-    return 0
+    from col4a1a2 import labels
+
+    unknown = sorted(p.name for p in st.labels_dir.glob("[!.]*") if schemas.model_for(p) is None)
+    if unknown:
+        raise RuntimeError(f"data/curated/labels/ has files with no schema ({', '.join(unknown)}); define one "
+                           "in schemas.py before publish may state a spot-check rate")
+    return len(labels.checked_keys(st) & keys)
 
 
 def gather(st: Settings, *, include_all: bool = False) -> Release:
@@ -157,7 +160,7 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
         + [c.get("written_at", "") for c in challenges.values()] + [a["written_at"] for a in answers.values()]
     return Release(evidence=evidence, variants=variants_mod.roll_up(evidence), literature=literature, data_as_of=max(stamps, default="")[:10],
                    include_all=include_all, n_extracted=n_extracted,
-                   n_spot_checked=_spot_checked(st), verdicts=verdicts)
+                   n_spot_checked=_spot_checked(st, {e["record_key"] for e in evidence}), verdicts=verdicts)
 
 
 def _blank_strings(row: dict, model) -> dict:

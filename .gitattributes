@@ -2,3 +2,4 @@
 # concatenation, which is always right for a log; the readers fold by
 # written_at, so line order never changes the result.
 data/curated/*.jsonl merge=union
+data/curated/labels/*.jsonl merge=union

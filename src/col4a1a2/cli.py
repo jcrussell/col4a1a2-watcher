@@ -1097,86 +1097,6 @@ def cmd_challenge(a: argparse.Namespace) -> int:
     return 0
 
 
-# ---------------------------------------------------------------- review
-
-# The spot-check sheet's columns, declared rather than derived from whatever the
-# first queued record happens to carry. The two CURATOR_ fields are left empty
-# for a human to fill, and are what `data/curated/gold/` is built from.
-REVIEW_COLUMNS = [
-    "pmid", "record_key", "citation", "gene", "as_written", "hgvs_c", "hgvs_p",
-    "n_probands", "n_families", "confidence", "flagged_because", "verdict",
-    "problem", "refuting_quote", "proposed_n_probands", "quote_1",
-    "CURATOR_VERDICT", "CURATOR_NOTE",
-]
-
-
-def cmd_review(a: argparse.Namespace) -> int:
-    """Write the human spot-check queue as JSONL, from both review signals; TSV on request."""
-    st: Settings = a.settings
-    snap = snapshot_dir(a.snapshot, st)
-    papers = {r["pmid"]: r for r in jsonl.read(snap / "papers.jsonl")}
-    rows = rows_mod.latest_extractions(st.extractions, st.extract_model, snapshot=snap.name)
-
-    from col4a1a2.extract.challenge import record_key
-    current = rows_mod.current_challenges(
-        jsonl.read_tolerant(st.curated_dir / "challenges.jsonl", what="challenges"), st.extract_model)
-    # The challenge that reviewed these records on this text, or none: matching
-    # on the PMID alone would attach verdicts about superseded records.
-    challenges = {r["pmid"]: c for r in rows if (c := rows_mod.challenge_for(r, current))}
-
-    def clean(v) -> str:
-        # Challenge output is free text that may contain separators, so
-        # collapse them rather than assume.
-        return " ".join(str(v or "").split()).replace("\t", " ")
-
-    out = []
-    for r in rows:
-        pmid = r["pmid"]
-        g = r.get("grounding") or {}
-        ch = challenges.get(pmid, {})
-        verdicts = {v["record_key"]: v for v in (ch.get("challenge") or {}).get("verdicts", [])}
-        for i, v in enumerate(r["extraction"].get("variants") or []):
-            key = record_key(pmid, i, v)
-            _verdict, reasons = rows_mod.record_review(key, v, g, ch or None)
-            vd = verdicts.get(key, {})
-            if not reasons:
-                continue
-            out.append({
-                "pmid": pmid, "record_key": key,
-                "citation": clean(papers.get(pmid, {}).get("citation")),
-                "gene": v["gene"], "as_written": clean(v["as_written"]),
-                "hgvs_c": v.get("hgvs_c") or "", "hgvs_p": v.get("hgvs_p") or "",
-                "n_probands": v["n_probands"], "n_families": v["n_families"],
-                "confidence": v["confidence"], "flagged_because": "+".join(reasons),
-                "verdict": vd.get("verdict", ""),
-                "problem": clean(vd.get("problem"))[:200],
-                "refuting_quote": clean(vd.get("refuting_quote"))[:300],
-                "proposed_n_probands": vd.get("proposed_n_probands") or "",
-                "quote_1": clean((v["evidence_quotes"] or [""])[0])[:300],
-                "CURATOR_VERDICT": "", "CURATOR_NOTE": "",
-            })
-    # Scoped to this snapshot's papers. Reading every challenge ever written
-    # would attribute corpus-wide counts to one snapshot.
-    in_snapshot = {r["pmid"] for r in rows}
-    missed = [(p, m) for p, c in challenges.items() if p in in_snapshot
-              for m in (c.get("report") or {}).get("missed_grounded", [])]
-    # JSONL is the artefact; it has a schema and nothing downstream parses TSV.
-    # Written even when empty -- a curator finding an empty queue and a curator
-    # finding no file are different situations.
-    path = snap / "review.jsonl"
-    jsonl.write(path, out)
-    print(f"{len(out)} records across {len({r['pmid'] for r in out})} papers -> {path}")
-    if a.tsv:
-        # An export for a human to read in a spreadsheet, produced on request.
-        jsonl.write_table(Path(a.tsv), REVIEW_COLUMNS, out, delimiter="\t")
-        print(f"  exported {a.tsv}")
-    if missed:
-        print(f"{len(missed)} grounded missed-variant reports across {len({p for p, _ in missed})} papers:")
-        for p, m in missed[:10]:
-            print(f"  {p}: {m[:70]}")
-    return 0
-
-
 # ---------------------------------------------------------------- ledger
 
 def cmd_ledger(a: argparse.Namespace) -> int:
@@ -1234,6 +1154,54 @@ def cmd_spend(a: argparse.Namespace) -> int:
           f"written before the archive began ({t['archive_starts'] or 'no archive yet'})")
     if t["unpriced"]:
         print(f"no price configured for {', '.join(t['unpriced'])}; their calls are not in the total")
+    return 0
+
+
+# ---------------------------------------------------------------- labels
+
+def cmd_labels(a: argparse.Namespace) -> int:
+    """A person's labels, through the review page: sample, export, import, score."""
+    from col4a1a2 import labels
+
+    st: Settings = a.settings
+    try:
+        if a.verb == "sample":
+            s = labels.sample(st, seed=a.seed)
+            print(f"{len(s['published'])} published and {len(s['unpublished'])} unpublished records queued; "
+                  f"{len(s['recall_pmids'])} papers to read in full -> {st.labels_dir / labels.SAMPLE}")
+        elif a.verb == "export":
+            c = labels.export(st, Path(a.out) if a.out else None)
+            print(f"{c.records} records and {c.papers} papers ({c.candidates} candidate strings) -> {c.path}")
+            print(f"{c.quotes - c.ungrounded} of {c.quotes} quotes shown with context; {c.ungrounded} could not be "
+                  f"placed in the text. {c.stale} queued items no longer current, left out.")
+        elif a.verb == "import":
+            got = labels.import_labels(st, Path(a.path))
+            print(f"{len(got.records)} record labels, {len(got.missed)} miss lists, {len(got.papers)} papers "
+                  f"appended to {st.labels_dir}; {got.unchanged} unchanged")
+        else:
+            res = labels.score(st)
+            if a.json:
+                print(json.dumps(res, indent=2))
+                return 0
+            for name, r in res["records"].items():
+                p = "n/a" if r["precision"] is None else f"{r['precision']:.1%}"
+                print(f"{name}: {r['reviewed']} of {r['queued']} reviewed across {r['papers']} papers; every field "
+                      f"right in {r['all_fields_correct']} ({p}, 95% {r['interval_95'][0]:.0%}-"
+                      f"{r['interval_95'][1]:.0%}); {r['unresolvable']} unresolvable")
+                for fld, n in r["field_correct"].items():
+                    print(f"    {fld}: {n} right")
+                print(f"    judgments: {r['judgments']}")
+            rc = res["recall"]
+            p = "n/a" if rc["recall"] is None else f"{rc['recall']:.1%}"
+            print(f"recall ({rc['scope']}): {rc['found']} found, {rc['missed_in_candidates']} missed inside "
+                  f"candidates, {rc['missed_outside_candidates']} outside; {p}; {rc['papers_done']} papers done, "
+                  f"{rc['papers_waiting']} waiting; challenge-reported misses that were real: "
+                  f"{rc['challenge_reports_real']}")
+            print(f"{res['stale_verdicts']} labels on records that have since changed; "
+                  f"{len(res['disagreements'])} field disagreements (--json lists them)")
+    except labels.LabelsError as e:
+        print(str(e), file=sys.stderr)
+        return 1
     return 0
 
 
@@ -1359,7 +1327,8 @@ def cmd_list(a: argparse.Namespace) -> int:
 # appends or race on a resume decision, and so `release build` never reads a log
 # another run is halfway through appending; read-only verbs skip it.
 WRITING_VERBS = frozenset({"papers fetch", "extractions run", "extractions import", "challenges run",
-                           "challenges import", "labels queue", "variants normalize", "release build"})
+                           "challenges import", "labels sample", "labels import", "variants normalize",
+                           "release build"})
 
 
 class LockHeld(RuntimeError):
@@ -1506,10 +1475,17 @@ def main(argv: list[str] | None = None) -> int:
     ic.add_argument("--served-model", required=True, help="the model that actually answered, e.g. claude-opus-5-5")
 
     labels = group("labels", "a person's labels of papers and records, the reference the model is measured against")
-    r = verb(labels, "labels", "queue", cmd_review, [common, snap_opt], "emit the human spot-check queue")
-    r.add_argument("--tsv", metavar="PATH",
-                   help="also export the queue as TSV for reading in a spreadsheet; "
-                        "the JSONL beside it is the artefact")
+    ls = verb(labels, "labels", "sample", cmd_labels, [common],
+              "draw the records and papers to review, once, with a recorded seed")
+    ls.add_argument("--seed", type=int, required=True, help="pick it before seeing any result")
+    le = verb(labels, "labels", "export", cmd_labels, [common],
+              "write the review page's data: records without Claude's counts, quotes with short context")
+    le.add_argument("--out", metavar="PATH", help="default data/review/labels-page.json (gitignored)")
+    li = verb(labels, "labels", "import", cmd_labels, [common],
+              "check the labels file the review page saved and append its rows")
+    li.add_argument("path", help="the labels file")
+    lsc = verb(labels, "labels", "score", cmd_labels, [common], "precision and recall against the labels")
+    lsc.add_argument("--json", action="store_true", help="the scores, with every disagreement, as JSON")
 
     variants = group("variants", "variants keyed on the reference transcript (normalized.jsonl)")
     nz = verb(variants, "variants", "normalize", cmd_normalize, [common],

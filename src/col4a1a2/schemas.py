@@ -29,9 +29,9 @@ against the real ones.
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 from col4a1a2.extract.schema import PaperExtraction
 from col4a1a2.ledger import DROPPED_AT, STAGES
@@ -447,12 +447,11 @@ class TriageLabels(Row):
 
 
 class ReviewRow(Row):
-    """One flagged record for a human to check.
+    """Legacy: one flagged record from the retired spot-check queue.
 
-    `CURATOR_VERDICT` and `CURATOR_NOTE` are the only fields a person fills, and
-    they are what `data/curated/gold/` would be built from. Nothing in the
-    pipeline depends on them being filled; while they are empty, no output may
-    claim a precision estimate.
+    The verb that wrote a snapshot's `review.jsonl` was replaced by `labels`,
+    and nothing reads these files. The model stays so the files older snapshots hold still
+    validate; it does not describe anything written today.
     """
 
     pmid: str
@@ -473,6 +472,202 @@ class ReviewRow(Row):
     quote_1: str = ""
     CURATOR_VERDICT: str = ""
     CURATOR_NOTE: str = ""
+
+
+# ------------------------------------------------------------------ labels
+
+JUDGMENTS = ("ok", "not_a_carrier_record", "duplicate", "unresolvable")
+# Free text a person types into a tracked file: a comment, never a passage.
+NOTE_MAX = 200
+
+
+class LabelSample(Row):
+    """What the person is asked to review, drawn once with a recorded seed.
+
+    `published` is every record the release held when drawn, in a seeded random
+    order, so a review stopped part way is still a random sample of it.
+    `unpublished` follows: records of the recall papers first, so recall is not
+    held back by the end of the queue, then figure-sourced ones, then the rest.
+    `recall_pmids` are papers read in full, stratified on whether Claude found
+    any record. `eligible` maps every extracted paper to the text hash it was
+    drawn from.
+    """
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    about: str = Field(alias="_about")
+    seed: int
+    published: list[str]
+    unpublished: list[str]
+    recall_pmids: list[str]
+    recall_strata: dict[str, list[str]]
+    eligible: dict[str, str]
+    written_at: str
+
+
+class RecordLabelRow(Row):
+    """A person's reading of one record, entered without seeing Claude's values.
+
+    Errors are not stored: `labels score` derives them by comparing these fields
+    with the record. `fields_digest` hashes the record's judged fields as shown,
+    since `record_key` leaves `phenotype_systems` out. The counts and phenotypes
+    are required only when the judgment is `ok`: for anything else there is no
+    carrier record for them to describe.
+    """
+
+    pmid: str
+    record_key: str
+    text_sha256: str
+    prompt_version: str
+    fields_digest: str
+    variant_ok: bool
+    hgvs_fix: str = Field(default="", max_length=NOTE_MAX)
+    n_probands: int | None = Field(default=None, ge=0)
+    n_families: int | None = Field(default=None, ge=0)
+    inh_de_novo_confirmed: int | None = Field(default=None, ge=0)
+    inh_inherited: int | None = Field(default=None, ge=0)
+    phenotype_systems: list[str] | None = None
+    same_family_as_prior_report: bool | None = None
+    judgment: Literal[JUDGMENTS]
+    note: str = Field(default="", max_length=NOTE_MAX)
+    annotated_at: str
+    written_at: str
+
+
+class LabelMiss(Row):
+    """A variant the person found that no record covers. `as_written` is the
+    designation as the text writes it, never a sentence; offsets are code
+    points, located by `labels import`, never typed."""
+
+    as_written: str = Field(max_length=120)
+    start: int
+    end: int
+    region: str
+    offered: bool   # one of the paper's candidates on the review page
+    reported: bool  # one the current challenge listed as missed
+
+
+class MissedLabelRow(Row):
+    """Every miss in one paper as of one labelling. The newest row per paper
+    wins, so a miss the person removes is removed here too."""
+
+    pmid: str
+    text_sha256: str
+    misses: list[LabelMiss]
+    n_reported: int  # distinct misses the challenge reported, to score how many were real
+    annotated_at: str
+    written_at: str
+
+
+class PaperLabelRow(Row):
+    """Whether a recall paper was read in full. Written after its misses, so a
+    paper is never marked reviewed with its misses unrecorded."""
+
+    pmid: str
+    text_sha256: str
+    complete: bool
+    note: str = Field(default="", max_length=NOTE_MAX)
+    annotated_at: str
+    written_at: str
+
+
+class PageQuote(Row):
+    quote: str
+    context: str = Field(description="The paragraph around the quote, at most about 1200 characters; "
+                                     "empty when the quote does not ground")
+
+
+class PageRecord(Row):
+    """One record to label. Claude's counts, inheritance and phenotypes are
+    deliberately absent: the person enters them blind."""
+
+    record_key: str
+    queue: Literal["published", "unpublished"]
+    position: int = Field(description="Index in the sample's queue, published records first")
+    pmid: str
+    citation: str
+    pmc_url: str
+    pubmed_url: str
+    gene: str
+    as_written: str
+    hgvs_c: str
+    hgvs_p: str
+    figure_sourced: bool
+    abstract_only: bool
+    quotes: list[PageQuote]
+
+
+class PagePaper(Row):
+    pmid: str
+    citation: str
+    pmc_url: str
+    pubmed_url: str
+    stratum: Literal["with_records", "without_records"]
+    record_keys: list[str]
+    candidates: list[str] = Field(description="Variant-like strings in the text that no record covers, "
+                                              "and the challenge's reported misses")
+
+
+class LabelsPage(Row):
+    """The review page's data, written by `labels export` to data/review/ (never
+    tracked: it holds evidence quotes with a paragraph of context each)."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    about: str = Field(alias="_about")
+    generated_from: str = Field(description="The sample's written_at")
+    phenotype_systems: list[str]
+    judgments: list[str]
+    records: list[PageRecord]
+    papers: list[PagePaper]
+
+
+def _aware_iso(v: str) -> str:
+    import datetime as dt
+
+    if dt.datetime.fromisoformat(v).tzinfo is None:
+        raise ValueError("needs a time zone, e.g. 2026-12-03T10:00:00Z")
+    return v
+
+
+# An ISO 8601 timestamp with a zone, kept as the string given; labels are
+# ordered by it, and a naive time cannot be compared with an aware one.
+AwareDatetimeStr = Annotated[str, AfterValidator(_aware_iso)]
+
+
+class LabelsFileRecord(Row):
+    """A person's entry for one record, as the review page saves it."""
+
+    record_key: str
+    judgment: Literal[JUDGMENTS]
+    variant_ok: bool
+    hgvs_fix: str = ""
+    n_probands: int | None = Field(default=None, ge=0)
+    n_families: int | None = Field(default=None, ge=0)
+    inh_de_novo_confirmed: int | None = Field(default=None, ge=0)
+    inh_inherited: int | None = Field(default=None, ge=0)
+    phenotype_systems: list[str] | None = None
+    same_family_as_prior_report: bool | None = None
+    note: str = ""
+    annotated_at: AwareDatetimeStr
+
+
+class LabelsFilePaper(Row):
+    """A person's reading of one recall paper, as the review page saves it."""
+
+    pmid: str
+    complete: bool
+    note: str = ""
+    misses: list[str] = []
+    annotated_at: AwareDatetimeStr
+
+
+class LabelsFile(Row):
+    """What the review page saves and `labels import` reads. An input, not a
+    file we write, so it has no entry in MODELS."""
+
+    records: list[LabelsFileRecord] = []
+    papers: list[LabelsFilePaper] = []
 
 
 class ApiResponse(Row):
@@ -686,7 +881,12 @@ MODELS: dict[str, type[BaseModel]] = {
     "variants.jsonl": VariantRow,
     "literature.jsonl": LiteratureRow,
     "datapackage.json": DataPackage,
-    "labels.json": TriageLabels,
+    "triage.json": TriageLabels,
+    "sample.json": LabelSample,
+    "record_labels.jsonl": RecordLabelRow,
+    "missed_labels.jsonl": MissedLabelRow,
+    "paper_labels.jsonl": PaperLabelRow,
+    "labels-page.json": LabelsPage,
 }
 
 

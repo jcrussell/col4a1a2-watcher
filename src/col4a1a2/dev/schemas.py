@@ -12,6 +12,7 @@ documentation.
 from __future__ import annotations
 
 import json
+from collections import Counter
 
 from col4a1a2 import schemas
 from col4a1a2.config import REPO
@@ -26,8 +27,15 @@ def build() -> dict[str, dict]:
     index: dict[str, dict] = {}
     # The response archive is one file per call, matched by suffix rather than name.
     named = sorted(schemas.MODELS.items()) + [(f"*{schemas.RESPONSE_SUFFIX}", schemas.ApiResponse)]
+    stems = Counter(name.rsplit(".", 1)[0] for name in schemas.MODELS)
     for name, model in named:
         stem = "response" if name.startswith("*") else name.rsplit(".", 1)[0]
+        # A document sharing its stem with a log (`triage.json`, `triage.jsonl`)
+        # keeps its extension, so neither schema overwrites the other.
+        if stems[stem] > 1 and not name.endswith(".jsonl"):
+            stem = name
+        if f"{stem}.schema.json" in files:
+            raise ValueError(f"two artefacts would share schemas/{stem}.schema.json")
         is_rows = name.endswith(".jsonl")
         doc = model.model_json_schema(by_alias=True)
         doc["title"] = model.__name__
