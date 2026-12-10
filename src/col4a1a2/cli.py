@@ -519,6 +519,13 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
             if tr.get("promoted_by"):
                 verdict["promoted_by"] = tr["promoted_by"]
             ledger.record_triage(m.pmid, verdict)
+    # After the candidate events: where each looked-up paper's first author
+    # is, derived offline from the metadata already in hand.
+    from col4a1a2 import affiliations
+
+    aff_counts = affiliations.record(
+        affiliations.AffiliationLog(st.affiliations),
+        ((m.pmid, m.affiliation, m.metadata_source) for m in by_pmid.values()), what="papers fetch")
     n_triaged = len(triaged)
     if a.limit:
         triaged = triaged[: a.limit]
@@ -581,6 +588,7 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
             "pmid": m.pmid, "pmcid": m.pmcid, "doi": m.doi, "title": m.title, "journal": m.journal,
             "first_pub_date": m.first_pub_date, "pub_year": m.pub_year,
             "author_string": m.author_string, "authors": m.authors, "affiliation": m.affiliation,
+            "author_affiliations": m.author_affiliations, "metadata_source": m.metadata_source,
             "abstract": m.abstract,
             "citation": citation(m),
             "is_open_access": m.is_open_access, "source": m.source,
@@ -652,6 +660,7 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
         "claude_spend_usd": round(meter.spent, 4),
         "budget_usd": a.budget_usd,
         "triage_deferred_by_budget": n_triage_deferred,
+        "affiliations": aff_counts,
         "network_requests": client.network_requests, "cache_hits": client.cache_hits,
         "rate_limiter_slept_s": round(client.limiter.slept_total, 1),
     }
@@ -970,6 +979,23 @@ def cmd_challenge(a: argparse.Namespace) -> int:
 
 # ---------------------------------------------------------------- ledger
 
+def cmd_affiliations(a: argparse.Namespace) -> int:
+    """Backfill first-author countries for ledger PMIDs from the snapshots, offline."""
+    from col4a1a2 import affiliations
+    from col4a1a2.ledger import fold_rows
+
+    st: Settings = a.settings
+    pmids = {r["pmid"] for r in fold_rows(jsonl.read_tolerant(st.curated_dir / "ledger.jsonl", what="ledger")).values()
+             if r.get("pmid")}
+    found = affiliations.snapshot_papers(st.snapshot_root, pmids)
+    counts = affiliations.record(affiliations.AffiliationLog(st.affiliations),
+                                 ((p, *found[p]) for p in sorted(found)), what="papers affiliations")
+    counts["ledger_pmids"] = len(pmids)
+    counts["not_in_a_snapshot"] = len(pmids - set(found))
+    print(json.dumps(counts, indent=2))
+    return 0
+
+
 def cmd_ledger(a: argparse.Namespace) -> int:
     """Report the denominator: everything we have ever considered."""
     st: Settings = a.settings
@@ -1153,8 +1179,8 @@ def cmd_list(a: argparse.Namespace) -> int:
 # Verbs that write. They take `Settings.lock_file` so two runs never interleave
 # appends or race on a resume decision, and so `release build` never reads a log
 # another run is halfway through appending; read-only verbs skip it.
-WRITING_VERBS = frozenset({"papers fetch", "extractions run", "challenges run", "variants normalize",
-                           "release build"})
+WRITING_VERBS = frozenset({"papers fetch", "papers affiliations", "extractions run", "challenges run",
+                           "variants normalize", "release build"})
 
 
 class LockHeld(RuntimeError):
@@ -1254,6 +1280,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="re-query every slice, including sealed ones")
     f.add_argument("--no-llm-triage", action="store_true",
                    help="use the keyword triage rule instead of the Haiku gate (offline / no API key)")
+    verb(papers, "papers", "affiliations", cmd_affiliations, [common],
+         "record each paper's first-author country from the snapshots already fetched (offline)")
     verb(papers, "papers", "list", cmd_list, [common, snap_opt],
          "list papers in a snapshot with triage flags (T=gene in title/abstract, C=clinical keyword, "
          "P=PubTator gene+variant, S=PubTator search hit)")

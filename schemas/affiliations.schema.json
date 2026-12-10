@@ -1,0 +1,63 @@
+{
+  "additionalProperties": false,
+  "description": "One row of affiliations.jsonl. Where a paper's first author is, derived from the first affiliation Europe PMC gives.",
+  "properties": {
+    "country": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Country"
+    },
+    "geo_version": {
+      "title": "Geo Version",
+      "type": "string"
+    },
+    "matched": {
+      "title": "Matched",
+      "type": "string"
+    },
+    "method": {
+      "enum": [
+        "alias",
+        "us_state",
+        "city",
+        "none"
+      ],
+      "title": "Method",
+      "type": "string"
+    },
+    "pmid": {
+      "title": "Pmid",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "resolved",
+        "unresolved",
+        "no_affiliation"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "written_at": {
+      "title": "Written At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "pmid",
+    "written_at",
+    "geo_version",
+    "country",
+    "matched",
+    "method",
+    "status"
+  ],
+  "title": "AffiliationRow",
+  "type": "object"
+}

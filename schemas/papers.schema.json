@@ -572,6 +572,16 @@
       "default": null,
       "title": "Affiliation"
     },
+    "author_affiliations": {
+      "items": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "title": "Author Affiliations",
+      "type": "array"
+    },
     "author_string": {
       "anyOf": [
         {
@@ -677,6 +687,18 @@
       ],
       "default": null,
       "title": "Journal"
+    },
+    "metadata_source": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Metadata Source"
     },
     "n_chars": {
       "default": 0,

@@ -283,6 +283,14 @@ class PaperRow(Row):
     author_string: str | None = None
     authors: list[str] = Field(default_factory=list)
     affiliation: str | None = None
+    # Per author, in author order: the raw strings, kept in the untracked
+    # snapshot only. What is tracked is the country derived from them
+    # (`affiliations.jsonl`).
+    author_affiliations: list[list[str]] = Field(default_factory=list)
+    # "europepmc" when a Europe PMC record supplied the metadata; otherwise it
+    # was filled in from the finding source and nothing below the title is
+    # known. Absent in snapshots written before it was recorded.
+    metadata_source: str | None = None
     abstract: str | None = None
     citation: str = ""
     is_open_access: bool = False
@@ -429,6 +437,9 @@ class ManifestRow(Row):
     claude_spend_usd: float | None = None
     budget_usd: float | None = None
     triage_deferred_by_budget: int | None = None
+    # First-author countries recorded this run: asked against resolved, and
+    # the papers whose metadata no lookup supplied.
+    affiliations: dict[str, int] | None = None
     full_text_failed: int | None = None
     network_requests: int = 0
     cache_hits: int = 0
@@ -969,6 +980,148 @@ class LiteratureRow(Row):
     n_records: int = Field(description="Evidence rows from this paper in this release")
 
 
+class AffiliationRow(Row):
+    """Where a paper's first author is, derived from the first affiliation Europe PMC gives.
+
+    Derived, never raw: the affiliation string stays in the untracked snapshot.
+    Keyed by (pmid, geo_version); the newest `written_at` per key wins.
+    """
+
+    pmid: str
+    written_at: str
+    geo_version: str
+    country: str | None
+    # The words that named the country, verbatim ("PR China", "CA"); nothing else of the string.
+    matched: str
+    method: Literal["alias", "us_state", "city", "none"]
+    status: Literal["resolved", "unresolved", "no_affiliation"]
+
+
+class FunnelPart(Row):
+    """One labelled count: a part of a stage, or a line of a breakdown."""
+
+    id: str
+    label: str
+    n: int
+    note: str = ""
+
+
+class FunnelExample(Row):
+    """One paper chosen by a fixed rule to show a branch, and what came of it."""
+
+    identity: str
+    pmid: str = ""
+    title: str
+    citation: str = ""
+    branch: str
+    # The triage model's own reason, verbatim. Never parsed or categorized.
+    model_said: str | None = None
+    outcome: str
+
+
+class FunnelStage(Row):
+    """One step of the main funnel, in papers; `parts` add up to `n`.
+    `base` is what its bar is measured against (papers found)."""
+
+    id: str
+    label: str
+    what: str
+    unit: Literal["papers"]
+    n: int
+    base: int
+    parts: list[FunnelPart]
+    notes: list[str]
+
+
+class FunnelBreakdown(Row):
+    """A finer count behind the funnel, shown in the details: labelled counts, not a partition."""
+
+    id: str
+    label: str
+    parts: list[FunnelPart]
+    notes: list[str]
+
+
+class FunnelYield(Row):
+    """Of the extracted papers that came one way in, how many yielded records."""
+
+    id: str
+    label: str
+    extracted: int
+    with_records: int
+    with_confident: int
+
+
+class HeldBack(Row):
+    """Why records stay out of the release. A record can have several reasons;
+    `sole` is how many have only this one."""
+
+    reason: str
+    records: int
+    sole: int
+
+
+class FunnelDoc(Row):
+    """The pipeline as counts: every stage a paper or a record passes, from tracked files alone."""
+
+    version: str
+    data_as_of: str
+    notice: str
+    stages: list[FunnelStage]
+    breakdowns: list[FunnelBreakdown]
+    yield_by_branch: list[FunnelYield]
+    # Kept papers not yet extracted, which the yield tables do not count.
+    yield_pending: int
+    yield_by_read: list[FunnelYield]
+    held_back: list[HeldBack]
+    examples: list[FunnelExample]
+
+
+class GeoSet(Row):
+    """One set of papers by first-author country. `n_asked` = resolved + unresolved + no affiliation."""
+
+    set: Literal["published", "extracted", "candidates"]
+    label: str
+    what: str
+    n_papers: int
+    n_asked: int
+    n_resolved: int
+    n_unresolved: int
+    n_no_affiliation: int
+    n_not_looked_up: int
+    bins: list[int]  # lower bounds of the map's classes
+    counts: dict[str, int]  # ISO alpha-2 -> papers
+
+
+class GeographyDoc(Row):
+    """Where the papers come from: first-author countries, machine-assigned and not hand-checked."""
+
+    version: str
+    data_as_of: str
+    notice: str
+    accuracy: str
+    borders: str
+    geo_version: str
+    unit: str
+    names: dict[str, str]
+    sets: list[GeoSet]
+
+
+class WorldCountry(Row):
+    iso: str | None  # ISO alpha-2, or None for a feature drawn with no data
+    name: str  # Natural Earth's name
+    d: str  # SVG path data, projected
+
+
+class WorldMap(Row):
+    """Country outlines projected once at vendoring time (`col4a1a2-dev worldmap`); the build only reads them."""
+
+    source: str
+    projection: str
+    viewbox: list[float]
+    countries: list[WorldCountry]
+
+
 class DataPackage(Loose):
     """A Frictionless Data Package descriptor for a release."""
 
@@ -1006,6 +1159,10 @@ MODELS: dict[str, type[BaseModel]] = {
     "variants.jsonl": VariantRow,
     "literature.jsonl": LiteratureRow,
     "datapackage.json": DataPackage,
+    "funnel.json": FunnelDoc,
+    "geography.json": GeographyDoc,
+    "affiliations.jsonl": AffiliationRow,
+    "world-110m.json": WorldMap,
     "triage.json": TriageLabels,
     "sample.json": LabelSample,
     "record_labels.jsonl": RecordLabelRow,

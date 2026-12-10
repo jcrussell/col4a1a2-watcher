@@ -142,7 +142,11 @@ def body(rel, data: Path) -> str:
                 'column and type as a <a href="https://specs.frictionlessdata.io/data-package/">Frictionless Data '
                 "Package</a>."),
                ('<a href="data/README.txt"><strong>README.txt</strong></a> carries the notice and licence with the '
-                "files.")])))
+                "files."),
+               ('<a href="data/funnel.json"><strong>funnel.json</strong></a> is every stage of the pipeline as '
+                'counts, the numbers on the <a href="pipeline.html">Pipeline</a> page.'),
+               ('<a href="data/geography.json"><strong>geography.json</strong></a> counts papers by the first '
+                "author's country, assigned by machine from the affiliation text and not checked by a person.")])))
 
     repo = f' (<a href="{escape(__repository__)}">GitHub</a>)' if __repository__ else ""
     parts.append(_section(

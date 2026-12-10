@@ -11,8 +11,11 @@ Tracked files (always):
 - every line parses and validates; no torn last line;
 - keyed caches carry no byte-identical duplicate rows (a re-run with
   `--no-llm-cache` is a same-key row with a newer `written_at`, and allowed);
-- foreign keys: triage, challenge and label PMIDs are ledger identities, and
-  every paper the ledger calls challenged has a current challenge row;
+- foreign keys: triage, challenge, affiliation and label PMIDs are ledger
+  identities, and every paper the ledger calls challenged has a current
+  challenge row;
+- a derived affiliation row that repeats the row before it for its key is a
+  WARN: the writer appends only on change;
 - append-only: each log extends its `HEAD` version byte for byte, unless
   `COL4A1A2_ALLOW_REWRITE=1` declares a migration, and even then no ledger
   identity and no triage verdict may disappear;
@@ -45,10 +48,9 @@ from col4a1a2 import jsonl, schemas
 from col4a1a2.config import Settings
 from col4a1a2.extract import rows as rows_mod
 
+LABEL_LOGS = ("labels/record_labels.jsonl", "labels/missed_labels.jsonl", "labels/paper_labels.jsonl")
 APPEND_ONLY = ("ledger.jsonl", "triage.jsonl", "figures.jsonl", "challenges.jsonl", "discovery.jsonl",
-               "extractions.jsonl", "normalized.jsonl",
-               "labels/record_labels.jsonl", "labels/missed_labels.jsonl", "labels/paper_labels.jsonl")
-LABEL_LOGS = APPEND_ONLY[-3:]
+               "extractions.jsonl", "normalized.jsonl", "affiliations.jsonl", *LABEL_LOGS)
 TRIAGE_LABELS = "labels/triage.json"
 ALLOW_REWRITE = "COL4A1A2_ALLOW_REWRITE"
 
@@ -128,8 +130,10 @@ class Checker:
         self.duplicates(cur / "figures.jsonl", data["figures.jsonl"])
         self.duplicates(cur / "challenges.jsonl", data["challenges.jsonl"])
         self.duplicates(cur / "normalized.jsonl", data["normalized.jsonl"])
+        self.duplicates(cur / "affiliations.jsonl", data["affiliations.jsonl"])
+        self.no_op_appends(cur / "affiliations.jsonl", data["affiliations.jsonl"])
 
-        for name in ("triage.jsonl", "challenges.jsonl"):
+        for name in ("triage.jsonl", "challenges.jsonl", "affiliations.jsonl"):
             orphans = sorted({r["pmid"] for r in data[name]} - identities)
             if orphans:
                 self.add("ERROR", "dangling-pmid", cur / name,
@@ -186,6 +190,19 @@ class Checker:
         dup = sum(n - 1 for n in counts.values() if n > 1)
         if dup:
             self.add("WARN", "duplicate-row", path, f"{dup} byte-identical duplicate rows (an accidental re-append?)")
+
+    def no_op_appends(self, path: Path, rows: list[dict]) -> None:
+        """A derived row repeating the one before it for its key: the writer should have skipped it."""
+        from col4a1a2.affiliations import CONTENT
+
+        last: dict[tuple, tuple] = {}
+        n = 0
+        for r in sorted(rows, key=lambda r: r.get("written_at", "")):
+            key, content = (r["pmid"], r["geo_version"]), tuple(r.get(k) for k in CONTENT)
+            n += last.get(key) == content
+            last[key] = content
+        if n:
+            self.add("WARN", "no-op-append", path, f"{n} rows repeat the row before them for the same key")
 
     def current_challenges(self, rows: list[dict]) -> dict[str, dict]:
         """The newest current challenge per PMID, by the shared rule in `extract.rows`."""

@@ -158,6 +158,11 @@ class Settings:
         return self.curated_dir / "normalized.jsonl"
 
     @property
+    def affiliations(self) -> Path:
+        """Derived first-author countries, one row per (pmid, resolver version)."""
+        return self.curated_dir / "affiliations.jsonl"
+
+    @property
     def figure_cache(self) -> Path:
         return self.curated_dir / "figures.jsonl"
 

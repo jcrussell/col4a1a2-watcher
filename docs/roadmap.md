@@ -20,6 +20,8 @@ In place:
 
 - `release build`: confident evidence and the literature table as CSV, JSON Lines and a datapackage, plus a static site, built and deployed by CI from tracked files.
 
+- The Pipeline page: every filter with this release's counts, yields per triage branch and per read type (`data/funnel.json`, which also carries examples chosen by rule); and where the papers come from, by first author's country (`data/geography.json`). The affiliation backfill waits for the current fetch to finish.
+
 - `variants normalize`: every extracted variant keyed on the reference transcript through Ensembl VEP, with the disagreements between a paper's coding and protein changes flagged.
 
 - The per-variant table: records grouped on the normalized key, proband and family counts as a range from full overlap to independence, population screens and reviews counted apart.

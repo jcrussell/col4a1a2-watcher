@@ -7,7 +7,7 @@ import re
 import pytest
 from conftest import make_challenge_row, make_extraction_row, make_settings, make_triage_row, make_variant
 
-from col4a1a2 import jsonl, publish, schemas
+from col4a1a2 import geo, jsonl, publish, schemas
 from col4a1a2.extract.challenge import record_key
 from col4a1a2.extract.rows import records_digest_for
 from col4a1a2.ledger import Ledger
@@ -110,7 +110,8 @@ def test_every_output_carries_the_notice(world, tmp_path):
     rel = publish.gather(st)
     written = publish.write(rel, tmp_path / "s")
     pkg = json.loads((tmp_path / "s" / "data" / "datapackage.json").read_text())
-    pages = [(tmp_path / "s" / n).read_text() for n in ("index.html", "data.html", "downloads.html")]
+    pages = [(tmp_path / "s" / n).read_text() for n in ("index.html", "data.html", "pipeline.html",
+                                                         "downloads.html")]
     readme = (tmp_path / "s" / "data" / "README.txt").read_text()
     # Every table is shipped beside the README that carries the notice.
     assert all(p.parent == tmp_path / "s" / "data" for p in written if p.suffix in (".csv", ".jsonl"))
@@ -129,11 +130,13 @@ def test_every_output_carries_the_notice(world, tmp_path):
 def test_the_page_makes_no_requests_elsewhere(world, tmp_path):
     st, _ = world
     publish.write(publish.gather(st), tmp_path / "s")
-    for name in ("index.html", "data.html"):
+    for name in ("index.html", "data.html", "pipeline.html"):
         html = (tmp_path / "s" / name).read_text()
         hosts = set(re.findall(r'(?:src|href)="(https?://[^/"]+)', html))
-        # Links, not requests: the licence and the repository. Nothing is loaded from elsewhere.
-        assert hosts <= {"https://creativecommons.org", "https://github.com"}, (name, hosts)
+        assert not re.findall(r'src="https?://', html), name
+        # Links, not requests: the licence, the repository and PubMed. Nothing is loaded from elsewhere.
+        assert hosts <= {"https://creativecommons.org", "https://github.com",
+                         "https://pubmed.ncbi.nlm.nih.gov"}, (name, hosts)
         assert "<script src" not in html and "<link" not in html, name
         assert "@@" not in html.split('id="data-json">')[0], f"{name}: an unfilled placeholder"
 
@@ -304,3 +307,217 @@ def test_status_agrees_with_the_release_and_counts_what_holds_records_back(world
 
     jsonl.append(st.extractions, {**jsonl.read(st.extractions)[0], "requested_model": "other-model"})
     assert status.tables(st)["comparison rows, never counted"][1] == [["other-model", 1, 0]]
+
+
+# ---------------------------------------------------------------- the funnel
+
+def _stage(rel, id_):
+    return next(s for s in rel.funnel["stages"] if s["id"] == id_)
+
+
+def _parts(stage):
+    return {p["id"]: p["n"] for p in stage["parts"]}
+
+
+def _breakdown(rel, id_):
+    return {p["id"]: p["n"] for p in next(b for b in rel.funnel["breakdowns"] if b["id"] == id_)["parts"]}
+
+
+def test_funnel_counts_match_the_release(world):
+    st, _ = world
+    rel = publish.gather(st)
+    assert _stage(rel, "found")["n"] == len(rel.literature) == 4
+    assert [s["id"] for s in rel.funnel["stages"]] == ["found", "read", "published"]
+    triage = _breakdown(rel, "triage")
+    assert triage["assessed"] - triage["not_relevant"] == sum(1 for r in rel.literature if r["gate_kept"]) == 3
+    assert triage["not_relevant"] == 1
+    assert _stage(rel, "read")["n"] == 2 and _breakdown(rel, "extraction")["pending"] == 1
+    assert _stage(rel, "published")["n"] == len({e["pmid"] for e in rel.evidence}) == 1
+    assert _stage(rel, "published")["what"] == "Papers with at least one record that survived review: 1 record in all."
+    assert "reported a carrier (5 records)" in _stage(rel, "published")["notes"][0]
+    assert f"name {len(rel.variants)} variant" in _stage(rel, "published")["notes"][1]
+    assert {s["base"] for s in rel.funnel["stages"]} == {4}, "one base for papers"
+    for s in rel.funnel["stages"]:
+        if s["parts"]:
+            assert sum(p["n"] for p in s["parts"]) == s["n"], f"{s['id']}: parts partition the stage"
+    held = {h["reason"]: (h["records"], h["sole"]) for h in rel.funnel["held_back"]}
+    assert held == {"disputed": (1, 1), "low-confidence": (1, 1), "unverifiable": (1, 1), "not reviewed": (1, 1)}
+    assert publish.gather(st, include_all=True).funnel["held_back"] == rel.funnel["held_back"], \
+        "what holds records back does not depend on what the release shows"
+
+
+def test_the_extracted_branch_is_not_nested_in_kept(world):
+    """A paper read under an earlier rule, which today's rule drops, is extracted but not kept."""
+    st, _ = world
+    row = make_extraction_row("5", variants=[make_variant(as_written="c.5G>A")])
+    jsonl.append(st.extractions, row)
+    led = Ledger(st.curated_dir / "ledger.jsonl")
+    led.record_candidate(pmid="5", doi=None, title="Paper 5", journal="J", first_pub_date="2026-05-01",
+                         is_open_access=True, has_pmcid=True, found_by={"europepmc"})
+    led.record_triage("5", {"keep": False, "llm_keep": False, "llm_reason": "r",
+                            "pubtator_gene_linked_variant": False})
+    led.record(identity="5", stage="extracted", text_sha256=row["text_sha256"],
+               prompt_version=row["prompt_version"], requested_model=row["requested_model"], attempts=0)
+    rel = publish.gather(st)
+    assert _stage(rel, "read")["n"] == 3, "read can exceed what today's rule keeps"
+    assert _breakdown(rel, "extraction") == {"kept": 2, "earlier_rule": 1, "pending": 1, "wedged": 0}
+    assert ("2 of those have been read and 1 is waiting; another 1 was read because an earlier version of triage "
+            "kept it.") in _stage(rel, "read")["notes"][0]
+    assert {y["id"]: y["extracted"] for y in rel.funnel["yield_by_branch"]} == {"model": 2, "earlier_rule": 1}
+    assert rel.funnel["yield_pending"] == 1
+    assert [e["identity"] for e in rel.funnel["examples"] if e["branch"] == "earlier_rule"] == ["5"]
+
+
+def test_wedged_counts_only_papers_never_extracted(world):
+    """A paper that failed three times and was later extracted is not set aside."""
+    st, _ = world
+    led = Ledger(st.curated_dir / "ledger.jsonl")
+    for r in jsonl.read(st.extractions):
+        led.record(identity=r["pmid"], stage="extracted", text_sha256=r["text_sha256"],
+                   prompt_version=r["prompt_version"], requested_model=r["requested_model"], attempts=3)
+    assert _breakdown(publish.gather(st), "extraction")["wedged"] == 0
+    led.record(identity="3", stage="fetched", text_sha256="0" * 64, last_error="ValueError", attempts=3)
+    assert _breakdown(publish.gather(st), "extraction")["wedged"] == 1
+
+
+def test_a_keep_with_no_model_verdict_is_the_keyword_rule(world):
+    st, _ = world
+    led = Ledger(st.curated_dir / "ledger.jsonl")
+    led.record_candidate(pmid="6", doi=None, title="Paper 6", journal="J", first_pub_date="2026-05-01",
+                         is_open_access=True, has_pmcid=True, found_by={"europepmc"})
+    led.record_triage("6", {"keep": True, "llm_keep": None, "llm_reason": None,
+                            "pubtator_gene_linked_variant": False})
+    rel = publish.gather(st)
+    assert _breakdown(rel, "triage")["keyword"] == 1
+    assert "kept 4: 3 on the model's judgment, 1 by the keyword rule" in _stage(rel, "read")["notes"][0]
+    ex = next(e for e in rel.funnel["examples"] if e["branch"] == "keyword")
+    assert ex["identity"] == "6" and ex["model_said"] is None
+
+
+def test_examples_are_deterministic_and_quote_the_model_verbatim(world, tmp_path):
+    st, _ = world
+    led = Ledger(st.curated_dir / "ledger.jsonl")
+    said = 'Not about carriers <script>alert("x")</script> & so on'
+    for pmid, date in (("7", "2026-09-01"), ("8", "2026-09-01"), ("9", "2025-01-01")):
+        led.record_candidate(pmid=pmid, doi=None, title=f"Paper {pmid}", journal="J", first_pub_date=date,
+                             is_open_access=True, has_pmcid=True, found_by={"pubtator"})
+        led.record_triage(pmid, {"keep": False, "llm_keep": False, "llm_reason": said,
+                                 "pubtator_gene_linked_variant": False})
+    rel = publish.gather(st)
+    drop = next(e for e in rel.funnel["examples"] if e["branch"] == "not_relevant")
+    assert drop["identity"] == "7", "newest first, ties by identity"
+    assert drop["model_said"] == said, "the model's words, untouched"
+    assert publish.gather(st).funnel == rel.funnel
+
+
+def test_steps_names_every_source_and_what_was_read(world):
+    st, _ = world
+    rel = publish.gather(st)
+    text = publish.steps(rel)
+    assert "Europe PMC, PubTator and ClinVar" in text
+    assert "with open full text" not in text, "abstract-only papers are read too"
+    assert "reads 2 papers, 2 from a text fetched before its kind was recorded" in text
+    led = Ledger(st.curated_dir / "ledger.jsonl")
+    for r in jsonl.read(st.extractions):
+        led.record(identity=r["pmid"], stage="fetched", text_sha256=r["text_sha256"],
+                   abstract_only=r["pmid"] == "2", has_abstract=True)
+    text = publish.steps(publish.gather(st))
+    assert "reads 2 papers, 1 in full with supplements and figures and 1 from the abstract alone" in text
+
+
+def test_funnel_json_validates_and_carries_the_notice(world, tmp_path):
+    st, _ = world
+    rel = publish.gather(st)
+    written = publish.write(rel, tmp_path / "s")
+    path = tmp_path / "s" / "data" / "funnel.json"
+    assert path in written
+    doc = json.loads(path.read_text())
+    schemas.validate(path, doc)
+    assert doc == rel.funnel and "Machine-extracted" in doc["notice"] and "not clinical advice" in doc["notice"]
+    pkg = json.loads((tmp_path / "s" / "data" / "datapackage.json").read_text())
+    assert pkg["profile"] == "data-package"
+    assert all(r.get("profile") == "tabular-data-resource" for r in pkg["resources"] if r["format"] == "csv")
+    assert all("profile" not in r for r in pkg["resources"] if r["format"] == "json")
+    res = next(r for r in pkg["resources"] if r["name"] == "funnel")
+    assert res["path"] == "funnel.json" and "not clinical advice" in res["description"]
+    assert any("ClinVar" in s["title"] for s in pkg["sources"])
+    assert "funnel.json" in (tmp_path / "s" / "data" / "README.txt").read_text()
+
+
+def test_the_pipeline_page_carries_no_model_words_or_titles(world, tmp_path):
+    st, _ = world
+    led = Ledger(st.curated_dir / "ledger.jsonl")
+    said = 'Not about carriers <script>alert("x")</script> & so on'
+    led.record_candidate(pmid="7", doi=None, title="A <b>bold</b> title", journal="J", first_pub_date="2026-09-01",
+                         is_open_access=True, has_pmcid=True, found_by={"pubtator"})
+    led.record_triage("7", {"keep": False, "llm_keep": False, "llm_reason": said,
+                            "pubtator_gene_linked_variant": False})
+    publish.write(publish.gather(st), tmp_path / "s")
+    html = (tmp_path / "s" / "pipeline.html").read_text()
+    assert "<script>alert" not in html and "A <b>bold" not in html
+    assert "Not about carriers" not in html and "bold</b> title" not in html, \
+        "examples live in funnel.json; the page prints counts only"
+    assert 'aria-current="page">Pipeline' in html and 'href="pipeline.html"' in (tmp_path / "s" / "index.html").read_text()
+    for stage in ("found", "read", "published"):
+        assert f'id="stage-{stage}"' in html
+    assert 'id="stage-variants"' not in html, "variants are a note on Published, not a step"
+    assert '<details class="details" id="details"><summary>The details</summary>' in html
+    terms = re.findall(r"<dt>(\w+)</dt>", html)
+    assert terms == ["Paper", "Carrier", "Record", "Variant"], "the terms are a table, as on Downloads"
+    assert html.count('class="stack funnel-stack"') == 1 and html.count('class="stack') == 1, \
+        "the funnel is one stacked bar, drawn once"
+    segs = re.findall(r'data-step="(\w+)" data-rank="(\d)" style="width:', html)
+    assert segs == [("published", "2"), ("read", "1"), ("found", "0")], "segments run innermost first"
+    buttons = re.findall(r'data-set="(\w+)" aria-pressed="(\w+)"', html)
+    assert buttons == [("published", "true"), ("extracted", "false"), ("candidates", "false")], \
+        "the map's buttons run little to big, as the bar does, opening on Published"
+    assert "<table class=\"stacked\"" not in html, "no per-country table"
+
+
+def test_a_country_label_carries_its_whole_funnel():
+    from col4a1a2.publish.pipeline import country_line
+    assert country_line("China", 800, 84, 24) == "China: 800 found, 84 read by Claude, 24 in the dataset"
+    assert country_line("Fiji", 0, 0, 0) == "Fiji: no papers placed here"
+
+
+def test_geography_counts_first_author_countries_and_what_was_not_placed(world, tmp_path):
+    st, _ = world
+    led = Ledger(st.curated_dir / "ledger.jsonl")
+    led.record_candidate(pmid="6", doi=None, title="Paper 6", journal="J", first_pub_date="2026-06-01",
+                         is_open_access=True, has_pmcid=True, found_by={"europepmc"})
+    for pmid, country, status in (("1", "SG", "resolved"), ("2", "DE", "resolved"), ("3", None, "unresolved"),
+                                  ("4", None, "no_affiliation")):
+        jsonl.append(st.affiliations, {"pmid": pmid, "written_at": "2999-01-01T00:00:00+00:00", "geo_version": geo.GEO_RESOLVER_VERSION,
+                                       "country": country, "matched": "x" if country else "",
+                                       "method": "alias" if country else "none", "status": status})
+    rel = publish.gather(st)
+    sets = {s["set"]: s for s in rel.geography["sets"]}
+    assert sets["published"]["counts"] == {"SG": 1} and sets["published"]["n_papers"] == 1
+    assert sets["extracted"]["counts"] == {"DE": 1, "SG": 1}
+    assert list(sets) == ["candidates", "extracted", "published"], "the funnel's paper steps in its order"
+    assert sets["extracted"]["label"] == "Read by Claude"
+    c = sets["candidates"]
+    assert f"(5 of the {len(rel.literature)} found; only these can have an affiliation)" in c["what"]
+    assert (c["n_papers"], c["n_resolved"], c["n_unresolved"], c["n_no_affiliation"], c["n_not_looked_up"]) == \
+        (5, 2, 1, 1, 1), "a paper with no row was not looked up, never 'no affiliation'"
+    assert rel.data_as_of == "2999-01-01", "the derived log dates the release"
+    written = publish.write(rel, tmp_path / "s")
+    path = tmp_path / "s" / "data" / "geography.json"
+    assert path in written
+    doc = json.loads(path.read_text())
+    schemas.validate(path, doc)
+    assert "not been checked by a person" in doc["accuracy"] and "not clinical advice" in doc["notice"]
+    html = (tmp_path / "s" / "pipeline.html").read_text()
+    assert "Where the papers come from" in html and "imply no position" in html
+    assert "Too small to draw at this scale, papers found: Singapore" in html, "Singapore has no shape at 110m and is listed, not lost"
+    assert 'data-iso="DE" data-name="Germany" class="b0"' in html and 'data-iso="SG"' not in html, "published draws SG's count only"
+    pkg = json.loads((tmp_path / "s" / "data" / "datapackage.json").read_text())
+    assert {"funnel", "geography"} <= {r["name"] for r in pkg["resources"]}
+
+
+def test_map_bins_are_round_and_increasing():
+    from col4a1a2.publish.geography import bins
+
+    assert bins(1) == [1]
+    assert bins(30) == [1, 2, 5, 10, 20]
+    assert bins(800) == [1, 5, 20, 50, 200]

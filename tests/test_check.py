@@ -206,3 +206,26 @@ def test_a_label_on_a_record_that_changed_is_a_warning(world):
         "variant_ok": True, "judgment": "unresolvable", "annotated_at": "2026-12-01T00:00:00+00:00",
         "written_at": "2026-12-01T00:00:01+00:00"})
     assert ("WARN", "stale-label") in _codes(st, repo, allow_rewrite=False)
+
+
+def _aff(pmid="1", **over):
+    return {"pmid": pmid, "written_at": "2026-11-01T00:00:00+00:00", "geo_version": "1", "country": "ES",
+            "matched": "Spain", "method": "alias", "status": "resolved", **over}
+
+
+def test_check_covers_affiliations(world):
+    from col4a1a2.check import APPEND_ONLY, LABEL_LOGS
+
+    st, repo, _ = world
+    assert "affiliations.jsonl" in APPEND_ONLY and set(LABEL_LOGS) <= set(APPEND_ONLY)
+    path = st.curated_dir / "affiliations.jsonl"
+    jsonl.append(path, _aff())
+    assert _errors(st, repo, allow_rewrite=False) == set()
+    jsonl.append(path, _aff(written_at="2026-11-02T00:00:00+00:00"))
+    assert ("WARN", "no-op-append") in _codes(st, repo, allow_rewrite=False)
+    jsonl.append(path, _aff("999"))
+    assert "dangling-pmid" in _errors(st, repo, allow_rewrite=False)
+    _git(repo, "add", "data/curated")
+    _commit(repo, "affiliations")
+    jsonl.write(path, [_aff()])
+    assert "rewritten-log" in _errors(st, repo, allow_rewrite=False)

@@ -1,0 +1,69 @@
+{
+  "$defs": {
+    "WorldCountry": {
+      "additionalProperties": false,
+      "properties": {
+        "d": {
+          "title": "D",
+          "type": "string"
+        },
+        "iso": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Iso"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "iso",
+        "name",
+        "d"
+      ],
+      "title": "WorldCountry",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The whole document world-110m.json. Country outlines projected once at vendoring time (`col4a1a2-dev worldmap`); the build only reads them.",
+  "properties": {
+    "countries": {
+      "items": {
+        "$ref": "#/$defs/WorldCountry"
+      },
+      "title": "Countries",
+      "type": "array"
+    },
+    "projection": {
+      "title": "Projection",
+      "type": "string"
+    },
+    "source": {
+      "title": "Source",
+      "type": "string"
+    },
+    "viewbox": {
+      "items": {
+        "type": "number"
+      },
+      "title": "Viewbox",
+      "type": "array"
+    }
+  },
+  "required": [
+    "source",
+    "projection",
+    "viewbox",
+    "countries"
+  ],
+  "title": "WorldMap",
+  "type": "object"
+}

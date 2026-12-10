@@ -18,7 +18,7 @@ inspecting the data, and CI never passes it.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from col4a1a2 import __repository__, __version__, jsonl, normalize, schemas
@@ -26,7 +26,9 @@ from col4a1a2.config import Settings
 from col4a1a2.extract import rows as rows_mod
 from col4a1a2.extract.challenge import record_key
 from col4a1a2.extract.schema import PHENOTYPE_SYSTEMS, VARIANT_TYPES
-from col4a1a2.ledger import STATUS_MEANINGS, fetched_texts, fold_rows, paper_status
+from col4a1a2.ledger import STATUS_MEANINGS, fetched_texts, fold_rows, paper_status, read_kind
+from col4a1a2.publish import funnel as funnel_mod
+from col4a1a2.publish import geography as geography_mod
 from col4a1a2.publish import variants as variants_mod
 
 LICENSE = {"name": "CC-BY-4.0", "path": "https://creativecommons.org/licenses/by/4.0/",
@@ -57,6 +59,13 @@ class Release:
     n_extracted: int
     n_spot_checked: int
     verdicts: dict[str, int]
+    # Every current record's review, released or not: (pmid, verdict, flags).
+    # The funnel and `status` count what holds records back from these.
+    reviews: list[dict] = field(default_factory=list)
+    # What each extracted paper's text was (`ledger.read_kind`), by PMID.
+    reads: dict[str, str] = field(default_factory=dict)
+    funnel: dict = field(default_factory=dict)
+    geography: dict = field(default_factory=dict)
 
     def selection(self) -> str:
         if self.include_all:
@@ -105,14 +114,20 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
     challenges = rows_mod.current_challenges(
         jsonl.read_tolerant(st.curated_dir / "challenges.jsonl", what="challenges"), st.extract_model)
     answers = normalize.load_answers(st.normalized)
+    from col4a1a2.affiliations import AffiliationLog
+
+    countries = AffiliationLog(st.affiliations).current()
 
     evidence: list[dict] = []
     verdicts: dict[str, int] = {}
+    reviews: list[dict] = []
+    reads: dict[str, str] = {}
     n_extracted = 0
     for r in extractions:
         meta = fold.get(r["pmid"], {})
         facts = texts.get((r["pmid"], r["text_sha256"])) or {}
-        title_only = bool(facts.get("abstract_only")) and facts.get("has_abstract") is False
+        reads[r["pmid"]] = read_kind(facts)
+        title_only = reads[r["pmid"]] == "title"
         challenge = rows_mod.challenge_for(r, challenges)
         verdict_by_key = {v.get("record_key"): v for v in (challenge or {}).get("challenge", {}).get("verdicts", [])}
         g = r.get("grounding") or {}
@@ -122,6 +137,7 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
             key = record_key(r["pmid"], i, v)
             verdict, flags = rows_mod.record_review(key, v, g, challenge, title_only=title_only)
             verdicts[verdict] = verdicts.get(verdict, 0) + 1
+            reviews.append({"pmid": r["pmid"], "verdict": verdict, "flags": flags})
             if not include_all and not rows_mod.is_confident(verdict, flags):
                 continue
             row = {f: v.get(f) for f in EVIDENCE_COLUMNS if f in v}
@@ -157,10 +173,16 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
     # Every input that can change a released row dates the release: a commit
     # that only adds challenges changes which records are confident.
     stamps = [r.get("written_at", "") for r in ledger_rows] + [r["written_at"] for r in extractions] \
-        + [c.get("written_at", "") for c in challenges.values()] + [a["written_at"] for a in answers.values()]
-    return Release(evidence=evidence, variants=variants_mod.roll_up(evidence), literature=literature, data_as_of=max(stamps, default="")[:10],
-                   include_all=include_all, n_extracted=n_extracted,
-                   n_spot_checked=_spot_checked(st, {e["record_key"] for e in evidence}), verdicts=verdicts)
+        + [c.get("written_at", "") for c in challenges.values()] + [a["written_at"] for a in answers.values()] \
+        + [r["written_at"] for r in countries.values()]
+    rel = Release(evidence=evidence, variants=variants_mod.roll_up(evidence), literature=literature,
+                  data_as_of=max(stamps, default="")[:10], include_all=include_all, n_extracted=n_extracted,
+                  n_spot_checked=_spot_checked(st, {e["record_key"] for e in evidence}), verdicts=verdicts,
+                  reviews=reviews, reads=reads)
+    sets = funnel_mod.paper_sets(fold, rel)
+    rel.funnel = funnel_mod.build(fold, texts, rel, sets)
+    rel.geography = geography_mod.build(sets, rel, countries)
+    return rel
 
 
 def _blank_strings(row: dict, model) -> dict:
@@ -199,13 +221,20 @@ def _table_schema(model) -> dict:
 
 def datapackage(rel: Release) -> dict:
     def resource(name: str, model, n: int) -> dict:
-        return {"name": name, "path": f"{name}.csv", "format": "csv", "mediatype": "text/csv",
+        return {"name": name, "profile": "tabular-data-resource", "path": f"{name}.csv", "format": "csv",
+                "mediatype": "text/csv",
                 "encoding": "utf-8", "description": f"{model.__doc__.strip()} {n} rows. {rel.notice()}",
                 "schema": _table_schema(model),
                 "alternates": [f"{name}.jsonl"]}
 
+    def document(name: str, model) -> dict:
+        return {"name": name, "path": f"{name}.json", "format": "json", "mediatype": "application/json",
+                "encoding": "utf-8", "description": f"{model.__doc__.strip()} {rel.notice()}",
+                "schema": model.model_json_schema()}
+
     return {
-        "profile": "tabular-data-package",
+        # Not "tabular-data-package": funnel.json is one JSON document, not a table.
+        "profile": "data-package",
         "name": "col4a1a2-carrier-evidence",
         "title": "COL4A1/COL4A2 published carrier evidence",
         "version": __version__,
@@ -214,13 +243,16 @@ def datapackage(rel: Release) -> dict:
         "licenses": [{**LICENSE, "description": licence_notice()}],
         "sources": [{"title": "Europe PMC", "path": "https://europepmc.org"},
                     {"title": "PubTator 3", "path": "https://www.ncbi.nlm.nih.gov/research/pubtator3/"},
+                    {"title": "ClinVar, for papers its COL4A1/COL4A2 records cite",
+                     "path": "https://www.ncbi.nlm.nih.gov/clinvar/"},
                     {"title": "Ensembl VEP, for variant keys and GRCh38 positions (cite as "
                               "https://www.ensembl.org/info/about/publications.html asks)",
                      "path": "https://www.ensembl.org"}],
         "resources": [resource("evidence", schemas.EvidenceRow, len(rel.evidence)),
                       {**resource("variants", schemas.VariantRow, len(rel.variants)),
                        "description": f"{schemas.VariantRow.__doc__.strip()} {rel.variants_note()} {rel.notice()}"},
-                      resource("literature", schemas.LiteratureRow, len(rel.literature))],
+                      resource("literature", schemas.LiteratureRow, len(rel.literature)),
+                      document("funnel", schemas.FunnelDoc), document("geography", schemas.GeographyDoc)],
     }
 
 
@@ -240,6 +272,8 @@ def readme(rel: Release) -> str:
         "evidence.csv / evidence.jsonl: " + rel.selection(),
         "variants.csv / variants.jsonl: " + rel.variants_note(),
         "literature.csv / literature.jsonl: every paper considered and what became of it.",
+        "funnel.json: every stage of the pipeline as counts, from the papers found to the dataset.",
+        "geography.json: papers by the first author's country, assigned by machine and not checked by a person.",
         "datapackage.json describes every column.",
         "",
         "Licence: " + licence_notice() + " " + LICENSE["path"],
@@ -254,7 +288,7 @@ def _embed(obj) -> str:
 
 
 def nav(active: str) -> str:
-    """The top bar, shared by every page; `active` is the page: "about", "data" or "downloads"."""
+    """The top bar, shared by every page; `active` is the page: "about", "data", "pipeline" or "downloads"."""
     from html import escape
 
     def link(href: str, label: str, key: str) -> str:
@@ -266,6 +300,7 @@ def nav(active: str) -> str:
             '<a class="brand" href="index.html"><span class="gene">COL4A1</span>/<span class="gene">COL4A2</span>'
             '<span class="rest"> carrier evidence</span></a><nav aria-label="Site">'
             + link("index.html", "About", "about") + link("data.html", "Data", "data")
+            + link("pipeline.html", "Pipeline", "pipeline")
             + link("downloads.html", "Downloads", "downloads") + repo
             + '<button type="button" class="theme" id="theme-toggle" aria-label="Switch theme">'
             '<svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>'
@@ -315,26 +350,36 @@ def render(page: str, rel: Release, *, title: str, heading: str, fill: dict[str,
 
 
 def steps(rel: Release) -> str:
-    """How the release was made, in order, with this release's own numbers."""
+    """How the release was made, in order, with this release's own numbers (`rel.funnel`)."""
     from html import escape
 
-    kept = sum(1 for r in rel.literature if r["gate_kept"])
-    read = sum(1 for r in rel.literature if r["status"] == "extracted")
+    st = {x["id"]: x for x in rel.funnel["stages"]}
+    part = {(b["id"], p["id"]): p["n"] for b in rel.funnel["breakdowns"] for p in b["parts"]}
+    model = part[("triage", "model")] + part.get(("triage", "keyword"), 0)
+    kept = sum(n for (b, k), n in part.items() if b == "triage" and k not in ("assessed", "not_relevant"))
+    rescued = kept - model
+    said = [f"{part[('read_from', k)]:,} {what}" for k, what in (
+        ("full", "in full with supplements and figures"),
+        ("abstract", "from the abstract alone"), ("title", "from the title alone"),
+        ("unknown", "from a text fetched before its kind was recorded")) if part.get(("read_from", k))]
+    reads = ", ".join(said[:-1]) + (" and " if len(said) > 1 else "") + said[-1] if said else "none yet"
     survive = (f"all {rel.n_extracted} records are shown here with the review's verdicts" if rel.include_all else
                f"{len(rel.evidence)} of {rel.n_extracted} records survive and are published")
     items = [
-        (f"<strong>Find.</strong> Europe PMC and PubTator are searched for papers naming either gene; "
-         f"{len(rel.literature):,} so far, each recorded whether read or not."),
-        (f"<strong>Judge.</strong> Claude reads each title and abstract and keeps {kept:,} papers likely to report "
-         f"carriers."),
-        (f"<strong>Read.</strong> Claude reads the {read:,} with open full text, supplements and figures included, "
-         f"and records each variant with quotes that must appear verbatim in the paper."),
+        (f"<strong>Find.</strong> Europe PMC, PubTator and ClinVar are searched for papers naming either gene; "
+         f"{st['found']['n']:,} so far, each recorded whether read or not."),
+        (f"<strong>Judge.</strong> Claude reads each title and abstract and keeps {model:,} papers likely to report "
+         f"carriers; evidence it did not see, a ClinVar citation or a full-text sentence, rescues {rescued:,} more, "
+         f"{kept:,} in all."),
+        (f"<strong>Read.</strong> Claude reads {st['read']['n']:,} papers, {reads}, and records each "
+         f"variant with quotes that must appear verbatim in what it read."),
         f"<strong>Challenge.</strong> A second pass tries to refute each record against the same text; {survive}.",
         (f"<strong>Group.</strong> Ensembl VEP normalizes each variant, and records are grouped into "
          f"{len(rel.variants)} variants with proband counts as ranges."),
     ]
-    more = (f'<p>Methods: <a href="{escape(__repository__)}/blob/main/docs/methods.md">docs/methods.md</a>.</p>'
-            if __repository__ else "")
+    more = ('<p>Every stage with its counts: <a href="pipeline.html">Pipeline</a>.'
+            + (f' Methods: <a href="{escape(__repository__)}/blob/main/docs/methods.md">docs/methods.md</a>.'
+               if __repository__ else "") + "</p>")
     return '<ol class="steps">' + "".join(f"<li>{i}</li>" for i in items) + "</ol>" + more
 
 
@@ -359,6 +404,15 @@ def downloads_page(rel: Release, data: Path) -> str:
 
     return render("downloads", rel, title="Downloads: COL4A1/COL4A2 carrier evidence", heading="Downloads",
                   fill={"BODY": body(rel, data)}, main_class="doc")
+
+
+def pipeline_page(rel: Release) -> str:
+    """The Pipeline page: every filter with its counts (`rel.funnel`)."""
+    from col4a1a2.publish.pipeline import body, world_payload
+
+    return render("pipeline", rel, title="Pipeline: COL4A1/COL4A2 carrier evidence",
+                  heading="From papers found to the dataset", fill={"BODY": body(rel)}, main_class="pipeline",
+                  scripts=("common", "funnel", "world"), payload=world_payload(rel))
 
 
 def site(rel: Release) -> str:
@@ -394,13 +448,16 @@ def write(rel: Release, out: Path) -> list[Path]:
         jsonl.write(data / f"{name}.jsonl", rows)
         jsonl.write_table(data / f"{name}.csv", cols, rows)
         written += [data / f"{name}.jsonl", data / f"{name}.csv"]
+    schemas.write_document(data / "funnel.json", rel.funnel)
+    schemas.write_document(data / "geography.json", rel.geography)
     schemas.write_document(data / "datapackage.json", datapackage(rel))
     # The tables cannot carry the notice themselves without breaking every CSV
     # parser, so it travels beside them in the same directory.
     jsonl.replace_atomically(data / "README.txt", readme(rel))
     jsonl.replace_atomically(out / "index.html", home(rel))
     jsonl.replace_atomically(out / "data.html", site(rel))
+    jsonl.replace_atomically(out / "pipeline.html", pipeline_page(rel))
     # After the data files, whose sizes it states.
     jsonl.replace_atomically(out / "downloads.html", downloads_page(rel, data))
-    return written + [data / "datapackage.json", data / "README.txt",
-                      out / "index.html", out / "data.html", out / "downloads.html"]
+    return written + [data / "funnel.json", data / "geography.json", data / "datapackage.json", data / "README.txt",
+                      out / "index.html", out / "data.html", out / "pipeline.html", out / "downloads.html"]

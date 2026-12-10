@@ -1,0 +1,315 @@
+{
+  "$defs": {
+    "FunnelBreakdown": {
+      "additionalProperties": false,
+      "description": "A finer count behind the funnel, shown in the details: labelled counts, not a partition.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        },
+        "parts": {
+          "items": {
+            "$ref": "#/$defs/FunnelPart"
+          },
+          "title": "Parts",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "parts",
+        "notes"
+      ],
+      "title": "FunnelBreakdown",
+      "type": "object"
+    },
+    "FunnelExample": {
+      "additionalProperties": false,
+      "description": "One paper chosen by a fixed rule to show a branch, and what came of it.",
+      "properties": {
+        "branch": {
+          "title": "Branch",
+          "type": "string"
+        },
+        "citation": {
+          "default": "",
+          "title": "Citation",
+          "type": "string"
+        },
+        "identity": {
+          "title": "Identity",
+          "type": "string"
+        },
+        "model_said": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Said"
+        },
+        "outcome": {
+          "title": "Outcome",
+          "type": "string"
+        },
+        "pmid": {
+          "default": "",
+          "title": "Pmid",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "identity",
+        "title",
+        "branch",
+        "outcome"
+      ],
+      "title": "FunnelExample",
+      "type": "object"
+    },
+    "FunnelPart": {
+      "additionalProperties": false,
+      "description": "One labelled count: a part of a stage, or a line of a breakdown.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "n": {
+          "title": "N",
+          "type": "integer"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "n"
+      ],
+      "title": "FunnelPart",
+      "type": "object"
+    },
+    "FunnelStage": {
+      "additionalProperties": false,
+      "description": "One step of the main funnel, in papers; `parts` add up to `n`.\n`base` is what its bar is measured against (papers found).",
+      "properties": {
+        "base": {
+          "title": "Base",
+          "type": "integer"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "n": {
+          "title": "N",
+          "type": "integer"
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        },
+        "parts": {
+          "items": {
+            "$ref": "#/$defs/FunnelPart"
+          },
+          "title": "Parts",
+          "type": "array"
+        },
+        "unit": {
+          "const": "papers",
+          "title": "Unit",
+          "type": "string"
+        },
+        "what": {
+          "title": "What",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "what",
+        "unit",
+        "n",
+        "base",
+        "parts",
+        "notes"
+      ],
+      "title": "FunnelStage",
+      "type": "object"
+    },
+    "FunnelYield": {
+      "additionalProperties": false,
+      "description": "Of the extracted papers that came one way in, how many yielded records.",
+      "properties": {
+        "extracted": {
+          "title": "Extracted",
+          "type": "integer"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "with_confident": {
+          "title": "With Confident",
+          "type": "integer"
+        },
+        "with_records": {
+          "title": "With Records",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "extracted",
+        "with_records",
+        "with_confident"
+      ],
+      "title": "FunnelYield",
+      "type": "object"
+    },
+    "HeldBack": {
+      "additionalProperties": false,
+      "description": "Why records stay out of the release. A record can have several reasons;\n`sole` is how many have only this one.",
+      "properties": {
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "records": {
+          "title": "Records",
+          "type": "integer"
+        },
+        "sole": {
+          "title": "Sole",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "reason",
+        "records",
+        "sole"
+      ],
+      "title": "HeldBack",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The whole document funnel.json. The pipeline as counts: every stage a paper or a record passes, from tracked files alone.",
+  "properties": {
+    "breakdowns": {
+      "items": {
+        "$ref": "#/$defs/FunnelBreakdown"
+      },
+      "title": "Breakdowns",
+      "type": "array"
+    },
+    "data_as_of": {
+      "title": "Data As Of",
+      "type": "string"
+    },
+    "examples": {
+      "items": {
+        "$ref": "#/$defs/FunnelExample"
+      },
+      "title": "Examples",
+      "type": "array"
+    },
+    "held_back": {
+      "items": {
+        "$ref": "#/$defs/HeldBack"
+      },
+      "title": "Held Back",
+      "type": "array"
+    },
+    "notice": {
+      "title": "Notice",
+      "type": "string"
+    },
+    "stages": {
+      "items": {
+        "$ref": "#/$defs/FunnelStage"
+      },
+      "title": "Stages",
+      "type": "array"
+    },
+    "version": {
+      "title": "Version",
+      "type": "string"
+    },
+    "yield_by_branch": {
+      "items": {
+        "$ref": "#/$defs/FunnelYield"
+      },
+      "title": "Yield By Branch",
+      "type": "array"
+    },
+    "yield_by_read": {
+      "items": {
+        "$ref": "#/$defs/FunnelYield"
+      },
+      "title": "Yield By Read",
+      "type": "array"
+    },
+    "yield_pending": {
+      "title": "Yield Pending",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "version",
+    "data_as_of",
+    "notice",
+    "stages",
+    "breakdowns",
+    "yield_by_branch",
+    "yield_pending",
+    "yield_by_read",
+    "held_back",
+    "examples"
+  ],
+  "title": "FunnelDoc",
+  "type": "object"
+}

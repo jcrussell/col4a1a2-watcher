@@ -125,6 +125,20 @@ def fetched_texts(rows: list[dict]) -> dict[tuple[str, str], dict]:
     return out
 
 
+READ_KINDS = ("full", "abstract", "title")
+
+
+def read_kind(facts: dict | None) -> str:
+    """What a fetched text was, as one word: `full`, `abstract` (title and
+    abstract alone), `title` (a title with nothing under it), or `unknown` for a
+    text fetched before those facts were recorded."""
+    if not facts or facts.get("abstract_only") is None:
+        return "unknown"
+    if not facts["abstract_only"]:
+        return "full"
+    return "title" if facts.get("has_abstract") is False else "abstract"
+
+
 # What each `paper_status` value means, for people reading the release.
 STATUS_MEANINGS = {
     "extracted": "Read in full and extracted",
@@ -301,28 +315,7 @@ class Ledger:
         return fold_rows(self.rows)
 
     def summary(self) -> dict:
-        state = self.fold()
-        by_stage: dict[str, int] = {}
-        by_drop: dict[str, int] = {}
-        for r in state.values():
-            by_stage[r.get("stage", "candidate")] = by_stage.get(r.get("stage", "candidate"), 0) + 1
-            d = r.get("dropped_at") or ""
-            by_drop[d or "in_play"] = by_drop.get(d or "in_play", 0) + 1
-        return {
-            "identities": len(state),
-            "events": len(self.rows),
-            "by_stage": by_stage,
-            "by_disposition": by_drop,
-            "kept_by_gate": sum(1 for r in state.values() if (r.get("triage") or {}).get("keep")),
-            "with_records": sum(1 for r in state.values() if (r.get("n_variants") or 0) > 0),
-            "needs_review": sum(1 for r in state.values() if r.get("needs_review")),
-            # The backlog: the gate wanted the paper and no extraction exists,
-            # whether or not an open full text does. Reported so it cannot go
-            # unnoticed.
-            "kept_not_extracted": sum(
-                1 for r in state.values() if paper_status(r) in ("kept_not_read", "kept_pending")),
-            "wedged": sum(1 for r in state.values() if (r.get("attempts") or 0) >= 3),
-        }
+        return {**summarize(self.fold()), "events": len(self.rows)}
 
     def needs_extraction(self, identity: str, text_sha256: str, prompt_version: str,
                          requested_model: str, *, max_attempts: int = 3) -> bool:
@@ -339,3 +332,27 @@ class Ledger:
         if key in self._extracted:
             return False
         return self._failures.get(key, 0) < max_attempts
+
+
+def summarize(state: dict[str, dict]) -> dict:
+    """Paper counts over a folded ledger: what `col4a1a2 ledger`, `status` and the release all report."""
+    by_stage: dict[str, int] = {}
+    by_drop: dict[str, int] = {}
+    for r in state.values():
+        by_stage[r.get("stage", "candidate")] = by_stage.get(r.get("stage", "candidate"), 0) + 1
+        d = r.get("dropped_at") or ""
+        by_drop[d or "in_play"] = by_drop.get(d or "in_play", 0) + 1
+    return {
+        "identities": len(state),
+        "by_stage": by_stage,
+        "by_disposition": by_drop,
+        "kept_by_gate": sum(1 for r in state.values() if (r.get("triage") or {}).get("keep")),
+        "with_records": sum(1 for r in state.values() if (r.get("n_variants") or 0) > 0),
+        "needs_review": sum(1 for r in state.values() if r.get("needs_review")),
+        # The backlog: the gate wanted the paper and no extraction exists,
+        # whether or not an open full text does. Reported so it cannot go
+        # unnoticed.
+        "kept_not_extracted": sum(
+            1 for r in state.values() if paper_status(r) in ("kept_not_read", "kept_pending")),
+        "wedged": sum(1 for r in state.values() if (r.get("attempts") or 0) >= 3),
+    }

@@ -13,6 +13,7 @@ from col4a1a2 import jsonl, publish
 from col4a1a2.config import Settings
 from col4a1a2.extract import rows as rows_mod
 from col4a1a2.ledger import Ledger
+from col4a1a2.publish import funnel
 from col4a1a2.publish import variants as variants_mod
 
 Table = tuple[list[str], list[list]]
@@ -52,12 +53,7 @@ def tables(st: Settings) -> dict[str, Table]:
         [v, sum(1 for e in ev if e["reviewer_verdict"] == v),
          sum(1 for e in conf if e["reviewer_verdict"] == v)] for v in verdicts])
 
-    # "Sole reason" is how many records clearing that one reason would release.
-    held = [_blockers(e) for e in ev if e not in conf]
-    reasons = sorted({r for b in held for r in b})
-    out["held back"] = (["reason", "records", "sole reason"], sorted(
-        ([r, sum(1 for b in held if r in b), sum(1 for b in held if b == {r})] for r in reasons),
-        key=lambda x: (-x[1], x[0])))
+    out["held back"] = (["reason", "records", "sole reason"], [list(t) for t in funnel.held_back(rel.reviews)])
 
     labels: dict[str, list[int]] = {}
     for i, name in enumerate((st.extractions, st.curated_dir / "challenges.jsonl")):

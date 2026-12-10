@@ -1,0 +1,139 @@
+{
+  "$defs": {
+    "GeoSet": {
+      "additionalProperties": false,
+      "description": "One set of papers by first-author country. `n_asked` = resolved + unresolved + no affiliation.",
+      "properties": {
+        "bins": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Bins",
+          "type": "array"
+        },
+        "counts": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Counts",
+          "type": "object"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "n_asked": {
+          "title": "N Asked",
+          "type": "integer"
+        },
+        "n_no_affiliation": {
+          "title": "N No Affiliation",
+          "type": "integer"
+        },
+        "n_not_looked_up": {
+          "title": "N Not Looked Up",
+          "type": "integer"
+        },
+        "n_papers": {
+          "title": "N Papers",
+          "type": "integer"
+        },
+        "n_resolved": {
+          "title": "N Resolved",
+          "type": "integer"
+        },
+        "n_unresolved": {
+          "title": "N Unresolved",
+          "type": "integer"
+        },
+        "set": {
+          "enum": [
+            "published",
+            "extracted",
+            "candidates"
+          ],
+          "title": "Set",
+          "type": "string"
+        },
+        "what": {
+          "title": "What",
+          "type": "string"
+        }
+      },
+      "required": [
+        "set",
+        "label",
+        "what",
+        "n_papers",
+        "n_asked",
+        "n_resolved",
+        "n_unresolved",
+        "n_no_affiliation",
+        "n_not_looked_up",
+        "bins",
+        "counts"
+      ],
+      "title": "GeoSet",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The whole document geography.json. Where the papers come from: first-author countries, machine-assigned and not hand-checked.",
+  "properties": {
+    "accuracy": {
+      "title": "Accuracy",
+      "type": "string"
+    },
+    "borders": {
+      "title": "Borders",
+      "type": "string"
+    },
+    "data_as_of": {
+      "title": "Data As Of",
+      "type": "string"
+    },
+    "geo_version": {
+      "title": "Geo Version",
+      "type": "string"
+    },
+    "names": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Names",
+      "type": "object"
+    },
+    "notice": {
+      "title": "Notice",
+      "type": "string"
+    },
+    "sets": {
+      "items": {
+        "$ref": "#/$defs/GeoSet"
+      },
+      "title": "Sets",
+      "type": "array"
+    },
+    "unit": {
+      "title": "Unit",
+      "type": "string"
+    },
+    "version": {
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "version",
+    "data_as_of",
+    "notice",
+    "accuracy",
+    "borders",
+    "geo_version",
+    "unit",
+    "names",
+    "sets"
+  ],
+  "title": "GeographyDoc",
+  "type": "object"
+}

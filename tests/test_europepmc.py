@@ -109,3 +109,19 @@ def test_fabricated_metadata_is_marked():
                   first_pub_date=None, is_open_access=False, abstract=None,
                   source="pubtator", metadata_source="pubtator_only")
     assert m.metadata_source != "europepmc"
+
+
+def test_to_meta_keeps_per_author_affiliations():
+    """Synthetic strings: no real affiliation is ever a fixture."""
+    from col4a1a2.sources.europepmc import _to_meta
+
+    r = _med("9", affiliation="Dept A, Univ X, Testland.", authorList={"author": [
+        {"lastName": "A", "authorAffiliationDetailsList": {"authorAffiliation": [
+            {"affiliation": "Dept A, Univ X, Testland."}, {"affiliation": "Inst B, Testland."}]}},
+        {"lastName": "B"},
+        {"lastName": "C", "authorAffiliationDetailsList": {"authorAffiliation": [{"affiliation": ""}]}},
+    ]})
+    m = _to_meta(r)
+    assert m.author_affiliations == [["Dept A, Univ X, Testland.", "Inst B, Testland."], [], []]
+    assert m.affiliation == m.author_affiliations[0][0]
+    assert _to_meta(_med("8")).author_affiliations == []

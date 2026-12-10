@@ -32,6 +32,11 @@ class PaperMeta:
     author_string: str | None = None
     authors: list[str] = field(default_factory=list)
     affiliation: str | None = None
+    # Every author's affiliations, in author order, as Europe PMC's core result
+    # gives them (`authorAffiliationDetailsList`). `affiliation` above is the
+    # first author's first one. Older PubMed records carry only the first
+    # author's, so a count over all authors would be biased by year.
+    author_affiliations: list[list[str]] = field(default_factory=list)
     source: str = "europepmc"
     # Where the metadata came from, which is not the same as where the paper was
     # found. "europepmc" means a search returned this record and its
@@ -67,6 +72,11 @@ def _to_meta(r: dict) -> PaperMeta:
             for a in ((r.get("authorList") or {}).get("author") or [])
         ],
         affiliation=r.get("affiliation"),
+        author_affiliations=[
+            [x["affiliation"] for x in ((a.get("authorAffiliationDetailsList") or {}).get("authorAffiliation") or [])
+             if x.get("affiliation")]
+            for a in ((r.get("authorList") or {}).get("author") or [])
+        ],
         extra={"pubType": r.get("pubTypeList", {}).get("pubType") if isinstance(r.get("pubTypeList"), dict) else None},
     )
 

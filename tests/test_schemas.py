@@ -25,7 +25,8 @@ def test_every_jsonl_and_json_file_we_write_has_a_model():
                      "figures.jsonl", "challenges.jsonl", "papers.jsonl",
                      "extractions.jsonl", "manifest.json", "triage.json",
                      "sample.json", "record_labels.jsonl", "missed_labels.jsonl",
-                     "paper_labels.jsonl", "labels-page.json"):
+                     "paper_labels.jsonl", "labels-page.json", "funnel.json",
+                     "affiliations.jsonl"):
             if name in text:
                 written.add(name)
     assert written, "found no artefact names in src/, so this test proves nothing"

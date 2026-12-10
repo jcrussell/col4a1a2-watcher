@@ -7,6 +7,21 @@
       "title": "Abstract Only",
       "type": "integer"
     },
+    "affiliations": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Affiliations"
+    },
     "budget_usd": {
       "anyOf": [
         {

@@ -15,6 +15,11 @@
   --eosin: light-dark(#b8336a, #f07fa8); --eosin-wash: light-dark(#f6e3eb, #3a1d29);
   --note-bg: light-dark(#f6efd9, #2a2412); --note-ink: light-dark(#4f3f10, #ecdba6); --note-rule: light-dark(#c9a94a, #7d6a2c);
   --good: light-dark(#2d6a3e, #8fcf9e); --bad: light-dark(#9b2c2c, #f0a3a3); --mid: light-dark(#7a5a00, #e2c46f);
+  /* The pipeline bars' fill, and five bins, low to high, for the map, in one hue;
+     each checked against its surface. */
+  --step0: light-dark(#1e6e73, #63bfc4);
+  --bin1: light-dark(#85b8ba, #2c6164); --bin2: light-dark(#5b9ea1, #3f8a8e); --bin3: light-dark(#3a878b, #55a9ad);
+  --bin4: light-dark(#1e6e73, #7fd0d4); --bin5: light-dark(#0f4f53, #b5ecef);
   --serif: Charter, "Bitstream Charter", "Sitka Text", Cambria, "Iowan Old Style", Georgia, serif;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   /* Two widths only: the 1180px column for the map and tables, and one reading
@@ -210,6 +215,124 @@ footer .version { overflow-wrap: anywhere; }
 }
 .doc pre { background: var(--surface); border-left: 3px solid var(--rule); padding: 10px 14px; overflow-x: auto;
   font: 0.84em/1.5 var(--mono); }
+
+/* Pipeline page: one panel per unit, each stage a bar measured against the panel's base. */
+.pipeline > *:not(footer):not(.panel):not(.details):not(#geo) { max-width: var(--measure); }
+.pipeline .caption { color: var(--muted); font-size: 0.92em; margin: 0 0 14px; max-width: var(--measure); }
+.pipeline .terms { margin: 0 0 14px; max-width: var(--measure); font-size: 0.95em; }
+.pipeline .terms dt { font-weight: 700; }
+.funnel-fig { margin: 6px 0 4px; max-width: var(--measure); }
+/* The bar is side-by-side segments, innermost step first; choosing a step fades
+   the segments outside it. */
+.stack.funnel-stack { display: flex; cursor: pointer; background: none; }
+.stack.funnel-stack span { position: static; flex: none; transition: opacity 0.15s; }
+.stack.funnel-stack span.dim { opacity: 0.3; }
+.stack.funnel-stack span:last-child { flex-grow: 1; }  /* rounding never leaves a gap at the end */
+/* Each tick is 2px wide, centered on the edge its step ends at (kept inside the
+   bar at 100%), and runs from the bar's bottom edge down behind its label. */
+.step-labels { list-style: none; margin: 0; padding: 0; position: relative; }
+.step-labels li { position: relative; height: 2.1em; }
+.step-labels li::before { content: ""; position: absolute; width: 2px; background: var(--muted);
+  left: clamp(0px, calc(var(--at) - 1px), calc(100% - 2px));
+  top: calc(-4px - var(--row) * 2.1em); height: calc(4px + var(--row) * 2.1em + 0.8em); }
+.step-btn .chev::after { content: "▸"; display: inline-block; margin-left: 6px; color: var(--muted); transition: transform 0.15s; }
+.step-btn[aria-expanded="true"] .chev::after { transform: rotate(90deg); }
+.step-labels li.at-start .step-btn { position: absolute; left: var(--at); margin-left: 6px; }
+.step-labels li.at-end .step-btn { position: absolute; right: 6px; }
+.step-btn { font: inherit; font-size: 0.95em; color: var(--ink); background: var(--surface); border: 1px solid transparent;
+  border-radius: 4px; padding: 2px 8px; top: 0.25em; cursor: pointer; white-space: nowrap; }
+.step-btn b { font-variant-numeric: tabular-nums lining-nums; }
+.step-btn { border-color: var(--rule); }
+.step-btn:hover, .step-btn.on { border-color: var(--muted); }
+.step-btn.pinned { border-color: var(--ink); }
+.step-btn i, .stage h3 i { display: inline-block; width: 12px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.step-hint { font-size: 0.92em; margin: 0 0 6px; }
+.funnel { margin: 6px 0 0; }
+/* With scripts, the panels share one grid cell and only one is visible, so the
+   box is as tall as the tallest panel and nothing below it moves. */
+#funnel.js .funnel { display: grid; }
+#funnel.js .stage { grid-area: 1 / 1; }
+#funnel.js .stage.off { visibility: hidden; }
+.stage { padding: 12px 14px 14px; margin: 0 0 8px; border: 1px solid var(--rule); border-radius: 4px; background: var(--surface);
+  max-width: var(--measure); }
+#funnel.js .stage { margin: 0; }
+/* Wide screens: the bar at the reading measure, the chosen step's words beside it,
+   as on the About page. */
+@media (min-width: 1120px) {
+  .funnel-cols { display: grid; grid-template-columns: minmax(0, var(--measure)) minmax(0, 1fr); column-gap: 48px;
+    align-items: start; }
+  .funnel-cols .funnel { margin: 0; border-left: 1px solid var(--rule); padding-left: 24px; }
+  .funnel-cols .stage { border: 0; border-radius: 0; background: none; padding: 0; }
+  .funnel-cols .stage + .stage { margin-top: 18px; }
+  #funnel.js .funnel-cols .stage + .stage { margin-top: 0; }
+}
+.stage h3 { margin: 0 0 4px; font-size: 1.02rem; }
+.stage h3 b { font-variant-numeric: lining-nums; }
+.stage .what { margin: 6px 0 4px; }
+.snote { color: var(--muted); font-size: 0.88em; margin: 6px 0 0; max-width: var(--measure); }
+.details { margin: 18px 0 28px; border-bottom: 1px solid var(--rule); padding-bottom: 8px; }
+.details > summary { cursor: pointer; color: var(--trichrome); font-weight: 600; padding: 6px 0; }
+.details h3 { font-size: 1.02rem; margin: 22px 0 6px; }
+.details .caption { color: var(--muted); font-size: 0.92em; margin: 0 0 10px; max-width: var(--measure); }
+.breakdowns { display: grid; gap: 4px 28px; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); }
+.breakdown h4 { font-size: 0.92rem; margin: 14px 0 4px; }
+.breakdown table { width: 100%; font-size: 0.9em; }
+.breakdown td { padding: 2px 0; border-bottom: 1px solid var(--rule); }
+.yield-cols { display: grid; gap: 18px; }
+.yields td:first-child, .yields th:first-child { white-space: normal; }
+.pipeline th { cursor: default; }
+.wrap.narrow { max-width: var(--measure); }
+/* Where the papers come from: a choropleth on one hue, with the counts table beside it. */
+.seg-group { display: inline-flex; flex-wrap: wrap; gap: 0; border: 1px solid var(--rule); border-radius: 4px;
+  overflow: hidden; margin: 0 0 10px; }
+.seg-btn { font: inherit; font-size: 0.92em; color: var(--ink); background: var(--surface); border: 0;
+  border-right: 1px solid var(--rule); padding: 6px 12px; cursor: pointer; white-space: nowrap; }
+.seg-btn:last-child { border-right: 0; }
+.seg-btn small { color: var(--muted); font-variant-numeric: tabular-nums lining-nums; }
+.seg-btn[aria-pressed="true"] { background: var(--trichrome); color: var(--on-trichrome); }
+.seg-btn[aria-pressed="true"] small { color: inherit; opacity: 0.85; }
+/* One line of counts, not prose: it may run the map's width so it never wraps for one set and not another. */
+.geo-tally { margin: 0 0 12px; font-size: 0.94em; }
+.world { margin: 0; position: relative; }
+.world svg { display: block; width: 100%; height: auto; }
+.world path { stroke: var(--surface); stroke-width: 0.5; stroke-linejoin: round; fill: var(--head); }
+.world path.b1, .geo-legend .b1 { fill: var(--bin1); background: var(--bin1); }
+.world path.b2, .geo-legend .b2 { fill: var(--bin2); background: var(--bin2); }
+.world path.b3, .geo-legend .b3 { fill: var(--bin3); background: var(--bin3); }
+.world path.b4, .geo-legend .b4 { fill: var(--bin4); background: var(--bin4); }
+.world path.b5, .geo-legend .b5 { fill: var(--bin5); background: var(--bin5); }
+.geo-legend .b0 { background: var(--head); }
+/* The country pointed at stays as it is and every other one fades, as the bar does. */
+.world path { transition: opacity 0.12s; }
+.world svg.has-on path:not(.on) { opacity: 0.35; }
+.world figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 18px; color: var(--muted);
+  font-size: 0.86em; margin-top: 8px; }
+.geo-legend { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; }
+.geo-legend .k { white-space: nowrap; font-variant-numeric: tabular-nums lining-nums; }
+.geo-legend i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.geo-table { max-height: 28rem; overflow-y: auto; }
+.geo-table thead th { position: sticky; top: 0; }
+.geo-table .empty { color: var(--muted); }
+.stack { display: block; position: relative; height: 18px; border-radius: 3px; background: var(--bin1);
+  overflow: hidden; margin: 0 0 4px; }
+.stack span { position: absolute; left: 0; top: 0; bottom: 0; }
+.s-read { background: var(--bin3); } .s-in { background: var(--bin5); } .s-found { background: var(--bin1); }
+.seg-btn i { display: inline-block; width: 12px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.nd-note { color: var(--muted); font-size: 0.85em; white-space: nowrap; }
+.geo-tip { position: absolute; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--rule);
+  border-radius: 4px; padding: 4px 8px; font-size: 0.86em; box-shadow: 0 2px 6px rgb(0 0 0 / 0.12); max-width: min(22rem, calc(100% - 8px)); }
+#geo { position: relative; }
+.geo-tip { padding: 6px 10px 4px; }
+.geo-tip .tip-name { margin: 0 0 4px; font-weight: 600; }
+.geo-tip .tip-none { margin: 0 0 2px; color: var(--muted); }
+.geo-tip table { border-collapse: collapse; font-variant-numeric: tabular-nums lining-nums; }
+.geo-tip td { padding: 2px 0; border: 0; white-space: nowrap; }
+.geo-tip td.num { text-align: right; padding-left: 14px; }
+.geo-tip tr.on td { font-weight: 600; }
+.geo-tip i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+@media (min-width: 1120px) {
+  .yield-cols { grid-template-columns: 1fr 1fr; }
+}
 
 @media (max-width: 640px) {
   .hide-sm { display: none; }

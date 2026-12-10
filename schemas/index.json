@@ -14,6 +14,11 @@
     "model": "BatchSubmitting",
     "schema": "schemas/submitting.schema.json"
   },
+  "affiliations.jsonl": {
+    "format": "jsonl",
+    "model": "AffiliationRow",
+    "schema": "schemas/affiliations.schema.json"
+  },
   "challenges.jsonl": {
     "format": "jsonl",
     "model": "ChallengeRow",
@@ -53,6 +58,16 @@
     "format": "jsonl",
     "model": "FigureTranscriptRow",
     "schema": "schemas/figures.schema.json"
+  },
+  "funnel.json": {
+    "format": "json",
+    "model": "FunnelDoc",
+    "schema": "schemas/funnel.schema.json"
+  },
+  "geography.json": {
+    "format": "json",
+    "model": "GeographyDoc",
+    "schema": "schemas/geography.schema.json"
   },
   "labels-page.json": {
     "format": "json",
@@ -128,5 +143,10 @@
     "format": "jsonl",
     "model": "VariantRow",
     "schema": "schemas/variants.schema.json"
+  },
+  "world-110m.json": {
+    "format": "json",
+    "model": "WorldMap",
+    "schema": "schemas/world-110m.schema.json"
   }
 }
