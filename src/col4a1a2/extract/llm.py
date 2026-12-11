@@ -336,6 +336,13 @@ def _supports_fallbacks(client: Any, stream: bool) -> bool:
     return "fallbacks" in params and "betas" in params
 
 
+def count_tokens(client: Any, *, model: str, system: list[dict], messages: list[dict]) -> int:
+    """Input tokens of a request, from the token-counting endpoint. It is free
+    and returns no message, so there is nothing to archive or meter; it lives
+    here so that no other module talks to the API."""
+    return int(client.messages.count_tokens(model=model, system=system, messages=messages).input_tokens)
+
+
 def call(client: Any, *, site: str, model: str, effort: str | None, max_tokens: int,
          system: list[dict], messages: list[dict], output_format: type[BaseModel],
          request: dict, archive: ResponseArchive | None = None, refresh: bool = False,

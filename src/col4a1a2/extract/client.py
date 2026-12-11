@@ -8,6 +8,7 @@ from dataclasses import dataclass
 import anthropic
 
 from col4a1a2.digest import sha256_text
+from col4a1a2.extract import llm
 from col4a1a2.extract.llm import Reply, call, system_block
 from col4a1a2.extract.prompt import PROMPT_VERSION, PaperInput, system_prompt, user_content
 from col4a1a2.extract.schema import SCHEMA_VERSION, PaperExtraction
@@ -50,8 +51,7 @@ def _messages(p: PaperInput) -> list[dict]:
 
 
 def count_tokens(client: anthropic.Anthropic, p: PaperInput, model: str) -> int:
-    r = client.messages.count_tokens(model=model, system=_system_blocks(), messages=_messages(p))
-    return int(r.input_tokens)
+    return llm.count_tokens(client, model=model, system=_system_blocks(), messages=_messages(p))
 
 
 def extract_paper(
