@@ -114,18 +114,32 @@ def review_flags(variant: dict, grounding: dict, verdict: str, *, duplicate: boo
     return flags
 
 
+# A person's judgments that say a record should not exist (`schemas.JUDGMENTS`).
+# `unresolvable` is the person abstaining: it neither holds a record back nor
+# counts as a check of it.
+PERSON_REJECTS = frozenset({"not_a_carrier_record", "duplicate"})
+
+
 def record_review(key: str, variant: dict, grounding: dict, challenge: dict | None, *,
-                  title_only: bool = False) -> tuple[str, list[str]]:
+                  title_only: bool = False, judgment: str | None = None) -> tuple[str, list[str]]:
     """A record's checked review verdict and its flags, as `status` and `release build` both see them.
 
     `title_only` is a paper with neither full text nor abstract. Its quotes
     ground against the title, which proves nothing, so the record is flagged
     whatever the model's confidence.
+
+    `judgment` is a person's current label on the record, if it has one
+    (`labels.current_verdicts`). A person who read the paper and found no
+    carrier record there outranks both models, so the record is held back.
     """
     verdict = reviewer_verdict(key, challenge)
     duplicate = key in (((challenge or {}).get("report") or {}).get("duplicates") or [])
     flags = review_flags(variant, grounding, verdict, duplicate=duplicate)
-    return verdict, [*flags, "title_only"] if title_only else flags
+    if title_only:
+        flags.append("title_only")
+    if judgment in PERSON_REJECTS:
+        flags.append("person-rejected")
+    return verdict, flags
 
 
 def blockers(verdict: str, flags: list[str]) -> set[str]:

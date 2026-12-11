@@ -912,7 +912,9 @@ class EvidenceRow(Row):
                                               "disputed, unverifiable (the Pipeline page's \"could not verify\"), "
                                               "dispute not grounded, or not reviewed")
     reviewer_problem: str = Field(description="The reviewer's stated problem, if it disputed the record")
-    review_flags: str = Field(description="Why the record is queued for a person, comma-separated; empty if not")
+    review_flags: str = Field(description="What holds the record back, comma-separated: low-confidence, "
+                                          "figure-sourced, ungrounded-quote, disputed, duplicate, title_only or "
+                                          "person-rejected; empty for every record in the default release")
     extracted_by: str = Field(description="The model that extracted the record")
     prompt_version: str = Field(description="Version of the extraction prompt")
     extracted_at: str = Field(description="When the record was extracted (UTC)")

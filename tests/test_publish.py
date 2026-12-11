@@ -117,7 +117,7 @@ def test_every_output_carries_the_notice(world, tmp_path):
     assert all(p.parent == tmp_path / "s" / "data" for p in written if p.suffix in (".csv", ".jsonl"))
     for text in (pkg["description"], *pages, readme, *[r["description"] for r in pkg["resources"]]):
         assert "Machine-extracted" in text and "not clinical advice" in text
-        assert "not yet spot-checked by a person" in text
+        assert "No person has yet read these records" in text and "accuracy has not been measured" in text
     # CC BY covers our fields; the quotes stay under each article's copyright.
     for text in (pkg["licenses"][0]["description"], *pages, readme):
         assert "CC BY 4.0" in text and "copyright, not CC BY" in text

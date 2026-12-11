@@ -178,7 +178,7 @@ class Checker:
                          f"{len(orphans)} PMIDs not in the ledger, e.g. {', '.join(orphans[:5])}")
         rows = data[f"labels/{labels.RECORDS}"]
         if rows:
-            current = labels.checked_keys(self.st)
+            current = set(labels.current_verdicts(self.st))
             stale = sorted({r["record_key"] for r in rows} - current)
             if stale:
                 self.add("WARN", "stale-label", self.st.labels_dir / labels.RECORDS,

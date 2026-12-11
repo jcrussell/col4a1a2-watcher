@@ -904,3 +904,19 @@ A review of the batch code (`extract/batch.py`) found one bug in the data and se
 Batch state is now a schema-checked document, `<id>.batch.json`. The seven state files from December validate as they are and are renamed the first time a run reads them.
 
 **Two papers have stopped being retried.** 39216230 and 40629513 each failed three times with output that ended mid-JSON (`EOF while parsing a string`), which is `max_attempts`, so `needs_extraction` no longer selects them. One of 40629513's three attempts is the duplicate above. Retrying them is a separate decision: the same prompt has produced the same failure three times.
+
+## Release review: a person's verdict reaches the release (2026-12-11)
+
+Until now a record label was a measurement only. The release counted every current label as a spot-check whatever it said, and `is_confident` never saw one, so 40932096:0, the somatic variant the labeler rejected (above, 2026-12-05), was published and counted among the checked.
+
+A current `not_a_carrier_record` or `duplicate` label now flags the record `person-rejected` and holds it back (`rows.PERSON_REJECTS`); `unresolvable` neither holds a record back nor counts as a reading of it; and the notice counts only `ok` labels and says who read them.
+
+| | before | after |
+|---|---|---|
+| published records | 221 | 220 |
+| variants | 184 | 183 |
+| counted as read by a person | 47 | 43 |
+
+The four that left the count are the rejected record and three labeled `unresolvable` (41499643:1, 34125832:0, 31719132:17), which stay published. The notice no longer says "spot-checked": it says the developer, who is not a specialist, has read 43 of these 220 records against their papers, and that accuracy has not been measured.
+
+Machine-extracted; read by one non-specialist as stated. For research use; not clinical advice.

@@ -150,7 +150,10 @@ def current_verdicts(st: Settings, records: dict[str, Record] | None = None) -> 
 
 
 def checked_keys(st: Settings, records: dict[str, Record] | None = None) -> set[str]:
-    return set(current_verdicts(st, records))
+    """Records a person read and judged to be a carrier record, as they now stand:
+    what the release may count as checked. A record the person rejected is held
+    back (`rows.PERSON_REJECTS`), and one they abstained on was not checked."""
+    return {k for k, g in current_verdicts(st, records).items() if g["judgment"] == "ok"}
 
 
 def _paper(st: Settings, extraction: dict, cache: dict) -> dict:

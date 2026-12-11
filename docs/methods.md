@@ -168,7 +168,7 @@ recall.
 
 The review prompt and its version (`CHALLENGE_PROMPT_VERSION`) are in `extract/challenge.py`.
 
-A record is **confident**, and released by default, when the review upheld it, every quote grounded, and nothing flags it for a person: not low confidence, not resting only on a figure transcription, not a duplicate, not read from a title alone (`extract.rows.is_confident`).
+A record is **confident**, and released by default, when the review upheld it, every quote grounded, and nothing flags it: not low confidence, not resting only on a figure transcription, not a duplicate, not read from a title alone, and not rejected by a person who read the paper (`extract.rows.is_confident`).
 
 Nothing the reviewer proposes is applied. Count corrections are named
 `proposed_*`, and `extractions.jsonl` is never rewritten. A person's check

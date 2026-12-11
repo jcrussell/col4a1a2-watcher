@@ -195,7 +195,7 @@
       "type": "string"
     },
     "review_flags": {
-      "description": "Why the record is queued for a person, comma-separated; empty if not",
+      "description": "What holds the record back, comma-separated: low-confidence, figure-sourced, ungrounded-quote, disputed, duplicate, title_only or person-rejected; empty for every record in the default release",
       "title": "Review Flags",
       "type": "string"
     },

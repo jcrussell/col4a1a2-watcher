@@ -1,6 +1,6 @@
 # Reviewing: the labels
 
-A person's reading of Claude's records, done on a private review page and turned into schema-checked rows in `data/curated/labels/`. It is what lets a release state a spot-check rate, and later a measured precision and recall. The design and its reasons are in [methods](methods.md#the-labels).
+A person's reading of Claude's records, done on a private review page and turned into schema-checked rows in `data/curated/labels/`. It is what lets a release state how many records a person has read, and later a measured precision and recall. The design and its reasons are in [methods](methods.md#the-labels).
 
 ## The flow
 
@@ -40,8 +40,8 @@ A person's reading of Claude's records, done on a private review page and turned
 **Records** (precision). Decide the judgment first:
 
 - **`ok`**: a real carrier record. Then enter what the *paper* says, by this database's definitions: probands, families, confirmed de novo, inherited, and whether the paper says the patients were reported before. Affected relatives count once as a proband, `n_families` is 0 for carriers found by screening, and de novo means both parents were tested.
-- **`not_a_carrier_record`** or **`duplicate`**: there is nothing for the counts to describe, so they are neither required nor kept.
-- **`unresolvable`** (shown as "Abstain on this record"): the person can't judge the record at all, so the counts are left out too.
+- **`not_a_carrier_record`** or **`duplicate`**: there is nothing for the counts to describe, so they are neither required nor kept. Either judgment holds the record out of the release (`rows.PERSON_REJECTS`).
+- **`unresolvable`** (shown as "Abstain on this record"): the person can't judge the record at all, so the counts are left out too. The record stays as the machine review left it and is not counted as read.
 
 In every case, say whether the gene and variant are right; when they are not, give the right designation in `hgvs_fix`. `score` then works out where Claude differs.
 

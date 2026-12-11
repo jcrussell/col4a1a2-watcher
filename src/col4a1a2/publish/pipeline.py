@@ -37,13 +37,16 @@ HELD_BACK = {
     "disputed": "The reviewer quoted a sentence that contradicts the record.",
     "ungrounded-quote": "A supporting quote was not found word for word in the paper.",
     "duplicate": "The reviewer judged it a repeat of another record in the same paper.",
+    "person-rejected": ("A person read the paper and judged that this is not a carrier record, or repeats "
+                        "another one."),
     "not reviewed": "No review has been run on it yet.",
     "dispute not grounded": ("The reviewer disputed it, but the sentence it quoted is not in the paper, so the "
                              "dispute is not believed and the record is not confirmed either."),
 }
 # Each held-back reason's name as a reader sees it: the verdicts' labels, and the flags'.
 REASON_LABELS = {**VERDICT_LABELS, "low-confidence": "Low confidence", "figure-sourced": "Figure only",
-                 "title_only": "Title only", "ungrounded-quote": "Quote not found", "duplicate": "Duplicate"}
+                 "title_only": "Title only", "ungrounded-quote": "Quote not found", "duplicate": "Duplicate",
+                 "person-rejected": "Rejected by a person"}
 
 
 def _pct(n: int, base: int) -> str:

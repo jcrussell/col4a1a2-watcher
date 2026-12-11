@@ -9,8 +9,8 @@ of" is the date of the newest `written_at` in the data, never the clock, so the
 same commit always builds the same bytes.
 
 By default the evidence table holds only confident records: upheld by the
-checked adversarial review, every quote found in the text, nothing flagging
-them for a person (`extract.rows.is_confident`). `--all` releases every current
+checked adversarial review, every quote found in the text, no flag against
+them and no rejection by a person (`extract.rows.is_confident`). `--all` releases every current
 record with the status columns that explain each one; it is for people
 inspecting the data, and CI never passes it.
 """
@@ -70,9 +70,9 @@ class Release:
     def selection(self) -> str:
         if self.include_all:
             return (f"All {self.n_extracted} extracted records, including those the adversarial review "
-                    "disputed, could not verify, or flagged for a person; see the status columns.")
+                    "disputed, could not verify, or that carry a flag; see the status columns.")
         return (f"{len(self.evidence)} of {self.n_extracted} extracted records, those an adversarial review upheld, "
-                "with every quote found in the paper and nothing flagged for a person.")
+                "with every quote found in the paper and no flag against them.")
 
     def unkeyed(self) -> int:
         return sum(1 for e in self.evidence if not variants_mod.group_key(e))
@@ -86,17 +86,19 @@ class Release:
         return " ".join(x for x in (grouped, self.unkeyed_note(), variants_mod.RESIDUAL_RISK) if x)
 
     def notice(self) -> str:
-        has = "has" if self.n_spot_checked == 1 else "have"
-        checked = (f"{self.n_spot_checked} of these {len(self.evidence)} records {has} been spot-checked by a person"
-                   if self.n_spot_checked else "the records are not yet spot-checked by a person")
+        n, of = self.n_spot_checked, len(self.evidence)
+        checked = (f"The developer, who is not a specialist, has read {n} of these {of} "
+                   f"{'record' if of == 1 else 'records'} against {'its paper' if n == 1 else 'their papers'}"
+                   if n else "No person has yet read these records against their papers")
         return ("Machine-extracted from published papers by Claude, an AI model, and reviewed by a second Claude "
-                f"pass; {checked}. For research use only; not clinical advice. "
+                f"pass. {checked}; accuracy has not been measured. For research use only; not clinical advice. "
                 "Every record cites its paper; check the paper before relying on it.")
 
 
-def _spot_checked(st: Settings, keys: set[str]) -> int:
-    """Released records a person has read as they now stand. A label on a
-    record that has since changed counts for nothing (`labels.checked_keys`).
+def _judgments(st: Settings) -> dict[str, str]:
+    """A person's judgment on each record as it now stands, by record key. A
+    label on a record that has since changed counts for nothing
+    (`labels.current_verdicts`).
 
     A file in labels/ with no schema stops the release: claiming a rate from
     files nothing validates is exactly the claim the notice must not make.
@@ -107,7 +109,7 @@ def _spot_checked(st: Settings, keys: set[str]) -> int:
     if unknown:
         raise RuntimeError(f"data/curated/labels/ has files with no schema ({', '.join(unknown)}); define one "
                            "in schemas.py before publish may state a spot-check rate")
-    return len(labels.checked_keys(st) & keys)
+    return {k: g["judgment"] for k, g in labels.current_verdicts(st).items()}
 
 
 def gather(st: Settings, *, include_all: bool = False) -> Release:
@@ -121,6 +123,7 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
     from col4a1a2.affiliations import AffiliationLog
 
     countries = AffiliationLog(st.affiliations).current()
+    judgments = _judgments(st)
 
     evidence: list[dict] = []
     verdicts: dict[str, int] = {}
@@ -139,7 +142,8 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
         for i, v in enumerate(r["extraction"].get("variants") or []):
             n_extracted += 1
             key = record_key(r["pmid"], i, v)
-            verdict, flags = rows_mod.record_review(key, v, g, challenge, title_only=title_only)
+            verdict, flags = rows_mod.record_review(key, v, g, challenge, title_only=title_only,
+                                                    judgment=judgments.get(key))
             verdicts[verdict] = verdicts.get(verdict, 0) + 1
             reviews.append({"pmid": r["pmid"], "verdict": verdict, "flags": flags})
             if not include_all and not rows_mod.is_confident(verdict, flags):
@@ -181,7 +185,7 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
         + [r["written_at"] for r in countries.values()]
     rel = Release(evidence=evidence, variants=variants_mod.roll_up(evidence), literature=literature,
                   data_as_of=max(stamps, default="")[:10], include_all=include_all, n_extracted=n_extracted,
-                  n_spot_checked=_spot_checked(st, {e["record_key"] for e in evidence}), verdicts=verdicts,
+                  n_spot_checked=sum(judgments.get(e["record_key"]) == "ok" for e in evidence), verdicts=verdicts,
                   reviews=reviews, reads=reads)
     sets = funnel_mod.paper_sets(fold, rel)
     rel.funnel = funnel_mod.build(fold, texts, rel, sets)

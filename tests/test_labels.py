@@ -10,11 +10,13 @@ import pytest
 from conftest import make_challenge_row, make_extraction_row, make_settings, make_snapshot, make_variant
 
 from col4a1a2 import jsonl, labels, publish, schemas
+from col4a1a2.check import Checker
 from col4a1a2.dev import main
 from col4a1a2.digest import sha256_text
 from col4a1a2.extract.challenge import record_key
 from col4a1a2.extract.rows import records_digest_for
 from col4a1a2.ledger import Ledger
+from col4a1a2.publish import funnel
 
 TEXT_1 = ("TITLE: A family with \U0001d441 = 2 carriers\n\nBODY:\nWe found two unrelated probands carrying "
           "COL4A1 c.1537G>A (p.Gly513Ser). Both variants arose de novo, with both parents tested negative. "
@@ -483,9 +485,36 @@ def test_recall_counts_variants_not_mentions(world, tmp_path):
 
 def test_publish_states_how_many_published_records_a_person_checked(world, tmp_path):
     st, keys = _ready(world)
-    assert "not yet spot-checked" in publish.gather(st).notice()
+    assert "No person has yet read" in publish.gather(st).notice()
     labels.import_labels(st, _file(tmp_path, [_record(keys[0])]))
-    assert "1 of these 2 records has been spot-checked by a person" in publish.gather(st).notice()
+    rel = publish.gather(st)
+    assert rel.n_spot_checked == 1 and "has read 1 of these 2 records" in rel.notice()
+
+
+def test_a_record_a_person_rejects_is_held_back_everywhere(world, tmp_path):
+    st, keys = _ready(world)
+    before = publish.gather(st)
+    assert {e["record_key"] for e in before.evidence} == set(keys)
+    labels.import_labels(st, _file(tmp_path, [_record(keys[0], judgment="not_a_carrier_record"), _record(keys[1])]))
+    rel = publish.gather(st)
+    assert [e["record_key"] for e in rel.evidence] == [keys[1]]
+    assert rel.n_spot_checked == 1 and "has read 1 of these 1 record " in rel.notice()
+    # Every page and table is built from the evidence that is left.
+    assert keys[0] in publish.site(before) and keys[0] not in publish.site(rel)
+    assert ("person-rejected", 1, 1) in funnel.held_back(rel.reviews)
+    # Under --all the record is shown, with the reason beside it.
+    [shown] = [e for e in publish.gather(st, include_all=True).evidence if e["record_key"] == keys[0]]
+    assert "person-rejected" in shown["review_flags"]
+    # The label is current, so `check` does not call it stale.
+    assert not [f for f in Checker(st, repo=tmp_path).run() if f.code == "stale-label"]
+
+
+def test_a_record_a_person_abstains_on_is_published_and_not_counted(world, tmp_path):
+    st, keys = _ready(world)
+    labels.import_labels(st, _file(tmp_path, [_record(keys[0], judgment="unresolvable")]))
+    rel = publish.gather(st)
+    assert {e["record_key"] for e in rel.evidence} == set(keys)
+    assert rel.n_spot_checked == 0 and labels.checked_keys(st) == set()
 
 
 def test_a_label_on_a_record_that_changed_no_longer_counts(world, tmp_path):
