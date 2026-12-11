@@ -15,6 +15,7 @@ from col4a1a2 import geo
     ("Dept of A, Univ of B, Atlanta, Georgia", "US", "us_state"),
     ("Dept of A, Univ of B, Sometown, Georgia", "US", "us_state"),
     ("Dept of A, Univ of B, Tbilisi, Georgia", "GE", "city"),
+    ("Dept of A, Univ of B, Sometown, Republic of Georgia", "GE", "alias"),  # written out, the country
     ("Georgia Institute of Testing, Sometown, Japan", "JP", "alias"),     # never a whole-string scan
     ("Dept of A, Univ of B, Albuquerque, New Mexico", "US", "us_state"),
     ("Dept of A, Univ of B, Port Moresby, Papua New Guinea", "PG", "alias"),
@@ -78,3 +79,11 @@ def test_iso_names_cover_what_the_hand_tables_did():
                                   "Dept of A, Univ of B, Salvador"])
 def test_a_city_named_like_a_country_elsewhere_stays_unresolved(text):
     assert geo.resolve(text).country is None
+
+
+def test_a_degree_before_the_first_comma_is_not_a_state():
+    """A bare postal code is a state after a comma or at the end of a comma-less
+    address; "MD" after a name in the first segment is a degree."""
+    assert geo.resolve("Jane Example MD, Dept of A, Univ of B").country is None
+    assert geo.resolve("Dept of A Univ of B Testville MD").country == "US"
+    assert geo.resolve("Dept of A, Univ of B, Testville, MD").country == "US"

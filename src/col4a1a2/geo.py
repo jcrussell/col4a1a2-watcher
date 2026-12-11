@@ -28,7 +28,8 @@ The rules, and why:
 - **Georgia is the US state by default.** It is the country only when the
   segment before it is a Georgian city we know (Tbilisi, Batumi, Kutaisi):
   "Tbilisi, Georgia" is GE, while "Atlanta, Georgia" and a Georgia with no
-  known city before it are the US state. Papers from Georgia the country are
+  known city before it are the US state; "Republic of Georgia", written
+  out, is the country. Papers from Georgia the country are
   few, so a Georgian address naming no city we know is miscounted as the US.
 - **"Republic of China" is Taiwan only on its own.** Preceded by any
   spelling of "People's" ("Peoples' Republic of China", "People Republic of
@@ -166,6 +167,8 @@ EXTRA_ALIASES = {
     "KP": ["dprk"],
     "IR": ["ir iran", "iran islamic republic of"],
     "RU": ["russia"],
+    # Written out, it is the country; a bare "Georgia" is decided by the city before it.
+    "GE": ["republic of georgia"],
     "NL": ["holland"],
     "TR": ["turkey", "turkiye"],
     "CI": ["cote d'ivoire", "ivory coast"],
@@ -250,7 +253,7 @@ def _words(segment: str) -> list[str]:
     return words
 
 
-def _tail(words: list[str], *, first: bool) -> tuple[str, str, str] | None:
+def _tail(words: list[str], *, first: bool, alone: bool = False) -> tuple[str, str, str] | None:
     """(code, matched words, method) from a segment's trailing words, longest first."""
     for k in range(min(5, len(words)), 0, -1):
         tail = words[-k:]
@@ -270,8 +273,9 @@ def _tail(words: list[str], *, first: bool) -> tuple[str, str, str] | None:
         if key in CITIES:
             return (CITIES[key], matched, "city")
         # A bare code is a US state only where a state is written: after a comma,
-        # or at the end of a comma-less address, never as an institution's initials.
-        if k == 1 and tail[0] in USPS and (not first or len(words) >= 3):
+        # or at the end of a comma-less address, never as an institution's initials
+        # or a degree before the first comma ("John Smith MD, Department of ...").
+        if k == 1 and tail[0] in USPS and (not first or (alone and len(words) >= 3)):
             return ("US", matched, "us_state")
         if k == 1 and tail[0] in ALPHA3:
             return (ALPHA3[tail[0]], matched, "alias")
@@ -292,7 +296,7 @@ def _resolve(text: str) -> Resolution:
     segments = [x.strip() for x in text.split(",")]
     words = [_words(x) for x in segments]
     for i in range(len(segments) - 1, -1, -1):
-        hit = _tail(words[i], first=i == 0)
+        hit = _tail(words[i], first=i == 0, alone=len(segments) == 1)
         if not hit:
             continue
         code, matched, method = hit
