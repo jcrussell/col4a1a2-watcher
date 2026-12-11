@@ -80,3 +80,20 @@ def test_a_clinvar_citation_promotes_a_paper_the_model_turned_down_and_the_ledge
     _st, _snap, _manifest, ledger = _fetch(tmp_path, monkeypatch, llm=True)
     assert {p: ledger[p]["triage"]["keep"] for p in ledger} == {"10": True, "20": True}
     assert {p: ledger[p]["triage"].get("promoted_by") for p in ledger} == {"10": "clinvar", "20": "clinvar"}
+
+
+def test_the_snapshot_rows_land_before_the_ledger_events_that_point_at_them(tmp_path, monkeypatch):
+    """Data before index: a run killed between the two must leave rows the
+    ledger does not know, never a ledger recording texts no snapshot holds."""
+    from col4a1a2.ledger import Ledger
+
+    record, held = Ledger.record, []
+
+    def watching(self, **fields):
+        if fields.get("stage") == "fetched":
+            held.append((tmp_path / "snap" / "papers.jsonl").is_file())
+        return record(self, **fields)
+
+    monkeypatch.setattr(Ledger, "record", watching)
+    _fetch(tmp_path, monkeypatch)
+    assert held and all(held)

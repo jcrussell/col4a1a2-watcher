@@ -605,6 +605,11 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
             "n_chars_figures": sum(len(t) for _, t in enr.figures),
             "pubtator_hints": hints, "triage": triage,
         })
+    # Data before index: the rows land in the snapshot before the ledger events
+    # that point at them. Written the other way round, a run killed between
+    # the two leaves the ledger recording texts no snapshot holds, and the
+    # next fetch, seeing nothing changed, never records them again.
+    n = jsonl.write(snap / "papers.jsonl", rows)
     for r in rows:
         prev = ledger._state.get(r["pmid"] or "") or {}
         # A paper whose full text failed to arrive was not fetched; recording
@@ -624,7 +629,6 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
     if n_failed:
         log.warning("%d full texts failed to arrive; those papers are left for a later fetch", n_failed)
     log.info("ledger: %d events appended to %s", ledger.appended, ledger.path)
-    n = jsonl.write(snap / "papers.jsonl", rows)
     manifest = {
         "fetched_at": dt.datetime.now(dt.UTC).isoformat(),
         "date_from": a.date_from, "date_to": a.date_to, "limit": a.limit, "oa_only": a.oa_only,
@@ -695,7 +699,9 @@ def _full_text(client: PoliteClient, pmcid: str, email: str) -> tuple[bytes | No
     return None, None, failed
 
 
-def _paper_inputs(snap: Path) -> list[PaperInput]:
+def _paper_inputs(snap: Path, *, include_all: bool = False) -> list[PaperInput]:
+    """A snapshot's papers as extraction inputs: those triage kept, or with
+    `include_all` every paper whose text arrived."""
     return [
         PaperInput(pmid=r["pmid"], pmcid=r.get("pmcid"), title=r.get("title", ""), text=r["text"],
                    abstract_only=r["abstract_only"], pubtator_hints=r.get("pubtator_hints", []),
@@ -703,7 +709,7 @@ def _paper_inputs(snap: Path) -> list[PaperInput]:
                    regions=[TextRegion(**d) for d in r.get("regions", [])])
         for r in jsonl.read(snap / "papers.jsonl")
         if not r.get("fulltext_failed")
-        and (r.get("triage", {}).get("keep", True) or getattr(_paper_inputs, "include_all", False))
+        and (include_all or r.get("triage", {}).get("keep", True))
     ]
 
 
@@ -745,13 +751,10 @@ def cmd_extract(a: argparse.Namespace) -> int:
     is_current = model == st.extract_model
     archive = ResponseArchive(st.responses_dir)
     snap = snapshot_dir(a.snapshot, st)
-    _paper_inputs.include_all = a.all
-    papers = _paper_inputs(snap)
+    papers = _paper_inputs(snap, include_all=a.all)
     # Named papers only, for piloting a prompt or schema change against papers
     # whose previous answers and challenge verdicts are known.
     papers = select_pmids(papers, a.pmid, key=lambda p: p.pmid)
-    if a.limit:
-        papers = papers[: a.limit]
     client = make_anthropic(st)
     out_path = st.extractions
     # Resume on (prompt version, text hash), so a paper whose text has grown --
@@ -775,7 +778,7 @@ def cmd_extract(a: argparse.Namespace) -> int:
 
     if a.count_only:
         total = 0
-        for p in papers:
+        for p in papers[: a.limit] if a.limit else papers:
             n = count_tokens(client, p, model=model)
             total += n
             print(f"{p.pmid}\t{'abstract' if p.abstract_only else 'fulltext'}\t{n} tokens")
@@ -788,21 +791,35 @@ def cmd_extract(a: argparse.Namespace) -> int:
     # "deferred". A paper settled in one pass is not processed again in the
     # next, which would append a second failure row and count a second attempt.
     fate: dict[str, str] = {}
+    # Settled before the limit is applied, so `--limit N` is the next N papers
+    # that need a call: sliced first, a second run would pick the same N,
+    # find them done and do nothing.
+    for p in papers:
+        text_hash = sha256_text(p.text)
+        if (p.pmid, text_hash) in done:
+            fate[p.pmid] = "skipped"
+        elif is_current and not a.no_llm_cache \
+                and not ledger.needs_extraction(p.pmid, text_hash, PROMPT_VERSION, model):
+            # Not needed either because the ledger has the extraction or
+            # because the paper has failed too often to be tried again; the
+            # second is not "done" and is counted apart.
+            fate[p.pmid] = "skipped" if ledger.is_extracted(p.pmid, text_hash, PROMPT_VERSION, model) else "wedged"
+        if p.pmid in fate:
+            log.info("skip %s (%s)", p.pmid, "failed too often on this text; not retried" if fate[p.pmid] == "wedged"
+                     else f"already extracted at {PROMPT_VERSION} on identical text")
+    todo = [p for p in papers if p.pmid not in fate]
+    beyond = len(todo[a.limit:]) if a.limit else 0
+    if a.limit:
+        todo = todo[: a.limit]
 
     # Each pass runs the whole loop; with a batch, calls the archive cannot
     # answer are deferred, sent together at half price, and answered from the
     # archive on the next pass (`extract/batch.py`).
     def one_pass() -> None:
-        for p in papers:
+        for p in todo:
             if fate.get(p.pmid, "deferred") != "deferred":
                 continue
             text_hash = sha256_text(p.text)
-            if (p.pmid, text_hash) in done or (
-                    is_current and not a.no_llm_cache
-                    and not ledger.needs_extraction(p.pmid, text_hash, PROMPT_VERSION, model)):
-                log.info("skip %s (already extracted at %s on identical text)", p.pmid, PROMPT_VERSION)
-                fate[p.pmid] = "skipped"
-                continue
             _close_if_over_budget(batch, meter, a.budget_usd)
             log.info("extracting %s (%s)", p.pmid, "abstract" if p.abstract_only else "full text")
             try:
@@ -863,8 +880,11 @@ def cmd_extract(a: argparse.Namespace) -> int:
 
     passes(batch, client, archive, meter, one_pass)
     n = Counter(fate.values())
-    print(f"\n{n['ok']} extracted, {n['skipped']} already done, {n['failed']} failed"
-          f"{f', {n_deferred} left for a later run' if (n_deferred := n['deferred']) else ''}, "
+    # Every paper considered is in exactly one of these, so they sum to the total.
+    left = n["deferred"] + beyond
+    print(f"\n{len(papers)} papers: {n['ok']} extracted, {n['skipped']} already done, {n['failed']} failed"
+          f"{f', {n_wedged} failed too often and not retried' if (n_wedged := n['wedged']) else ''}"
+          f"{f', {left} left for a later run' if left else ''}, "
           f"${meter.spent:.2f} spent")
     if ledger.appended:
         log.info("ledger: %d events appended", ledger.appended)
@@ -901,8 +921,6 @@ def cmd_challenge(a: argparse.Namespace) -> int:
     # extraction is either an empty paper or a total miss, and only
     # missed_variants distinguishes them.
     rows = [r for r in rows if r["pmid"] in papers]
-    if a.limit:
-        rows = rows[: a.limit]
 
     cache = ChallengeCache(st.curated_dir / "challenges.jsonl")
     client = make_anthropic(st)
@@ -913,29 +931,35 @@ def cmd_challenge(a: argparse.Namespace) -> int:
     meter = SpendMeter(st.price_for, archive, a.budget_usd)
     batch = Batch(st.batches_dir)
     fate: dict[str, str] = {}  # as in `cmd_extract`: a paper settled in one pass stays settled
+    # Settled before the limit is applied, as in `cmd_extract`, so `--limit N`
+    # is the next N papers that need a review.
+    for r in rows:
+        pmid = r["pmid"]
+        # The reviewer grounds against the text the records were extracted
+        # from. If the paper's text has grown since, the records are stale:
+        # re-extract first, then challenge what that produces.
+        if papers[pmid].get("text_sha256") != r["text_sha256"]:
+            log.warning("skip %s: text changed since extraction; re-extract before challenging", pmid)
+            fate[pmid] = "stale"
+            continue
+        cached = cache.get(r["text_sha256"], rows_mod.records_digest_for(r), model, refresh=a.no_llm_cache)
+        if cached is not None:
+            log.info("skip %s (challenged at %s on identical text and records)", pmid,
+                     cached.get("challenge_prompt_version"))
+            fate[pmid] = "skipped"
+    todo = [r for r in rows if r["pmid"] not in fate]
+    beyond = len(todo[a.limit:]) if a.limit else 0
+    if a.limit:
+        todo = todo[: a.limit]
 
     def one_pass() -> None:
-        for r in rows:
+        for r in todo:
             pmid = r["pmid"]
             if fate.get(pmid, "deferred") != "deferred":
                 continue
-            paper = papers[pmid]
-            text = paper["text"]
-            # The reviewer grounds against the text the records were extracted
-            # from. If the paper's text has grown since, the records are stale:
-            # re-extract first, then challenge what that produces.
-            if paper.get("text_sha256") != r["text_sha256"]:
-                log.warning("skip %s: text changed since extraction; re-extract before challenging", pmid)
-                fate[pmid] = "stale"
-                continue
+            text = papers[pmid]["text"]
             recs = rows_mod.review_records(r)
             digest = records_digest(recs)
-            cached = cache.get(r["text_sha256"], digest, model, refresh=a.no_llm_cache)
-            if cached is not None:
-                log.info("skip %s (challenged at %s on identical text and records)", pmid,
-                         cached.get("challenge_prompt_version"))
-                fate[pmid] = "skipped"
-                continue
             _close_if_over_budget(batch, meter, a.budget_usd)
             log.info("challenging %s (%d records)", pmid, len(recs))
             try:
@@ -970,9 +994,11 @@ def cmd_challenge(a: argparse.Namespace) -> int:
 
     passes(batch, client, archive, meter, one_pass)
     n = Counter(fate.values())
-    print(f"\n{n['ok']} challenged, {n['failed']} failed"
-          f"{f', {n_deferred} left for a later run' if (n_deferred := n['deferred']) else ''}, "
-          f"cache hits {cache.hits}, "
+    # Every paper considered is in exactly one of these, so they sum to the total.
+    left = n["deferred"] + beyond
+    print(f"\n{len(rows)} papers: {n['ok']} challenged, {n['skipped']} already done, {n['failed']} failed"
+          f"{f', {n_stale} with text changed since extraction' if (n_stale := n['stale']) else ''}"
+          f"{f', {left} left for a later run' if left else ''}, "
           f"${meter.spent:.2f} spent")
     return 0
 
@@ -1234,7 +1260,7 @@ def build_parser() -> argparse.ArgumentParser:
     snap_opt.add_argument("--snapshot", help="snapshot directory (default: the configured snapshot root/<today>)")
     pick_opt = argparse.ArgumentParser(add_help=False)
     pick_opt.add_argument("--pmid", action="append", help="only this paper; repeat for several")
-    pick_opt.add_argument("--limit", type=int, help="process at most this many papers")
+    pick_opt.add_argument("--limit", type=int, help="process at most this many papers that still need it")
     fresh_opt = argparse.ArgumentParser(add_help=False)
     fresh_opt.add_argument("--no-llm-cache", action="store_true", help=NO_LLM_CACHE_HELP)
     budget_opt = argparse.ArgumentParser(add_help=False)

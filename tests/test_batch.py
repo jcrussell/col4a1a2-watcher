@@ -11,7 +11,9 @@ from conftest import (
 )
 
 from col4a1a2 import cli, jsonl
+from col4a1a2.digest import sha256_text
 from col4a1a2.extract.batch import BATCH_PRICE_FACTOR
+from col4a1a2.extract.challenge import PaperChallenge
 from col4a1a2.extract.spend import tally
 
 
@@ -297,3 +299,35 @@ def test_a_batch_needs_an_archive_on_disk(tmp_path):
 
     with pytest.raises(ValueError, match="archive"):
         passes(Batch(tmp_path), None, llm.ResponseArchive(None), None, lambda: None)
+
+
+def test_limit_is_the_next_papers_that_need_a_call(tmp_path, monkeypatch, fake_anthropic, capsys):
+    """Sliced before the already-done skip, a second `--limit 1` picked the
+    first paper again, found it done and did nothing."""
+    client = fake_anthropic(default_output=make_paper_extraction())
+    st, snap = _setup(tmp_path, monkeypatch, client)
+    for done in (["1"], ["1", "2"], ["1", "2", "3"], ["1", "2", "3"]):
+        assert cli.cmd_extract(cmd_args(st, snap, limit=1)) == 0
+        assert sorted(r["pmid"] for r in jsonl.read(st.extractions)) == done
+    totals = [x for x in capsys.readouterr().out.splitlines() if x.startswith("3 papers: ")]
+    # Every paper is in exactly one count, whatever the limit left out.
+    assert totals[0].startswith("3 papers: 1 extracted, 0 already done, 0 failed, 2 left for a later run")
+    assert totals[-1].startswith("3 papers: 0 extracted, 3 already done, 0 failed, $")
+
+
+def test_limit_on_challenges_is_the_next_papers_that_need_a_review(tmp_path, monkeypatch, fake_anthropic, capsys):
+    client = fake_anthropic(default_output=make_paper_extraction())
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    monkeypatch.setattr(cli, "make_anthropic", lambda _st: client)
+    st = make_settings(tmp_path)
+    snap = make_snapshot(st, papers=[make_paper_row(str(i), text=f"TITLE: T{i}", text_sha256=sha256_text(f"TITLE: T{i}"))
+                                     for i in (1, 2, 3)])
+    assert cli.cmd_extract(cmd_args(st, snap)) == 0
+    client.default_output = PaperChallenge(pmid="", verdicts=[], duplicate_record_keys=[], missed_variants=[],
+                                           notes="")
+    challenges = st.curated_dir / "challenges.jsonl"
+    for n in (1, 2, 3, 3):
+        assert cli.cmd_challenge(cmd_args(st, snap, limit=1)) == 0
+        assert len({r["pmid"] for r in jsonl.read(challenges)}) == n
+    assert capsys.readouterr().out.strip().splitlines()[-1].startswith(
+        "3 papers: 0 challenged, 3 already done, 0 failed, $")

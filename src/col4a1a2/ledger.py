@@ -177,11 +177,25 @@ def paper_status(state: dict, *, extracted: bool = False) -> str:
 def _merge_event(cur: dict, row: dict) -> None:
     """Fold one event into a paper's state: its fields overwrite, its stage only advances."""
     stage_old = cur.get("stage")
+    # Failures are counted against one text. When a later event brings a
+    # different text and no count of its own, the old count describes a text
+    # the paper no longer has, and `needs_extraction` would try the new one.
+    if row.get("text_sha256") and row["text_sha256"] != cur.get("text_sha256") and "attempts" not in row:
+        cur.pop("attempts", None)
+        cur.pop("last_error", None)
     cur.update({k: v for k, v in row.items() if k != "stage"})
     if row.get("stage") and _STAGE_RANK.get(row["stage"], -1) >= _STAGE_RANK.get(stage_old or "", -1):
         cur["stage"] = row["stage"]
     elif stage_old:
         cur["stage"] = stage_old
+
+
+MAX_ATTEMPTS = 3
+
+
+def is_wedged(state: dict) -> bool:
+    """Extraction has failed on this paper's current text as often as it will be tried."""
+    return (state.get("attempts") or 0) >= MAX_ATTEMPTS
 
 
 def extraction_key(r: dict) -> tuple | None:
@@ -229,6 +243,10 @@ class Ledger:
             self._extracted.add(key)
         elif r.get("last_error"):
             self._failures[key] = self._failures.get(key, 0) + 1
+
+    def is_extracted(self, identity: str, text_sha256: str, prompt_version: str, requested_model: str) -> bool:
+        """This exact text has an extraction under this prompt for this model."""
+        return (identity, text_sha256, prompt_version, requested_model) in self._extracted
 
     def failures(self, identity: str, text_sha256: str, prompt_version: str,
                  requested_model: str) -> int:
@@ -323,7 +341,7 @@ class Ledger:
         return {**summarize(self.fold()), "events": len(self.rows)}
 
     def needs_extraction(self, identity: str, text_sha256: str, prompt_version: str,
-                         requested_model: str, *, max_attempts: int = 3) -> bool:
+                         requested_model: str, *, max_attempts: int = MAX_ATTEMPTS) -> bool:
         """Freshness, not stage.
 
         True unless this exact text has been extracted under this prompt for
@@ -359,5 +377,5 @@ def summarize(state: dict[str, dict]) -> dict:
         # unnoticed.
         "kept_not_extracted": sum(
             1 for r in state.values() if paper_status(r) in ("kept_not_read", "kept_pending")),
-        "wedged": sum(1 for r in state.values() if (r.get("attempts") or 0) >= 3),
+        "wedged": sum(1 for r in state.values() if is_wedged(r)),
     }

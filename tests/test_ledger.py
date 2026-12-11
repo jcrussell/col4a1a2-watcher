@@ -148,6 +148,11 @@ def test_a_deterministically_failing_paper_stops_being_selected(tmp_path):
                    prompt_version="v2", requested_model="m", attempts=n, last_error="ExtractionTruncated")
     assert led.needs_extraction("1", "aaa", "v2", "m", max_attempts=3) is False
     assert led.summary()["wedged"] == 1
+    # The count is against one text: once the paper's text grows it will be
+    # tried again, so it is no longer reported as given up on.
+    led.record(identity="1", stage="fetched", text_sha256="bbb")
+    assert led.needs_extraction("1", "bbb", "v2", "m") is True
+    assert led.summary()["wedged"] == 0
 
 
 def test_summary_counts_sum_to_the_identity_total(tmp_path):

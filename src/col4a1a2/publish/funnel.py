@@ -21,7 +21,7 @@ from collections import Counter
 
 from col4a1a2 import __version__
 from col4a1a2.extract import rows as rows_mod
-from col4a1a2.ledger import READ_KINDS, paper_status, read_kind
+from col4a1a2.ledger import READ_KINDS, is_wedged, paper_status, read_kind
 from col4a1a2.publish import variants as variants_mod
 
 # Which way into the extracted set a paper came. `promoted_by` names only the
@@ -132,7 +132,7 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
     extracted = sorted(rel.reads)
     pending = [i for i in kept if (fold[i].get("pmid") or "") not in rel.reads]
     # Papers extraction gave up on: kept, never extracted, failed three times.
-    wedged = [i for i in pending if (fold[i].get("attempts") or 0) >= 3]
+    wedged = [i for i in pending if is_wedged(fold[i])]
     kind = {p: rel.reads[p] for p in extracted}
     kept_by = Counter(branch[i] for i in kept)
     read_by = Counter(branch.get(p) for p in extracted)
