@@ -757,11 +757,18 @@ def score(st: Settings) -> dict:
     answers = load_answers(st.normalized)
     found = miss_offered = miss_not = reported_real = reported_offered = 0
     reader_found = reader_of = supplement_only = 0
-    done, waiting, listed = [], [], []
+    done, waiting, changed, listed = [], [], [], []
     by_scope: dict[str, int] = {}
     cache: dict = {}
     for pmid in s["recall_pmids"]:
         sha = s["eligible"][pmid]
+        # The reading was of one text and is matched to the records extracted
+        # from it. A paper since re-extracted from another text, or with no
+        # current extraction, is set apart: scored, its new records would all
+        # read as never found.
+        if (by_pmid.get(pmid) or {}).get("text_sha256") != sha:
+            changed.append(pmid)
+            continue
         paper, row = papers.get((pmid, sha)), missed.get((pmid, sha))
         if not (paper and paper["complete"] and row is not None and "found_records" in row):
             waiting.append(pmid)
@@ -793,7 +800,8 @@ def score(st: Settings) -> dict:
         reported_offered += row.get("n_reported", 0)
     total = found + miss_offered + miss_not
     lo, hi = wilson(found, total)
-    recall = {"papers_done": len(done), "papers_waiting": len(waiting), "papers_by_scope": by_scope,
+    recall = {"papers_done": len(done), "papers_waiting": len(waiting), "papers_changed": len(changed),
+              "papers_by_scope": by_scope,
               "found": found, "missed_in_candidates": miss_offered, "missed_outside_candidates": miss_not,
               "recall": found / total if total else None, "interval_95": [round(lo, 3), round(hi, 3)],
               "challenge_reports_real": f"{reported_real} of {reported_offered}",

@@ -98,6 +98,9 @@ def test_the_gate_needs_the_minimum_and_every_record_reviewed(tmp_path):
     assert ok and "matches a subagent run on 2 of 3" in lines[1] and "k3" in lines[2]
     assert not subagents.gate({"k1": "upheld", "k2": "upheld", "k3": "disputed"}, [run_a, run_b], 3)[0]
     assert not subagents.gate({"k1": "upheld", "k2": "upheld"}, [run_a, run_b], 2)[0], "a record not reviewed fails"
+    # A record neither the API nor a later run has is a miss, not an agreement on nothing.
+    _, lines = subagents.gate({"k1": "upheld", "k2": "upheld"}, [run_a, {"k1": "upheld", "k2": "upheld"}], 2)
+    assert "matches a subagent run on 2 of 3" in lines[1]
 
     run = tmp_path / "run"
     run.mkdir()

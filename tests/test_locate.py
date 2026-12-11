@@ -57,3 +57,14 @@ def test_every_mention_is_found_and_mapped():
     hits = locate_all("c.1G>A", text, [TextRegion("title", "", 0, 15), TextRegion("body", "", 17, len(text))])
     assert [text[s:e] for s, e, _ in hits] == ["c.1G>A", "C.1G>A", "c.1g>a"]
     assert [r.kind for _, _, r in hits] == ["title", "body", "body"]
+
+
+def test_the_exact_quote_in_a_later_region_wins_as_it_does_in_grounding():
+    """`ground` tries the exact quote over the whole text before the quote
+    without its trailing punctuation; `locate` must place the same match."""
+    text = "The proband carried it, and more.\nThe proband carried it."
+    body, supp = TextRegion("body", "", 0, 33), TextRegion("supplement", "S1", 34, len(text))
+    _, _, region = locate("The proband carried it.", text, [body, supp])
+    assert region is supp
+    _, _, region = locate("The proband carried it;", text, [body, supp])
+    assert region is body, "no exact match anywhere, so the first region's retry"

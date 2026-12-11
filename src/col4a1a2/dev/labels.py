@@ -58,7 +58,8 @@ def _print_score(res: dict) -> None:
     p = "n/a" if rc["recall"] is None else f"{rc['recall']:.1%}"
     print(f"recall ({rc['scope']}): {rc['found']} found, {rc['missed_in_candidates']} missed inside "
           f"candidates, {rc['missed_outside_candidates']} outside; {p}; {rc['papers_done']} papers done, "
-          f"{rc['papers_waiting']} waiting; challenge-reported misses that were real: "
+          f"{rc['papers_waiting']} waiting, {rc['papers_changed']} re-extracted since and left out; "
+          f"challenge-reported misses that were real: "
           f"{rc['challenge_reports_real']}; Claude's records the reader found unaided: "
           f"{rc['reader_found_records']}")
     print(f"{res['stale_verdicts']} labels on records that have since changed; "

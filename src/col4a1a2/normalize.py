@@ -99,11 +99,18 @@ _BARE_P3 = re.compile(r"^(?:{})\d+".format("|".join(sorted(set(AA3.values())))))
 _NO_PROTEIN_CHANGE = re.compile(r"^p\.(?:\?|=|Met1\?|0\??)$", re.IGNORECASE)
 _DASHES = str.maketrans({c: "-" for c in "\u2010\u2011\u2012\u2013\u2014\u2015\u2212"})
 # A range ("c.4582-4586dup"), unlike an intronic offset ("c.3635-3C>T"), ends in an
-# indel, so only a dash between two positions followed by one becomes HGVS's "_".
+# indel, so only a dash between two positions followed by one becomes HGVS's "_";
+# and its second position is the larger, which an intronic indel's offset
+# ("c.1340-2del") almost never is (`_range`).
 # Annotations a paper puts in brackets around a c. form: an intron number,
 # "c.4150+1(IVS46)G>T", or the transcript, "(NM_001845)c.4150+1G>T".
 _IVS = re.compile(r"\(\s*(?:IVS\s*\d+|N[MRGCP]_\d+(?:\.\d+)?)\s*\)", re.IGNORECASE)
-_RANGE = re.compile(r"(?<=\d)-(?=\d+(?:[+-]\d+)?(?:del|dup|ins|inv))", re.IGNORECASE)
+_RANGE = re.compile(r"(\d+)-(\d+)(?=(?:[+-]\d+)?(?:del|dup|ins|inv))", re.IGNORECASE)
+
+
+def _range(m: re.Match) -> str:
+    a, b = m.group(1), m.group(2)
+    return f"{a}_{b}" if int(b) > int(a) else m.group(0)
 
 
 def written_gene(s: str | None) -> str | None:
@@ -129,7 +136,7 @@ def designation_keys(s: str | None, gene: str | None = None) -> set[str]:
     for piece in _PIECES.split(s):
         piece = re.sub(r"\s*>\s*", ">", piece.strip())
         piece = re.sub(r"(?<=\d)\s+(?=[ACGTacgt]>)", "", piece)
-        piece = _RANGE.sub("_", piece.split()[0] if piece.split() else "")
+        piece = _RANGE.sub(_range, piece.split()[0] if piece.split() else "")
         if piece.startswith("p.") and piece.count(")") > piece.count("("):
             piece = piece[:piece.rindex(")")]  # "c.X (p.Y)": the bracket closed after the split
         if m := _BARE_P.match(piece):

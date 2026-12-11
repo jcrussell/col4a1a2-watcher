@@ -422,6 +422,9 @@ def test_designation_keys_compare_spellings():
     from col4a1a2.normalize import designation_keys as k
     assert k("c.3715G>A, p.G1239R") & k("c.3715 G > A") and k("G1239R") & k("p.(Gly1239Arg)")
     assert k("c.4582–4586dupCCCATG") & k("c.4582_4586dupCCCATG")
+    # An intronic indel's offset is not the end of a range.
+    for s in ("c.1340-2del", "c.2194-5dup", "c.1340-2_1340-1del"):
+        assert k(s, "COL4A1") == {f"COL4A1:={s}", f"COL4A1:{s}"}, s
     assert k("c.3635-3C>T") & k("NM_001846.4:c.3635−3C>T") and not k("c.3635-3C>T") & k("c.3635_3C>T")
     assert not k("c.3715G>A") & k("c.3715G>C")
     assert k("c.4150+1(IVS46)G>T") & k("（NM_001845）c.4150+1（IVS46）G＞T") & k("c.4150+1G>T")
@@ -463,6 +466,14 @@ def test_a_blind_paper_scores_without_record_labels(world, tmp_path):
     rc = labels.score(st)["recall"]
     assert rc["papers_done"] == 1 and rc["papers_waiting"] == 1 and rc["found"] == 1 and rc["recall"] == 1.0
     assert rc["reader_found_records"] == "1 of 2" and rc["papers_by_scope"] == {"full_text": 1}
+    # Re-extracted from a text the reader never saw, the paper is set apart, not scored as all missed.
+    rows = jsonl.read(st.extractions)
+    for r in rows:
+        if r["pmid"] == "1":
+            r["text_sha256"] = "f" * 64
+    jsonl.write(st.extractions, rows)
+    rc = labels.score(st)["recall"]
+    assert (rc["papers_done"], rc["papers_changed"], rc["found"]) == (0, 1, 0) and rc["recall"] is None
 
 
 def test_recall_counts_variants_not_mentions(world, tmp_path):

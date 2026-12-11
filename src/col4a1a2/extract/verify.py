@@ -27,18 +27,19 @@ def find_span(quote: str, text_norm: str) -> tuple[int, int] | None:
     The end is that of what matched: after the retry below, that is the quote
     without its trailing punctuation, not the quote as given.
     """
+    for q in _forms(quote):
+        i = text_norm.find(q)
+        if i >= 0:
+            return i, i + len(q)
+    return None
+
+
+def _forms(quote: str) -> list[str]:
+    """What is searched for, in order: the normalised quote, then the quote
+    without a trailing citation marker or punctuation difference."""
     q = normalise(quote)
-    if not q:
-        return None
-    i = text_norm.find(q)
-    if i >= 0:
-        return i, i + len(q)
-    # Tolerate a trailing citation marker or punctuation difference.
     q2 = re.sub(r"[\s.;:,]+$", "", q)
-    if not q2:
-        return None
-    i = text_norm.find(q2)
-    return (i, i + len(q2)) if i >= 0 else None
+    return [x for x in dict.fromkeys((q, q2)) if x]
 
 
 def find_quote(quote: str, text_norm: str) -> int | None:
@@ -116,17 +117,20 @@ def locate(quote: str, source_text: str, regions: Sequence[TextRegion] = ()) -> 
     its region cannot be mapped exactly.
     """
     spans = [(r.start, r.end, r) for r in regions] or [(0, len(source_text), None)]
-    for start, end, region in spans:
-        raw = source_text[start:end]
-        hit = find_span(quote, normalise(raw))
-        if hit is None:
-            continue
-        mapped = _normalise_mapped(raw)
-        if mapped is None:
-            return None
-        _, src = mapped
-        a, b = hit
-        return start + src[a], start + src[b - 1] + 1, region
+    norms = [normalise(source_text[start:end]) for start, end, _ in spans]
+    # Each form over every region before the next form, as `ground` does on
+    # the joined text: the exact quote in a later region wins over the quote
+    # without its trailing punctuation in an earlier one.
+    for q in _forms(quote):
+        for (start, end, region), norm in zip(spans, norms, strict=True):
+            a = norm.find(q)
+            if a < 0:
+                continue
+            mapped = _normalise_mapped(source_text[start:end])
+            if mapped is None:
+                return None
+            _, src = mapped
+            return start + src[a], start + src[a + len(q) - 1] + 1, region
     return None
 
 

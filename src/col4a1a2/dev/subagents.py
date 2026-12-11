@@ -267,7 +267,8 @@ def gate(api: dict[str, str], runs: list[dict[str, str]], minimum: int) -> tuple
     """Whether the API matches some run on at least `minimum` of the first run's records, and the report."""
     keys = sorted(runs[0])
     missing = [k for k in keys if k not in api]
-    misses = [k for k in keys if api.get(k) not in {r.get(k) for r in runs}]
+    # A record the API never reviewed matches nothing, even a run that lacks it too.
+    misses = [k for k in keys if k not in api or api[k] not in {r.get(k) for r in runs}]
     match = len(keys) - len(misses)
     lines = [f"API reviewed {len(keys) - len(missing)} of {len(keys)} calibration records",
              f"matches a subagent run on {match} of {len(keys)} (gate: >= {minimum})"]
