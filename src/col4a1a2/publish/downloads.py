@@ -168,6 +168,6 @@ def body(rel, data: Path) -> str:
         "<code>doi</code>.</p>"
         "<p>Variant keys come from Ensembl VEP; cite it as "
         '<a href="https://www.ensembl.org/info/about/publications.html">Ensembl asks</a>.</p>',
-        "<p>Cite this release as \u201cCOL4A1/COL4A2 published carrier evidence, version "
+        "<p>Cite this release as \u201cCOL4A1/COL4A2 published variant evidence, version "
         f"{escape(__version__)}\u201d{repo}.</p>"))
     return "\n".join(parts)

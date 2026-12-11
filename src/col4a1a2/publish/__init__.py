@@ -42,8 +42,8 @@ EXCERPT_COLUMNS = ("evidence_quotes", "reported_classification")
 TEMPLATES = Path(__file__).with_name("templates")
 JS = Path(__file__).with_name("js")
 CSS = Path(__file__).with_name("site.css")
-DESCRIPTION = ("Published COL4A1 and COL4A2 variant carriers, machine-extracted from the literature with every "
-               "fact tied to a paper and a verbatim quote.")
+DESCRIPTION = ("Published COL4A1 and COL4A2 variants and their carriers, machine-extracted from the literature "
+               "with every fact tied to a paper and a verbatim quote.")
 EVIDENCE_COLUMNS = list(schemas.EvidenceRow.model_fields)
 LITERATURE_COLUMNS = list(schemas.LiteratureRow.model_fields)
 VARIANT_COLUMNS = list(schemas.VariantRow.model_fields)
@@ -82,7 +82,7 @@ class Release:
 
     def variants_note(self) -> str:
         nv, nr = len(self.variants), len(self.evidence) - self.unkeyed()
-        grouped = f"{nv:,} {'variant' if nv == 1 else 'variants'} from {nr:,} {'record' if nr == 1 else 'records'}."
+        grouped = f"{nv:,} distinct {'variant' if nv == 1 else 'variants'} from {nr:,} {'record' if nr == 1 else 'records'}."
         return " ".join(x for x in (grouped, self.unkeyed_note(), variants_mod.RESIDUAL_RISK) if x)
 
     def notice(self) -> str:
@@ -243,8 +243,8 @@ def datapackage(rel: Release) -> dict:
     return {
         # Not "tabular-data-package": funnel.json is one JSON document, not a table.
         "profile": "data-package",
-        "name": "col4a1a2-carrier-evidence",
-        "title": "COL4A1/COL4A2 published carrier evidence",
+        "name": "col4a1a2-variant-evidence",
+        "title": "COL4A1/COL4A2 published variant evidence",
         "version": __version__,
         "data_as_of": rel.data_as_of,
         "description": f"{rel.notice()} {rel.selection()}",
@@ -274,7 +274,7 @@ def licence_notice() -> str:
 def readme(rel: Release) -> str:
     """The notice for anyone holding the tables without the site."""
     return "\n".join([
-        f"COL4A1/COL4A2 published carrier evidence, version {__version__}, data as of {rel.data_as_of}",
+        f"COL4A1/COL4A2 published variant evidence, version {__version__}, data as of {rel.data_as_of}",
         "",
         rel.notice(),
         "",
@@ -307,7 +307,7 @@ def nav(active: str) -> str:
     repo = (f'<a href="{escape(__repository__)}" rel="noopener">GitHub</a>' if __repository__ else "")
     return ('<header class="topnav"><div class="inner">'
             '<a class="brand" href="index.html"><span class="gene">COL4A1</span>/<span class="gene">COL4A2</span>'
-            '<span class="rest"> carrier evidence</span></a><nav aria-label="Site">'
+            '<span class="rest"> variant evidence</span></a><nav aria-label="Site">'
             + link("index.html", "About", "about") + link("data.html", "Data", "data")
             + link("pipeline.html", "Pipeline", "pipeline")
             + link("downloads.html", "Downloads", "downloads") + repo
@@ -363,7 +363,7 @@ def summary(rel: Release) -> str:
     nv, npapers = len(rel.variants), len({p for v in rel.variants for p in v["pmids"]})
     others = len({e["pmid"] for e in rel.evidence}) - npapers
     waiting = sum(1 for r in rel.literature if r["status"] in ("kept_not_read", "kept_pending"))
-    return (f"{nv:,} {'variant' if nv == 1 else 'variants'} from {npapers:,} {'paper' if npapers == 1 else 'papers'}, "
+    return (f"{nv:,} distinct {'variant' if nv == 1 else 'variants'} from {npapers:,} {'paper' if npapers == 1 else 'papers'}, "
             f"out of {len(rel.literature):,} papers considered."
             + (f" {others:,} more {'paper has' if others == 1 else 'papers have'} only records that cannot be "
                "grouped by variant." if others > 0 else "")
@@ -377,8 +377,8 @@ def home(rel: Release) -> str:
 
     keep = ("variant_id", "gene", "protein_position", "n_papers", "probands_min", "probands_max", "variant_types")
     payload = {"variants": [{k: v[k] for k in keep} for v in rel.variants], "proteins": variants_mod.PROTEINS}
-    return render("about", rel, title="COL4A1/COL4A2 carrier evidence",
-                  heading='<span class="gene">COL4A1</span> and <span class="gene">COL4A2</span> carriers in the '
+    return render("about", rel, title="COL4A1/COL4A2 variant evidence",
+                  heading='<span class="gene">COL4A1</span> and <span class="gene">COL4A2</span> variants in the '
                           'published literature', fill={"SUMMARY": escape(summary(rel))},
                   scripts=("common", "map"), payload=payload)
 
@@ -386,7 +386,7 @@ def home(rel: Release) -> str:
 def downloads_page(rel: Release, data: Path) -> str:
     from col4a1a2.publish.downloads import body
 
-    return render("downloads", rel, title="Downloads: COL4A1/COL4A2 carrier evidence", heading="Downloads",
+    return render("downloads", rel, title="Downloads: COL4A1/COL4A2 variant evidence", heading="Downloads",
                   fill={"BODY": body(rel, data)}, main_class="doc")
 
 
@@ -394,7 +394,7 @@ def pipeline_page(rel: Release) -> str:
     """The Pipeline page: every filter with its counts (`rel.funnel`)."""
     from col4a1a2.publish.pipeline import body, world_payload
 
-    return render("pipeline", rel, title="Pipeline: COL4A1/COL4A2 carrier evidence",
+    return render("pipeline", rel, title="Pipeline: COL4A1/COL4A2 variant evidence",
                   heading="From papers found to the dataset", fill={"BODY": body(rel)}, main_class="pipeline",
                   scripts=("common", "funnel", "world"), payload=world_payload(rel))
 
@@ -417,7 +417,7 @@ def site(rel: Release) -> str:
     }
     lede = ("One row per variant per paper, with the review's verdict." if rel.include_all
             else "One row per variant per paper that passed review.")
-    return render("data", rel, title="Data: COL4A1/COL4A2 carrier evidence", heading="Data",
+    return render("data", rel, title="Data: COL4A1/COL4A2 variant evidence", heading="Data",
                   fill={"EVIDENCE_LEDE": lede}, scripts=("common", "tables"),
                   payload=payload)
 

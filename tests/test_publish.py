@@ -335,7 +335,7 @@ def test_funnel_counts_match_the_release(world):
     assert _stage(rel, "published")["n"] == len({e["pmid"] for e in rel.evidence}) == 1
     assert _stage(rel, "published")["what"] == "Papers with at least one record that survived review: 1 record in all."
     assert "reported a carrier (5 records)" in _stage(rel, "published")["notes"][0]
-    assert f"grouped into {len(rel.variants)} variant" in _stage(rel, "published")["notes"][1]
+    assert f"grouped into {len(rel.variants)} distinct variant" in _stage(rel, "published")["notes"][1]
     assert {s["base"] for s in rel.funnel["stages"]} == {4}, "one base for papers"
     for s in rel.funnel["stages"]:
         if s["parts"]:
@@ -486,7 +486,7 @@ def test_about_counts_the_papers_its_variants_come_from_and_what_waits(world):
     assert waiting == 1
     others = len({e["pmid"] for e in rel.evidence}) - papers
     assert others == 1, "the fixture's published record has no variant key"
-    assert publish.summary(rel) == (f"{len(rel.variants)} variants from {papers} papers, out of "
+    assert publish.summary(rel) == (f"{len(rel.variants)} distinct variants from {papers} papers, out of "
                                     f"{len(rel.literature)} papers considered. 1 more paper has only records that "
                                     "cannot be grouped by variant. 1 more judged relevant is waiting to be read.")
 

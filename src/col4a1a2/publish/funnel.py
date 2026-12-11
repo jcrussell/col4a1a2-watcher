@@ -203,7 +203,7 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
                    f"{_plural(len(with_records - confident), 'paper', 'papers')} with nothing in the dataset."),
                    " ".join(x for x in (
                        f"Ensembl VEP puts each variant into one standard notation, and the records are grouped "
-                       f"into {_plural(len(shown_variants), 'variant', 'variants')}"
+                       f"into {_plural(len(shown_variants), 'distinct variant', 'distinct variants')}"
                        + (" (" + ", ".join(f"{g} {genes[g]:,}" for g in sorted(genes)) + ")" if genes else "")
                        + ", with proband counts as ranges.", variants_mod.unkeyed_note(shown)) if x)]},
     ]

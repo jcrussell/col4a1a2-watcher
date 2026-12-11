@@ -17,7 +17,7 @@ from col4a1a2.publish.funnel import VERDICT_LABELS
 CAPTION = ("The bar is every paper found, drawn to scale. Each darker shade is a part of the one before it: the "
            "papers Claude read, and of those, the papers in the dataset.")
 # The page's nouns, as a table like Downloads' "Which file do I want?". A variant is counted once however many
-# papers report it, so the page never needs to say "distinct".
+# papers report it; sentences that count variants say "distinct", headings and labels do not.
 TERMS = (
     ("Paper", "One article."),
     ("Carrier", "A person a paper reports as having a variant."),
