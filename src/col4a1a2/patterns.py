@@ -56,12 +56,18 @@ VEP_REFERENCE_MISMATCH = re.compile(r"does not match (?:reference allele|input s
 # PubTator marks a gene or variant as `@GENE_<id>` or `@VARIANT_tmVar:...`,
 # then the mention between `@@@` markers. Only search hits carry one, which is
 # the one window into the full text of a paper triage rejected on its abstract.
+# The mention is the sentence's own word (group 1). `snippet_carrier` keeps it
+# for the exclusions: stripped with its tags, "COL4A3", "rs123" or "mice" would
+# be hidden from `SNIPPET_ELSEWHERE` exactly when PubTator had recognized it.
+SNIPPET_MENTION = re.compile(r"@@@(.*?)@@@")
 SNIPPET_ANNOTATION = re.compile(r"@\S+")
 SNIPPET_TMVAR = re.compile(r"@VARIANT_tmVar:(\S+)")
 # A sentence about people: who carries the variant.
+# Each word starts at a word boundary ("showcases" is not "cases") and may run
+# on ("children", "harbouring").
 SNIPPET_CARRIER = re.compile(
-    r"patients?|probands?|famil(y|ies)|carriers?|carrying|carried|de novo|heterozygous|(likely )?pathogenic|"
-    r"novel|harbou?r|individuals?|cases?|sibling|child|fetus|fetal", re.IGNORECASE)
+    r"\b(?:patients?|probands?|famil(y|ies)|carriers?|carrying|carried|de novo|heterozygous|(likely )?pathogenic|"
+    r"novel|harbou?r|individuals?|cases?|sibling|child|fetus|fetal)", re.IGNORECASE)
 # A sentence about something else: expression, association, animals, tumours,
 # or the Alport genes. "Expressivity" is a word of carrier sentences, so it is
 # let through. Measured over 1,640 cached snippets (2026-12-08): that changes

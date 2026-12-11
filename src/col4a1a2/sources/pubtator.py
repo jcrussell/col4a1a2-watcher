@@ -6,7 +6,13 @@ import logging
 import re
 
 from col4a1a2.http import PoliteClient
-from col4a1a2.patterns import SNIPPET_ANNOTATION, SNIPPET_CARRIER, SNIPPET_ELSEWHERE, SNIPPET_TMVAR
+from col4a1a2.patterns import (
+    SNIPPET_ANNOTATION,
+    SNIPPET_CARRIER,
+    SNIPPET_ELSEWHERE,
+    SNIPPET_MENTION,
+    SNIPPET_TMVAR,
+)
 
 log = logging.getLogger("col4a1a2")
 
@@ -147,8 +153,13 @@ def snippet_carrier(snippets: list[str], gene_ids: set[str] | set[int]) -> bool:
                 return True
         if gene is None or not gene.search(t):
             continue
-        words = SNIPPET_ANNOTATION.sub("", t)
-        if SNIPPET_CARRIER.search(words) and not SNIPPET_ELSEWHERE.search(words):
+        # Two readings of one sentence. The carrier words are looked for in the
+        # sentence's own prose, as the rule was measured. The exclusions are
+        # also looked for in what PubTator annotated: stripped with its tags,
+        # "@@@COL4A3@@@", "@@@rs123@@@" and "@@@mice@@@" could never exclude.
+        prose = SNIPPET_ANNOTATION.sub("", t)
+        mentioned = SNIPPET_ANNOTATION.sub("", SNIPPET_MENTION.sub(r" \1 ", t))
+        if SNIPPET_CARRIER.search(prose) and not SNIPPET_ELSEWHERE.search(mentioned):
             return True
     return False
 

@@ -20,7 +20,7 @@ from pathlib import Path
 
 from col4a1a2 import jsonl
 from col4a1a2.config import Settings, load_settings
-from col4a1a2.extract.triage import TRIAGE_PROMPT_VERSION, TriageCache
+from col4a1a2.extract.triage import TRIAGE_PROMPT_VERSION, TriageCache, decide
 from col4a1a2.patterns import CLINICAL_RE, GENE_RE, HGVS_LIKE
 
 PERSON = re.compile(
@@ -80,7 +80,16 @@ def signals(row: dict) -> dict:
         "hgvs_near": hgvs_near_gene(body),
         "llm_keep": tr.get("llm_keep"),
         "keyword_keep": bool(tr.get("keyword_keep", tr.get("keep"))),
+        # What `decide` reads, as this snapshot recorded it; a snapshot from
+        # before the promoters has none, and then the rule is the model alone.
+        "recorded": {"pubtator_linked_hgvs": tr.get("pubtator_linked_hgvs") or [], "promote": bool(tr.get("promote")),
+                     "pubtator_snippet_carrier": bool(tr.get("pubtator_snippet_carrier"))},
     }
+
+
+def deployed(s: dict) -> bool:
+    """The rule a fetch applies today (`extract.triage.decide`), on one paper's signals."""
+    return decide({**s["recorded"], "llm_keep": s["llm_keep"]})
 
 
 def score(name: str, keep_fn, sig: dict, truth: dict) -> None:
@@ -145,8 +154,9 @@ def main(argv: list[str] | None = None) -> int:
     score("3+ HGVS strings near a gene mention", lambda _p, s: s["hgvs_near"] >= 3, sig, truth)
     if any(s["llm_keep"] is not None for s in sig.values()):
         score("Haiku gate (recorded decisions)", lambda _p, s: s["llm_keep"], sig, truth)
-        score("adopted: Haiku or PubTator-linked variant",
+        score("earlier rule: Haiku or PubTator-linked variant",
               lambda _p, s: bool(s["llm_keep"]) or s["pt_linked"], sig, truth)
+        score("deployed: Haiku or a promoter (triage.decide)", lambda _p, s: deployed(s), sig, truth)
     else:
         print("\n(no recorded Haiku decisions; run `papers fetch` with a key, or pass --llm)")
 

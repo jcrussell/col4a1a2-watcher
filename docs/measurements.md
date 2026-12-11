@@ -920,3 +920,15 @@ A current `not_a_carrier_record` or `duplicate` label now flags the record `pers
 The four that left the count are the rejected record and three labeled `unresolvable` (41499643:1, 34125832:0, 31719132:17), which stay published. The notice no longer says "spot-checked": it says the developer, who is not a specialist, has read 43 of these 220 records against their papers, and that accuracy has not been measured.
 
 Machine-extracted; read by one non-specialist as stated. For research use; not clinical advice.
+
+## Release review: the snippet promoter reads what PubTator annotated (2026-12-11)
+
+`pubtator.snippet_carrier` strips PubTator's tags from a snippet before looking for its words, and the pattern took the mention with them: "@GENE_COL4A3 @GENE_1285 @@@COL4A3@@@" left nothing behind. So "COL4A3", an rs number or "mice" could exclude a sentence only when PubTator had *not* recognized it. The exclusions now also read the mentions; the carrier words are still looked for in the prose alone, as the rule was measured, and each now starts at a word boundary.
+
+Keeping the mentions for the carrier words too was tried and dropped: "@@@patients@@@" is itself a mention, so it flags 33 more papers, among them expression and prognostic-model studies.
+
+Over the 1,654 papers with a cached snippet (1,875 snippets), the rule flags 189 where it flagged 199. Of the ten that lose the flag, three are kept by the model anyway. The other seven were promoted against the model's answer, all seven were extracted, and none yielded a record: a trabecular-meshwork RNA-seq study, an Alport nomenclature paper, a thyroid proteomics study, a basement-membrane review, a molecular-dynamics paper, an osteosarcoma study and a mouse model. No ledger state changes until the next `papers fetch`, which will file them under papers an earlier triage kept.
+
+Also in this review, with no effect on stored data: `--limit` on `extractions run` and `challenges run` now counts papers that still need a call (it used to pick the first N and find them done); `papers fetch` writes a snapshot's rows before the ledger events that point at them; and the geography resolver reads "Republic of Georgia" as the country and no longer takes a degree before the first comma for a state. All 3,551 stored affiliations resolve as they did, so `GEO_RESOLVER_VERSION` stays at 1.
+
+Machine-triaged; the seven papers were not re-read by a person. For research use; not clinical advice.

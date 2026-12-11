@@ -88,6 +88,14 @@ def test_a_snippet_naming_a_human_variant_in_our_gene_shows_a_carrier():
     assert snippet_carrier(["Two patients carried @GENE_1282 @@@COL4A1@@@ variants with variable expressivity"],
                            genes), "expressivity is about carriers, not expression"
     assert not snippet_carrier([], genes)
+    # What PubTator annotates is still part of the sentence: an Alport gene, an
+    # rs number or a species it recognized excludes as the plain word would.
+    for other in ("@GENE_COL4A3 @GENE_1285 @@@COL4A3@@@", "@SPECIES_10090 @@@mice@@@",
+                  "@VARIANT_tmVar:rs34004222;RS#:34004222 @@@rs34004222@@@"):
+        assert not snippet_carrier([f"{words} Also seen with {other}."], genes), other
+    # A carrier word starts a word.
+    assert not snippet_carrier(["This showcases @GENE_COL4A1 @GENE_1282 @@@COL4A1@@@ biology."], genes)
+    assert snippet_carrier(["Three children harbouring @GENE_COL4A1 @GENE_1282 @@@COL4A1@@@ variants."], genes)
 
 
 def _signals(**kw):
