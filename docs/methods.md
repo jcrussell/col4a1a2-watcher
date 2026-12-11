@@ -1,6 +1,6 @@
 # Methods
 
-How a paper becomes rows in the evidence table. Field-level rules are in `docs/codebook.md`; the numbers quoted here are recorded with their dates in `docs/measurements.md`.
+How a paper becomes rows in the evidence table, and why each step works as it does. The field rules are the extraction prompt itself (`src/col4a1a2/extract/prompts/v1.md`) and the field descriptions in `extract/schema.py`; the numbers quoted here are recorded with their dates in `docs/measurements.md`. What a data user needs, how to read the published tables and what to beware of, is on the site's Pipeline and Downloads pages and is not repeated here.
 
 ## Finding candidates
 
@@ -54,7 +54,9 @@ One Opus call per paper, at high effort, with the full text converted from JATS 
 
 Output is a single structured record per paper. The schema is flat by necessity: structured outputs compile to a grammar with a size budget, and a richer schema is rejected outright as too complex. Optional strings use the empty string for "not stated"; `n_total_carriers` alone stays nullable, and `n_tested` uses 0 for "not stated".
 
-Precision is preferred over recall at this stage. The prompt tells the model to record absence of information as absence rather than inferring it. `phenotype_systems` lists only systems reported as affected, so "examined and normal" and "not mentioned" are both simply absent (see `docs/codebook.md`).
+The schema answers three questions and nothing else: is this paper new and relevant; what variants does it report; and how many people carry each, out of how many tested. `n_tested` is the denominator that tells a variant in 174 of half a million biobank participants from the same variant in 174 clinic patients. Fields that serve interpretation rather than these questions are deliberately absent: co-segregation counts, per-assay functional structure, and a present, absent-on-exam or not-assessed phenotype status. Measured over 206 records they were rarely filled (segregation 12%, 11% and 2% of the time; structured functional data in 16 records), and the grammar has no room for them.
+
+Precision is preferred over recall at this stage. The prompt tells the model to record absence of information as absence rather than inferring it. `phenotype_systems` lists only systems reported as affected, so "examined and normal" and "not mentioned" are both simply absent. That is a deliberate loss: a normal renal ultrasound is real evidence, and the record cannot show it.
 
 ## Supplementary files and figures
 
@@ -108,11 +110,9 @@ Citation links are weak in both directions and should not be relied on as a gene
 Two design rules follow:
 
 - **Count probands only from primary reports.** Reviews and meta-analyses cite their sources exhaustively and are the papers most likely to recycle published patients, so they serve as pointers and contribute no counts.
-- **Represent the uncertainty rather than resolving it.** Publish one row per variant per paper, which needs no dedup decision and is always correct, plus a roll-up that reports a range: fewest distinct probands assuming every possible overlap is real, most assuming all are independent, with the distinct centre count and the contributing PMIDs. The width of that range is itself the signal. Nothing merges silently, and any dedup verdict carries its reasoning.
+- **Represent the uncertainty rather than resolving it.** Publish one row per variant per paper, which needs no dedup decision and is always correct, plus a roll-up that reports a range: fewest distinct probands assuming every possible overlap is real, most assuming all are independent, with the contributing PMIDs. The width of that range is itself the signal. Nothing merges silently, and any dedup verdict carries its reasoning.
 
-The roll-up is built (`publish/variants.py`, published as `variants.csv` and `variants.jsonl`). Records are grouped on the normalized protein change, or on the coding change when there is no protein consequence. `probands_min` is the largest single paper's count and `probands_max` the sum over papers, leaving out records whose paper says the family was reported before; families likewise. Carriers from screens of at least 1,000 people are counted apart as `screened_carriers`, and inheritance is counted in papers (papers reporting a confirmed de novo case, an inherited one), which survives overlap where a summed count does not. The signals above, rarity, author overlap and resolved prior-report claims, are not used yet; they would narrow the range, never replace it.
-
-Residual risk, to be stated wherever the table is published: large cohort papers that report totals without per-patient variant detail can overlap earlier case reports invisibly, and consortia reuse cohorts.
+The roll-up is built (`publish/variants.py`, whose docstring gives its counting rules) and published with the range and its residual risk stated beside it. The signals above, rarity, author overlap and resolved prior-report claims, are not used yet; they would narrow the range, never replace it.
 
 ## Output format
 
@@ -122,19 +122,11 @@ Published tables are CSV, with JSON Lines beside each, and a `datapackage.json` 
 
 Every row carries both a prepared one-line citation and the structured identifiers it was built from.
 
-## The pipeline page
-
-`publish/funnel.py` counts every stage from tracked files alone, and is the one home for those numbers: the Pipeline page, `data/funnel.json`, the About page's steps and the held-back table in `col4a1a2 status` all read it, and the map counts the same sets of papers (`funnel.paper_sets`). The page leads with three steps, all in papers: papers found, papers read by Claude, and papers in the dataset (with the records that survived review, what review held back, and how many variants those records name). They are drawn as one stacked bar against papers found, each step nested inside the last, with every number printed beside its swatch. The map's buttons use the same swatches, and run little to big as the bar does, to choose which set colors the map, opening on In the dataset; pointing at or tapping a country gives its three counts. Triage, what was set aside, the backlog, the verdict split, yields and held-back reasons are in one collapsed details section below; the chosen step's words sit beside the bar on wide screens, and the bar fades what lies outside that step. The examples are in `funnel.json` only.
-
-"Read by Claude" is the papers triage kept, but not only today's: papers read under an earlier triage rule stay read when today's rule would drop them, so it can exceed what triage keeps today, and its note gives both. A keep with no model verdict behind it is labeled the keyword rule, not the model. A rescue (`promoted_by`) names only the first rule that fired, so the ClinVar branch understates ClinVar's reach; the page states how many kept papers ClinVar cites in all. What a paper was read from is the text its extraction read (`ledger.read_kind`), not the newest fetched text.
-
-Each branch carries an example chosen by rule, not by hand: newest first by publication date, ties by identity, preferring papers with published records where the branch has any, each with what came of it. The triage model's reason is shown verbatim, HTML-escaped, after the label "The model's words:"; nothing parses or categorizes it.
-
 ## Where the papers come from
 
 One country per paper, from the first author's first affiliation as Europe PMC gives it. Only the first author: older PubMed records carry no other author's affiliation, so counting every author would weigh recent papers more. `geo.resolve` is deterministic and offline: it reads the part before any `;`, drops parentheticals (authors' initials, whose commas would cut the address short), and if that part names a country before an ", and" joining a second institution, counts that one. Institutions joined by a bare comma cannot be told from the parts of one address, so there the country written last is counted. It scans comma segments right to left and tries only each segment's trailing words against name tables, never the whole string. The tables come from ISO 3166 via `pycountry`: every country's name, common and official names, uninverted ("Republic of Korea", not ISO's "Korea, Republic of"), with and without a leading "the", and in thirteen European languages ("Deutschland", "Maroc"), a spelling two countries share being dropped; the UK's four nations and Canada's and Australia's provinces and states; the fifty US states and DC with their postal codes. A short hand list adds what ISO does not ("USA", "PR China", "Holland", "Kosovo") and a few cities, and translated names that are also a city, a person or a word (Granada, Salvador, Maurice, "Island" for Iceland) are left out. A bare two-letter code is only a US state. Georgia is the US state unless the segment before it is a Georgian city in the table (Tbilisi, Batumi, Kutaisi), so a Georgian address naming another city is counted as the US. "Republic of China" is Taiwan, but China after any spelling of "People's". "Hong Kong SAR, China" counts as Hong Kong, by what the text says.
 
-Only the derived row is tracked (`data/curated/affiliations.jsonl`: country, the words that named it, how, and whether it resolved), keyed by PMID and `GEO_RESOLVER_VERSION`; the raw strings stay in the untracked snapshot. A paper whose metadata was filled in because the Europe PMC lookup missed is "not looked up", never "no affiliation". Strings that are truncated or name no country stay unresolved and are counted on the page; `papers affiliations` and `papers fetch` print asked against resolved and warn below 85%. The assignment has not been checked by a person and no spot-check rate is claimed for it. The map uses Natural Earth 1:110m (via world-atlas 2.0.2, vendored and projected once to Equal Earth by `col4a1a2-dev worldmap`); its boundaries are Natural Earth's de facto depiction and imply no position.
+Only the derived row is tracked (`data/curated/affiliations.jsonl`: country, the words that named it, how, and whether it resolved), keyed by PMID and `GEO_RESOLVER_VERSION`; the raw strings stay in the untracked snapshot. A paper whose metadata was filled in because the Europe PMC lookup missed is "not looked up", never "no affiliation". Strings that are truncated or name no country stay unresolved and are counted, never guessed; `papers affiliations` and `papers fetch` print asked against resolved and warn below 85%. The map uses Natural Earth 1:110m (via world-atlas 2.0.2, vendored and projected once to Equal Earth by `col4a1a2-dev worldmap`).
 
 ## Peer review of what the model derives
 
@@ -153,10 +145,10 @@ verdict.
 Be precise about what that buys. It catches a reviewer inventing a
 contradiction. It does not catch one quoting a real sentence that does not
 actually refute the claim, which is the likeliest over-refutation mode for
-count disputes. The number is therefore a fabrication rate and is named that;
-**there is no precision estimate for either extraction or review until
-`data/curated/labels/` is populated by hand**, and until then challenge verdicts
-are advisory and labelled so wherever they appear.
+count disputes. The number is therefore a fabrication rate and is named that.
+Precision for extraction and review comes only from a person's labels (below);
+the release states how many of its records a person has checked and claims no
+accuracy beyond that.
 
 Two deliberate omissions. The reviewer is not asked how confident it is, since
 a self-report about a judgement is worth less than the grounded quote beside it.
@@ -174,6 +166,10 @@ association section, most "missed" variants are common SNPs that should not be
 records at all, so the count needs a relevance filter before it can be read as
 recall.
 
+The review prompt and its version (`CHALLENGE_PROMPT_VERSION`) are in `extract/challenge.py`.
+
+A record is **confident**, and released by default, when the review upheld it, every quote grounded, and nothing flags it for a person: not low confidence, not resting only on a figure transcription, not a duplicate, not read from a title alone (`extract.rows.is_confident`).
+
 Nothing the reviewer proposes is applied. Count corrections are named
 `proposed_*`, and `extractions.jsonl` is never rewritten. A person's check
 is the labels, below.
@@ -184,7 +180,7 @@ is the labels, below.
 module is honest about its yield. The consistency checks -- inheritance sums,
 families against probands and tested, carriers against probands, phenotype
 vocabulary, a prior-report flag without a reason, a copy-number gain typed as a
-deletion -- rarely fire (4 findings over the 233 records in the current corpus). Deriving `variant_type` from nomenclature is *worse* than the model
+deletion -- rarely fire (a handful of findings over the whole corpus; `docs/measurements.md`). Deriving `variant_type` from nomenclature is *worse* than the model
 where no protein change is printed, so it is a cross-check on the unambiguous
 subset and the model's value is still what gets published; predicate order
 matters, because a glycine-first rule would misclassify records where
@@ -194,25 +190,18 @@ One check guards the costliest counting error. `n_families <= n_probands` holds
 for a population biobank's carriers recorded as as many distinct families, so a
 separate check flags families equal to probands at implausible magnitude, and
 `many_families_from_a_cohort` flags a large family count out of a screen of
-thousands. The codebook's rule (families are 0 for screened carriers) keeps
+thousands. The extraction prompt's rule (families are 0 for screened carriers) keeps
 both quiet on the current corpus.
 
 ## The labels
 
-A person's verdicts, made on a private review page and imported by `col4a1a2-dev labels` into `data/curated/labels/`; the workflow is in [review](review.md). The design follows from the corpus. 209 extracted papers hold 233 records, 108 of those papers hold none, and one holds 38. A random sample of papers would put few published records in front of a person, clustered by paper. So precision and recall come from two queues with different units.
+A person's verdicts, made on a private review page and imported by `col4a1a2-dev labels` into `data/curated/labels/`; the workflow is in [review](review.md). The design follows from the corpus: about two thirds of the extracted papers hold no record and a few hold dozens, so a random sample of papers would put few published records in front of a person, clustered by paper. So precision and recall come from two queues with different units.
 
 **Precision, by record.** Every published record, in an order shuffled with a recorded seed, then the unpublished ones, with figure-sourced records first. The published queue is a census once finished, and a simple random sample of the published table at any point before that. `labels score` reports the proportion with every field right, with a Wilson 95% interval, and the papers the reviewed records come from. Records from one paper are not independent, so read the interval as optimistic when a few papers dominate. The unpublished records are scored separately. They show what the confidence filter removes and are never pooled with the published ones.
 
-**Truth first, errors derived.** The review page shows each record's designation and Claude's quotes, each with its paragraph of context, but not Claude's counts, inheritance or phenotypes. The person enters what the paper says:
+**Truth first, errors derived.** The review page shows each record's designation and Claude's quotes, each with its paragraph of context, but not Claude's counts, inheritance or phenotypes, and the person enters what the paper says ([review](review.md#what-the-person-enters) lists the questions). `score` compares the answers with the record field by field. Errors are never entered by hand, because a person checking Claude's answer tends to agree with it, and because "wrong counts" and "wrong variant" are not exclusive. `unresolvable` records leave the denominator and are counted beside it.
 
-- whether the gene and variant are right;
-- probands, families, confirmed de novo and inherited;
-- whether the paper says the patients were reported before;
-- a judgment (`ok`, `not_a_carrier_record`, `duplicate`, `unresolvable`).
-
-Phenotype systems were asked at first and retired on 2026-12-05: the quotes are chosen to support the variant and the counts, so the symptoms are mostly not on the page. `score` compares the answers with the record field by field. Errors are never entered by hand, because a person checking Claude's answer tends to agree with it, and because "wrong counts" and "wrong variant" are not exclusive. `unresolvable` records leave the denominator and are counted beside it.
-
-**Recall, by paper.** About twenty papers, read in full. Thirteen are drawn from papers with records, leaving out the largest so one paper cannot dominate, and seven from extracted papers with none. The person lists every variant the paper names in its own patients, blind to Claude's list, and the import matches each entry to a record or keeps it as a miss (`normalize.designation_keys`, gene-aware). `score` computes found / (found + missed) in distinct variants, so two records of one variant are one variant found. A paper counts once it is marked complete. The figure is recall within extracted open-access text. Closed-access papers and papers kept but never extracted are outside it, and the ledger counts them.
+**Recall, by paper.** About twenty papers, each read as Claude read it: the full text where it is open, the abstract otherwise. Thirteen are drawn from papers with records, leaving out the largest so one paper cannot dominate, and seven from extracted papers with none. The person lists every variant the paper names in its own patients, blind to Claude's list, and the import matches each entry to a record or keeps it as a miss (`normalize.designation_keys`, gene-aware). `score` computes found / (found + missed) in distinct variants, so two records of one variant are one variant found. A paper counts once it is marked complete. The figure is recall within the text Claude was given, a full text or an abstract, excluding supplements, which the reader does not read. What that text leaves out, and papers kept but never extracted, are outside it; the ledger counts them.
 
 Candidate strings come from `patterns.HGVS_LIKE` and from the challenge's `missed_variants` that occur in the text. They were offered on the page at first and are hidden since 2026-12-08, because they point at Claude's answer. The import still records whether each miss is among them, and `score` splits misses into those inside a candidate and those outside.
 

@@ -1,10 +1,4 @@
-  // ---------------------------------------------------------------- summary
-  var va = D.variants, N = D.counts;
-  document.getElementById("summary").append(
-    plural(N.variants, "variant", "variants") + " from " + plural(N.papers, "paper", "papers") +
-    ", out of " + N.considered.toLocaleString("en") + " papers considered. " +
-    plural(N.watch, "paper", "papers") + " judged relevant can't be read here yet; they are on ",
-    el("a", {href: dataLink({tab: "literature", status: "kept_not_read"}), text: "the watch list"}), ".");
+  var va = D.variants;
 
   // ---------------------------------------------------------------- protein map
   // Drawn at the container's own pixel width, so labels stay legible on a phone.

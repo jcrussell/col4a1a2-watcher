@@ -35,10 +35,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 
-# Below this, `n_tested` describes a clinical series; at or above it, a
-# population screen. 187 of 435 probands came from 5 such records in the first
-# full run (`docs/measurements.md`).
-SCREEN_MIN = 1000
+from col4a1a2.schemas import SCREEN_MIN
 
 # The reference proteins as the site draws them: length, and Pfam domains
 # reported by Ensembl release 116 for ENSP00000364979 (COL4A1) and
@@ -72,6 +69,43 @@ RESIDUAL_RISK = ("Proband counts are ranges: probands_min if every possible over
 
 def group_key(e: dict) -> str:
     return e.get("protein_key") or e.get("variant_key") or ""
+
+
+def unkeyed_note(evidence: list[dict]) -> str:
+    """The records no variant row counts, and why, counted from the records themselves.
+
+    A record waiting for `variants normalize` is said to be waiting, not
+    described as a copy-number change: the reason is read from the data, never
+    assumed.
+    """
+    why_n = dict.fromkeys(("cnv", "unwritten", "rejected", "unplaced", "pending"), 0)
+    for e in evidence:
+        if group_key(e):
+            continue
+        flags = set((e.get("normalization_flags") or "").split(", "))
+        if "not-normalized" in flags:
+            why_n["pending"] += 1
+        elif e.get("variant_type") == "deletion_cnv":
+            why_n["cnv"] += 1
+        elif flags & {"vep-rejected", "reference-mismatch", "build-ambiguous"}:
+            why_n["rejected"] += 1
+        elif not (e.get("hgvs_c") or e.get("hgvs_p")):
+            # Nothing normalization reads: a fusion, an insertion of another element, a change written only in
+            # prose, or a genomic position in a form `patterns.GENOMIC_AS_WRITTEN` does not match.
+            why_n["unwritten"] += 1
+        else:
+            why_n["unplaced"] += 1
+    n = sum(why_n.values())
+    if not n:
+        return ""
+    words = {"cnv": lambda k: f"copy-number {'change' if k == 1 else 'changes'}",
+             "unwritten": lambda k: "in a form normalization does not read",
+             "rejected": lambda k: "that Ensembl VEP rejected",
+             "unplaced": lambda k: "that Ensembl VEP could not place",
+             "pending": lambda k: "not yet normalized"}
+    why = [f"{k:,} {words[c](k)}" for c, k in why_n.items() if k]
+    return (f"{n:,} {'record' if n == 1 else 'records'} cannot be grouped by variant "
+            f"({', '.join(why)}); {'it is' if n == 1 else 'they are'} in the evidence table only.")
 
 
 def _range(records: list[dict], field: str) -> tuple[int, int]:

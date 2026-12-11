@@ -14,7 +14,8 @@
     var parts = [s.n_resolved.toLocaleString("en-US") + " placed"];
     [["n_unresolved", "not placed"], ["n_no_affiliation", "with no affiliation"], ["n_not_looked_up", "not looked up"]]
       .forEach(function (k) { if (s[k[0]]) parts.push(s[k[0]].toLocaleString("en-US") + " " + k[1]); });
-    return s.label + ": " + s.n_papers.toLocaleString("en-US") + " papers, " + parts.join(", ") + ".";
+    return s.label + ": " + s.n_papers.toLocaleString("en-US") + (s.n_papers === 1 ? " paper, " : " papers, ") +
+      parts.join(", ") + ".";
   }
   function show(key) {
     var s = sets[key]; if (!s) return;

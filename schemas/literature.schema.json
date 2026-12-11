@@ -72,7 +72,7 @@
       "type": "string"
     },
     "status": {
-      "description": "extracted; kept_not_read (the gate kept it and no open full text exists to read); kept_pending (kept, open full text held, extraction pending); not_relevant; not_triaged; or dropped:<reason>",
+      "description": "What became of the paper: extracted, kept_not_read, kept_pending, not_relevant, not_triaged or dropped:<reason>; each is defined with the release's list of statuses",
       "title": "Status",
       "type": "string"
     },

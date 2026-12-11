@@ -1,9 +1,10 @@
 """The pipeline as counts: every filter a paper or a record passes, from tracked files alone.
 
-One computation, several readers. The Pipeline page, `data/funnel.json`, the
-About page's "How it's made" and the `status` command's held-back table all read
-what `build` and `held_back` return, so no two of them can disagree about how
-many papers triage kept or what holds a record back.
+One computation, several readers. The Pipeline page, `data/funnel.json` and the
+`status` command's held-back table all read what `build` and `held_back`
+return, so no two of them can disagree about how many papers triage kept or what
+holds a record back. The stages' words are the site's one account of how the
+data was made; no other page restates them.
 
 Three units, never mixed: papers, records (one variant in one paper) and
 variants (records grouped by variant key). The main stages count papers, all
@@ -21,6 +22,7 @@ from collections import Counter
 from col4a1a2 import __version__
 from col4a1a2.extract import rows as rows_mod
 from col4a1a2.ledger import READ_KINDS, paper_status, read_kind
+from col4a1a2.publish import variants as variants_mod
 
 # Which way into the extracted set a paper came. `promoted_by` names only the
 # first promoter by priority, so these partition the kept papers but understate
@@ -104,12 +106,13 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
         state = fold[ident]
         if state.get("dropped_at"):
             return {"no_pmid": "Set aside: no PubMed ID, so it was never assessed.",
-                    "oa_filter": "Set aside before assessment: not open access.",
+                    "oa_filter": ("Set aside, never assessed: no open full text, and found only by an early fetch "
+                                  "limited to papers that have one."),
                     "no_metadata": "Set aside: no metadata could be retrieved."}.get(state["dropped_at"], "Set aside.")
         pmid = state.get("pmid") or ""
         if pmid not in rel.reads:
             st = paper_status(state)
-            return {"not_relevant": "Not read.", "kept_not_read": "Kept; no open full text yet, so not read.",
+            return {"not_relevant": "Not read.", "kept_not_read": "Kept; waiting to be read from its abstract.",
                     "kept_pending": "Kept; extraction pending."}.get(st, "Not yet assessed.")
         how = {"full": "Read in full", "abstract": "Read from the abstract alone",
                "title": "Read from the title alone"}.get(rel.reads[pmid], "Read")
@@ -137,8 +140,14 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
     sources = {i: set(fold[i].get("found_by") or []) for i in candidates}
     totals = Counter(src for v in sources.values() for src in v)
     clinvar_kept = sum(1 for i in kept if "clinvar" in sources[i])
-    titled_only = {i for (i, _sha), facts in texts.items() if read_kind(facts) == "title"}
-    no_abstract = sum(1 for i in triaged if i in titled_only)
+    # A paper had only a title if every text fetched for it was title-only; one fetched again later with an
+    # abstract or a full text is not counted.
+    kinds_by: dict[str, set[str]] = {}
+    for (i, _sha), facts in texts.items():
+        kinds_by.setdefault(i, set()).add(read_kind(facts))
+    titled_only = {i for i, k in kinds_by.items() if k == {"title"}}
+    no_abstract = [i for i in triaged if i in titled_only]
+    no_abstract_kept = sum(1 for i in no_abstract if fold[i]["triage"].get("keep"))
 
     reviews = rel.reviews
     n_records = len(reviews)
@@ -147,8 +156,12 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
     verdicts = Counter(r["verdict"] for r in reviews)
     upheld_flagged = sum(1 for r in reviews if r["verdict"] == "upheld" and r["flags"])
     conf_reads = Counter(kind.get(r["pmid"], "unknown") for r, ok in zip(reviews, is_ok) if ok)
-    genes = Counter(v["gene"] for v in rel.variants)
-    keyed = len(rel.evidence) - rel.unkeyed()
+    # The published step counts confident records whatever the release shows: under `--all`, `rel.evidence`
+    # holds every record, so the variants this step names are rolled up from the confident ones alone.
+    shown = [e for e in rel.evidence
+             if rows_mod.is_confident(e["reviewer_verdict"], [x for x in e["review_flags"].split(", ") if x])]
+    shown_variants = rel.variants if not rel.include_all else variants_mod.roll_up(shown)
+    genes = Counter(v["gene"] for v in shown_variants)
     papers = len(candidates)
     rescued = sum(n for b, n in kept_by.items() if b not in ("model", "keyword"))
 
@@ -172,40 +185,45 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
                                  "literature; PubTator is NCBI's text-mining of gene and variant mentions; ClinVar "
                                  "is NCBI's database of variants, whose entries cite the papers that report them.")]},
         {"id": "read", "label": "Read by Claude", "unit": "papers", "n": len(extracted), "base": papers,
-         "what": ("The papers kept by the current triage or an earlier one, each carrier recorded with quotes "
-                  "that must appear verbatim in the text."),
+         "what": ("The papers kept by the current triage or an earlier one, read from the full text, with its "
+                  "supplementary tables and figure transcriptions where they could be fetched, or else from the "
+                  "abstract, or from the title alone when there is none; each carrier is recorded with quotes checked to appear verbatim in the text."),
          "parts": [],
          "notes": [(f"Triage is a quick first pass: a smaller Claude model reads each title and abstract and "
                    f"decides whether the paper might report a carrier. The current triage kept {len(kept):,}: "
-                   f"{kept_by['model']:,} on the model's judgment{keyword}{rescues}. {read_now:,} of those have been read{waiting}{earlier}.")]},
+                   f"{kept_by['model']:,} on the model's judgment{keyword}{rescues}. {read_now:,} of those {'has' if read_now == 1 else 'have'} been read{waiting}{earlier}.")]},
         {"id": "published", "label": "In the dataset", "unit": "papers", "n": len(confident), "base": papers,
          "what": f"Papers with at least one record that survived review: {_plural(n_confident, 'record', 'records')} "
                  "in all.",
          "parts": [],
          "notes": [(f"{_plural(len(with_records), 'paper', 'papers')} reported a carrier "
-                   f"({_plural(n_records, 'record', 'records')}); review or a flag held back "
+                   f"({_plural(n_records, 'record', 'records')}). A second Claude pass then tried to refute each "
+                   "record against the same text, and review or a flag held back "
                    f"{_plural(n_records - n_confident, 'record', 'records')}, leaving "
                    f"{_plural(len(with_records - confident), 'paper', 'papers')} with nothing in the dataset."),
-                   (f"The records in the dataset name {_plural(len(rel.variants), 'variant', 'variants')}"
-                    + (" (" + ", ".join(f"{g} {genes[g]:,}" for g in sorted(genes)) + ")" if genes else "")
-                    + f". {keyed:,} of the {n_confident:,} records name their variant precisely enough to group; "
-                      "the rest, mostly copy-number changes, are listed by paper on the Data page but not grouped.")]},
+                   " ".join(x for x in (
+                       f"Ensembl VEP puts each variant into one standard notation, and the records are grouped "
+                       f"into {_plural(len(shown_variants), 'variant', 'variants')}"
+                       + (" (" + ", ".join(f"{g} {genes[g]:,}" for g in sorted(genes)) + ")" if genes else "")
+                       + ", with proband counts as ranges.", variants_mod.unkeyed_note(shown)) if x)]},
     ]
 
     breakdowns = [
         {"id": "set_aside", "label": "Set aside before triage", "parts": [
             _part("no_pmid", "No PubMed ID (mostly preprints)", dropped_by["no_pmid"]),
-            _part("oa_filter", "Not open access", dropped_by["oa_filter"]),
+            _part("oa_filter", "Found only by an early open-access-only fetch", dropped_by["oa_filter"]),
             _part("no_metadata", "No metadata retrieved", dropped_by["no_metadata"])],
-         "notes": [f"These and the {len(triaged):,} papers triage assessed make up all {papers:,} found."]},
+         "notes": [(f"These and the {_plural(len(triaged), 'paper', 'papers')} triage assessed make up all "
+                    f"{papers:,} found.")]},
         {"id": "triage", "label": "Triage", "parts": [
             _part("assessed", "Assessed", len(triaged)),
             _part("not_relevant", "Judged not relevant", len(not_relevant)),
             *[_part(b, TRIAGE_BRANCHES[b], kept_by[b]) for b in TRIAGE_BRANCHES
               if b != "earlier_rule" and (kept_by[b] or b != "keyword")]],
          "notes": [n for n in (
-             (f"{no_abstract:,} were judged on the title alone, having no abstract; most were judged not relevant, "
-              "and those kept were read from the title alone (under Papers read).") if no_abstract else "",
+             (f"{_plural(len(no_abstract), 'paper', 'papers')} had a title and no abstract: "
+              f"{no_abstract_kept:,} kept and {len(no_abstract) - no_abstract_kept:,} judged not relevant.")
+             if no_abstract else "",
              (f"A rescue records only the first rule that fired, so ClinVar's count understates it: ClinVar cites "
               f"{clinvar_kept:,} of the {len(kept):,} kept papers.")) if n]},
         {"id": "extraction", "label": "Extraction", "parts": [
@@ -220,12 +238,11 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
          "notes": [("A second Claude reviews each record against the paper: upheld means the text states every "
                     "field; disputed means the text contradicts one, with the sentence that does; could not verify "
                     "means nothing contradicts the record but the text does not settle every field."),
-                   (f"{upheld_flagged:,} upheld records are held back by a flag, so "
-                    f"{verdicts['upheld'] - upheld_flagged:,} are published.")]},
+                   (f"{_plural(upheld_flagged, 'upheld record is', 'upheld records are')} held back by a flag, so "
+                    f"{_plural(verdicts['upheld'] - upheld_flagged, 'is', 'are')} published.")]},
         {"id": "published_from", "label": "Published records, by what was read", "parts": [
             _part(k, READ_LABELS[k], conf_reads[k]) for k in (*READ_KINDS, "unknown") if conf_reads[k]],
-         "notes": [(f"{rel.unkeyed():,} published records do not name their variant precisely enough to group, "
-                    "mostly copy-number changes; they are listed by paper on the Data page but not grouped.")]},
+         "notes": []},
     ]
 
     examples = []

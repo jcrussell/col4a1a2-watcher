@@ -485,7 +485,7 @@ def test_publish_states_how_many_published_records_a_person_checked(world, tmp_p
     st, keys = _ready(world)
     assert "not yet spot-checked" in publish.gather(st).notice()
     labels.import_labels(st, _file(tmp_path, [_record(keys[0])]))
-    assert "1 of these 2 records spot-checked by a person" in publish.gather(st).notice()
+    assert "1 of these 2 records has been spot-checked by a person" in publish.gather(st).notice()
 
 
 def test_a_label_on_a_record_that_changed_no_longer_counts(world, tmp_path):

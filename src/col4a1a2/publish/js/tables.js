@@ -153,7 +153,7 @@
       el("td", {class: "num", text: span(r.probands_min, r.probands_max), title: rangeHint(r.probands_min, r.probands_max, "proband", "probands")}),
       el("td", {class: "num hide-sm", text: span(r.families_min, r.families_max), title: rangeHint(r.families_min, r.families_max, "family", "families")}),
       el("td", {class: "num hide-sm", text: r.screened_carriers ? String(r.screened_carriers) : "—",
-                title: r.screened_carriers ? "Found by screening at least 1,000 people, not counted as probands" : "None from population screens"}),
+                title: r.screened_carriers ? C.variants.screened_carriers : "None from population screens"}),
       el("td", {class: "num hide-sm", text: String(dn) + (r.papers_de_novo_assumed ? " (" + r.papers_de_novo_assumed + ")" : ""),
                 title: plural(r.papers_de_novo_confirmed, "paper", "papers") + " confirmed de novo, " + r.papers_de_novo_assumed + " assumed"}),
       el("td", {class: "num hide-sm", text: String(r.papers_inherited), title: plural(r.papers_inherited, "paper reports", "papers report") + " an inherited case"}),
@@ -297,7 +297,7 @@
     {key: "status", label: "Status", help: "What became of the paper; hover a status for its meaning.", value: function (r) { return r.status; }},
     {key: "records", label: "Records", cls: "num hide-sm", fields: ["n_records"], value: function (r) { return r.n_records; }}
   ];
-  var STATUS = {extracted: "read", kept_not_read: "no open full text", kept_pending: "pending", not_relevant: "not relevant", not_triaged: "not assessed"};
+  var STATUS = {extracted: "read", kept_not_read: "waiting (abstract)", kept_pending: "waiting", not_relevant: "not relevant", not_triaged: "not assessed"};
   function litRow(r, frag) {
     frag.appendChild(el("tr", null, [
       el("td", {class: "nowrap", text: r.first_pub_date}),
@@ -311,7 +311,8 @@
     var q = norm(litQ.value), s = litStatus.value;
     return lit.filter(function (r) {
       if (s === "kept" && ["extracted", "kept_not_read", "kept_pending"].indexOf(r.status) < 0) return false;
-      if (s && s !== "kept" && r.status !== s) return false;
+      if (s === "waiting" && ["kept_not_read", "kept_pending"].indexOf(r.status) < 0) return false;
+      if (s && s !== "kept" && s !== "waiting" && r.status !== s) return false;
       if (!q) return true;
       return norm([r.title, r.journal, r.pmid, r.gate_reason].join(" ")).indexOf(q) >= 0;
     });
@@ -344,7 +345,11 @@
   function fromHash() {
     var p = hashParams(), tab = TABS[p.get("tab")] ? p.get("tab") : "variants", t = TABS[tab];
     if (p.has("q")) t[0].value = p.get("q");
-    if (t[1] && p.has("status")) t[1].value = p.get("status");
+    if (t[1] && p.has("status")) {
+      // A link made before the filter changed can name a status no option has; send it to the nearest one.
+      var st = {kept_not_read: "waiting", kept_pending: "waiting"}[p.get("status")] || p.get("status");
+      t[1].value = [].some.call(t[1].options, function (o) { return o.value === st; }) ? st : "kept";
+    }
     if (PHENO[tab]) { PHENO[tab] = p.get("pheno") ? p.get("pheno").split(",") : []; show(tab); refilter(tab); return; }
     show(tab); t[2]();
   }

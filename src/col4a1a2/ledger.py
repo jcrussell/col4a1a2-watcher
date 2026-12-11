@@ -57,7 +57,10 @@ LEDGER_VERSION = 1
 # `oa_filter` and `no_metadata` are separate so that a paper nobody looked up is
 # never recorded as closed access: `oa_filter` means Europe PMC says the paper
 # is not open access, `no_metadata` means its metadata was never retrieved, so
-# nothing is known.
+# nothing is known. Only `papers fetch --oa-only` sets `oa_filter`, and any
+# later sighting by a fetch without that flag clears it: a paper still marked
+# was found by a filtered fetch and by no search since. Closed-access papers
+# are otherwise triaged and read from their abstracts like any other.
 DROPPED_AT = ("", "no_pmid", "oa_filter", "no_metadata")
 
 # Furthest point reached. Reporting only: a paper whose text later grows is
@@ -141,13 +144,14 @@ def read_kind(facts: dict | None) -> str:
 
 # What each `paper_status` value means, for people reading the release.
 STATUS_MEANINGS = {
-    "extracted": "Read in full and extracted",
-    "kept_not_read": "Judged relevant from title and abstract; no open full text to read",
+    "extracted": "Read by Claude, from the full text, the abstract or the title alone, and extracted",
+    "kept_not_read": "Judged relevant; no open full text, so waiting to be read from its abstract",
     "kept_pending": "Judged relevant; open full text held, extraction pending",
     "not_relevant": "Judged not relevant from title and abstract",
     "not_triaged": "Not yet assessed",
     "dropped:no_pmid": "Found without a PubMed ID (mostly preprints); not assessed",
-    "dropped:oa_filter": "Not open access; set aside before assessment",
+    "dropped:oa_filter": ("No open full text, and found only by an early fetch limited to papers that have one; "
+                          "not assessed"),
     "dropped:no_metadata": "No metadata could be retrieved; not assessed",
 }
 
@@ -157,7 +161,8 @@ def paper_status(state: dict, *, extracted: bool = False) -> str:
 
     `kept_not_read` and `kept_pending` together are the backlog the ledger
     summary reports as `kept_not_extracted`: the first has no open full text
-    to read, the second has one and is waiting for `extractions run`.
+    and waits to be read from its abstract, the second has one and is waiting
+    for `extractions run`.
     """
     triage = state.get("triage") or {}
     if state.get("dropped_at"):

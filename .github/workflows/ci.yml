@@ -1,4 +1,4 @@
-# Every push and pull request: the offline tests, the integrity check, and a
+# Every push to main and every pull request: the offline tests, the integrity check, and a
 # release build that is thrown away, so a broken publish shows up before a tag.
 name: ci
 

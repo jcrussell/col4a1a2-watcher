@@ -335,7 +335,7 @@ def test_funnel_counts_match_the_release(world):
     assert _stage(rel, "published")["n"] == len({e["pmid"] for e in rel.evidence}) == 1
     assert _stage(rel, "published")["what"] == "Papers with at least one record that survived review: 1 record in all."
     assert "reported a carrier (5 records)" in _stage(rel, "published")["notes"][0]
-    assert f"name {len(rel.variants)} variant" in _stage(rel, "published")["notes"][1]
+    assert f"grouped into {len(rel.variants)} variant" in _stage(rel, "published")["notes"][1]
     assert {s["base"] for s in rel.funnel["stages"]} == {4}, "one base for papers"
     for s in rel.funnel["stages"]:
         if s["parts"]:
@@ -410,19 +410,109 @@ def test_examples_are_deterministic_and_quote_the_model_verbatim(world, tmp_path
     assert publish.gather(st).funnel == rel.funnel
 
 
-def test_steps_names_every_source_and_what_was_read(world):
+def test_the_funnel_names_every_source_and_what_was_read(world):
     st, _ = world
     rel = publish.gather(st)
-    text = publish.steps(rel)
-    assert "Europe PMC, PubTator and ClinVar" in text
-    assert "with open full text" not in text, "abstract-only papers are read too"
-    assert "reads 2 papers, 2 from a text fetched before its kind was recorded" in text
+    found = _stage(rel, "found")["notes"][0]
+    assert all(name in found for name in ("Europe PMC", "PubTator", "ClinVar"))
+    assert _breakdown(rel, "read_from") == {"full": 0, "abstract": 0, "title": 0, "unknown": 2}
     led = Ledger(st.curated_dir / "ledger.jsonl")
     for r in jsonl.read(st.extractions):
         led.record(identity=r["pmid"], stage="fetched", text_sha256=r["text_sha256"],
                    abstract_only=r["pmid"] == "2", has_abstract=True)
-    text = publish.steps(publish.gather(st))
-    assert "reads 2 papers, 1 in full with supplements and figures and 1 from the abstract alone" in text
+    assert _breakdown(publish.gather(st), "read_from") == {"full": 1, "abstract": 1, "title": 0}
+
+
+def test_ungrouped_records_are_explained_by_what_they_are():
+    """The reason given for records the variants table leaves out is read from the records, never assumed:
+    a record VEP was never asked about is not described as one it could not place."""
+    from col4a1a2.publish.variants import unkeyed_note
+
+    def rec(t="missense_glycine", key="", flags="", hgvs=""):
+        return {"variant_type": t, "variant_key": key, "protein_key": "", "normalization_flags": flags,
+                "hgvs_c": hgvs, "hgvs_p": ""}
+
+    assert unkeyed_note([rec(key="NM_001845.6:c.1G>A")]) == ""
+    note = unkeyed_note([rec(flags="not-normalized"), rec(flags="not-normalized"), rec("deletion_cnv"),
+                         rec(), rec(flags="reference-mismatch", hgvs="c.1G>A"), rec(hgvs="c.1G>A"),
+                         rec(key="NM_001845.6:c.1G>A")])
+    assert note.startswith("6 records cannot be grouped by variant")
+    assert ("(1 copy-number change, 1 in a form normalization does not read, 1 that Ensembl VEP "
+            "rejected, 1 that Ensembl VEP could not place, 2 not yet normalized)") in note
+    assert unkeyed_note([rec("deletion_cnv")]).endswith("(1 copy-number change); it is in the evidence table only.")
+
+
+def test_every_grouped_evidence_row_joins_to_its_variant_as_downloads_says(world, tmp_path):
+    """Downloads tells readers to join on protein_key, else variant_key; the built files must agree."""
+    st, _ = world
+    for every in (False, True):
+        rel = publish.gather(st, include_all=every)
+        ids = {v["variant_id"] for v in rel.variants}
+        keys = {e["protein_key"] or e["variant_key"] for e in rel.evidence} - {""}
+        assert keys == ids
+
+
+def test_literature_not_relevant_differs_from_triage_by_the_papers_an_earlier_rule_kept(world):
+    st, _ = world
+    rel = publish.gather(st)
+    lit = sum(1 for r in rel.literature if r["status"] == "not_relevant")
+    assert lit + _breakdown(rel, "extraction")["earlier_rule"] == _breakdown(rel, "triage")["not_relevant"]
+
+
+def test_held_back_reasons_are_named_and_explained_for_a_reader():
+    from col4a1a2.publish.funnel import VERDICT_LABELS
+    from col4a1a2.publish.pipeline import HELD_BACK, REASON_LABELS
+
+    assert set(VERDICT_LABELS) - {"upheld"} <= set(HELD_BACK), "every verdict that holds a record back is explained"
+    assert set(HELD_BACK) <= set(REASON_LABELS)
+
+
+def test_title_only_papers_are_those_never_fetched_with_more(world):
+    """A paper fetched once as a title and again with its full text did not lack an abstract."""
+    st, _ = world
+    led = Ledger(st.curated_dir / "ledger.jsonl")
+    for pmid, sha in (("3", "3" * 64), ("4", "4" * 64), ("1", "a" * 64)):
+        led.record(identity=pmid, stage="fetched", text_sha256=sha, abstract_only=True, has_abstract=False)
+    led.record(identity="1", stage="fetched", text_sha256="b" * 64, abstract_only=False, has_abstract=True)
+    notes = next(b for b in publish.gather(st).funnel["breakdowns"] if b["id"] == "triage")["notes"]
+    assert "2 papers had a title and no abstract: 1 kept and 1 judged not relevant." in notes
+
+
+def test_about_counts_the_papers_its_variants_come_from_and_what_waits(world):
+    st, _ = world
+    rel = publish.gather(st)
+    papers = len({p for v in rel.variants for p in v["pmids"]})
+    waiting = sum(1 for r in rel.literature if r["status"] in ("kept_not_read", "kept_pending"))
+    assert waiting == 1
+    others = len({e["pmid"] for e in rel.evidence}) - papers
+    assert others == 1, "the fixture's published record has no variant key"
+    assert publish.summary(rel) == (f"{len(rel.variants)} variants from {papers} papers, out of "
+                                    f"{len(rel.literature)} papers considered. 1 more paper has only records that "
+                                    "cannot be grouped by variant. 1 more judged relevant is waiting to be read.")
+
+
+def test_downloads_under_all_does_not_say_title_only_papers_release_nothing(world, tmp_path):
+    st, _ = world
+    out = tmp_path / "site"
+    publish.write(publish.gather(st, include_all=True), out)
+    assert "releases nothing" not in (out / "downloads.html").read_text(encoding="utf-8")
+
+
+def test_the_published_step_counts_published_records_even_under_all(world):
+    """Under --all the tables hold every record, but "In the dataset" still means the confident ones."""
+    st, _ = world
+    rel, every = publish.gather(st), publish.gather(st, include_all=True)
+    assert len(every.evidence) > len(rel.evidence) and every.unkeyed() > rel.unkeyed()
+    assert _stage(every, "published")["notes"][1] == _stage(rel, "published")["notes"][1]
+    assert rel.unkeyed_note() in _stage(every, "published")["notes"][1]
+
+
+def test_about_sends_readers_to_the_pipeline_not_the_developer_docs(world, tmp_path):
+    st, _ = world
+    out = tmp_path / "site"
+    publish.write(publish.gather(st), out)
+    page = (out / "index.html").read_text(encoding="utf-8")
+    assert 'href="pipeline.html"' in page and "docs/methods.md" not in page
 
 
 def test_funnel_json_validates_and_carries_the_notice(world, tmp_path):
@@ -463,7 +553,7 @@ def test_the_pipeline_page_carries_no_model_words_or_titles(world, tmp_path):
     assert 'id="stage-variants"' not in html, "variants are a note on Published, not a step"
     assert '<details class="details" id="details"><summary>The details</summary>' in html
     terms = re.findall(r"<dt>(\w+)</dt>", html)
-    assert terms == ["Paper", "Carrier", "Record", "Variant"], "the terms are a table, as on Downloads"
+    assert terms == ["Paper", "Carrier", "Proband", "Record", "Variant"], "the terms are a table, as on Downloads"
     assert html.count('class="stack funnel-stack"') == 1 and html.count('class="stack') == 1, \
         "the funnel is one stacked bar, drawn once"
     segs = re.findall(r'data-step="(\w+)" data-rank="(\d)" style="width:', html)

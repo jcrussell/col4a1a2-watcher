@@ -90,7 +90,7 @@ VARIANT_TYPES = {
     "inframe_indel": "Deletes or inserts whole codons",
     "intronic": "Intronic, away from the splice site",
     "utr": "In an untranslated region",
-    "deletion_cnv": "Copy-number change or larger rearrangement",
+    "deletion_cnv": "Copy-number change or larger rearrangement; despite the name, duplications and other gains too",
     "other": "None of the above",
 }
 

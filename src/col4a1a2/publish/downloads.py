@@ -16,7 +16,8 @@ from pathlib import Path
 from col4a1a2 import __repository__, __version__, schemas
 from col4a1a2.ledger import STATUS_MEANINGS
 from col4a1a2.normalize import REFERENCE
-from col4a1a2.publish.variants import SCREEN_MIN
+from col4a1a2.publish.geography import ACCURACY
+from col4a1a2.publish.variants import RESIDUAL_RISK
 
 
 def _size(path: Path) -> str:
@@ -69,8 +70,6 @@ def body(rel, data: Path) -> str:
     np_ = " / ".join(r.protein for r in REFERENCE.values())
     status_counts = Counter(r["status"] for r in rel.literature)
     multi = sum(1 for v in rel.variants if v["n_papers"] > 1)
-    spot = ("No record has been checked by a person yet, so extraction accuracy is unmeasured."
-            if not rel.n_spot_checked else f"{rel.n_spot_checked} records have been checked by a person.")
     parts = []
 
     parts.append(_section(
@@ -86,31 +85,35 @@ def body(rel, data: Path) -> str:
         f"<p>Records are normalized with Ensembl VEP and grouped by protein change ({escape(np_)}), or by coding "
         f"change ({escape(tx)}) when there is none. <code>coding_keys</code> lists every nucleotide change in a "
         f"group.</p>"
-        "<p><strong>Counts are ranges.</strong> The same family is often reported more than once and papers carry "
-        "no patient identifiers, so <code>probands_min</code> is the largest single paper's count and "
-        "<code>probands_max</code> the sum over papers, leaving out families a paper says were reported before.</p>"
+        "<p>The same family is often reported more than once and papers carry "
+        "no patient identifiers, so no count of people can be exact. "
+        f"{escape(RESIDUAL_RISK)}</p>"
         "<h3>Read before using</h3>"
-        + _list([(f"{rel.unkeyed()} records without a variant key, mostly copy-number changes, are in the "
-                  "evidence table only."),
-                 "Reviews are listed in <code>pointer_pmids</code> and add no counts.",
-                 (f"Carriers from screens of {SCREEN_MIN:,} or more people are in <code>screened_carriers</code>, "
-                  "not counted as probands."),
-                 "A cohort reporting only totals can overlap earlier case reports invisibly; no range covers that."]),
+        + _list([x for x in (
+                 escape(rel.unkeyed_note()),
+                 "Reviews are listed in <code>pointer_pmids</code> and add no proband or family counts.",
+                 ("To join the evidence file, match <code>variant_id</code> to an evidence row's "
+                  "<code>protein_key</code>, or to its <code>variant_key</code> when <code>protein_key</code> is "
+                  "empty.")) if x]),
         _facts([("Rows", f"{len(rel.variants)}, {multi} reported in more than one paper"), ("Key", "variant_id")])
         + _files(data, "variants"),
         _columns(schemas.VariantRow)))
 
     parts.append(_section(
         "evidence", "evidence: one row per variant per paper",
-        "<p>What one paper says about one variant, with the sentences that say it. Claude extracted each record "
-        "from the full text, supplements and figures, or from the abstract where no full text is available; a second pass then tried to refute it against the same text. "
-        f"This file holds {escape(rel.selection())}</p>"
+        "<p>What one paper says about one variant, with the sentences that say it; how each record was read and "
+        'reviewed is on the <a href="pipeline.html">Pipeline</a> page. '
+        f"Which records it holds: {escape(rel.selection())}</p>"
         "<h3>Read before using</h3>"
-        + _list([escape(spot) + " Check the quotes against the paper before relying on a record.",
+        + _list([("The review is a second Claude pass, not a person. Every quote is checked to appear word for "
+                  "word in the paper, which catches an invented quote but not a real sentence applied to the "
+                  "wrong patient."),
                  "<code>figure_sourced</code> marks a record read from a machine transcription of a figure.",
                  ("<code>abstract_only</code> marks a record read from the title and abstract alone, because "
-                  "the full text is not open access or its publisher withholds it; its counts and phenotypes are "
-                  "what the abstract states. A paper with a title and no abstract releases nothing."),
+                  "PubMed Central has no full text for the paper or its publisher withholds it; its counts and "
+                  "phenotypes are what the abstract states. "
+                  + ("Records read from a title alone are flagged <code>title_only</code>." if rel.include_all
+                     else "A paper with a title and no abstract releases nothing.")),
                  ("<code>same_family_as_prior_report</code> means the paper says these patients were published "
                   "before, so their counts may repeat another row's.")]),
         _facts([("Rows", f"{len(rel.evidence)}, from {len({e['pmid'] for e in rel.evidence})} papers"),
@@ -118,13 +121,23 @@ def body(rel, data: Path) -> str:
         + _files(data, "evidence"),
         _columns(schemas.EvidenceRow)))
 
-    status_items = [f"<code>{escape(s)}</code> ({status_counts.get(s, 0)}): {escape(m)}"
+    earlier = next(p["n"] for bd in rel.funnel["breakdowns"] if bd["id"] == "extraction"
+                   for p in bd["parts"] if p["id"] == "earlier_rule")
+    status_items = [f"<code>{escape(s)}</code> ({status_counts.get(s, 0):,}): {escape(m)}"
                     for s, m in STATUS_MEANINGS.items()]
     parts.append(_section(
         "literature", "literature: every paper considered",
         "<p>Every paper found, read or not, so a missing variant can be told apart from an unread paper. Relevant "
-        "papers with no open full text are <code>kept_not_read</code>: the watch list.</p>"
-        "<h3>Statuses</h3>" + _list(status_items),
+        "papers waiting to be read are <code>kept_not_read</code> or <code>kept_pending</code>.</p>"
+        "<h3>Read before using</h3>"
+        + _list([x for x in (
+            ("Kept papers with a full text in PubMed Central are read in full; the rest from the abstract, or from "
+             "the title when there is none. A variant missing here may still be published."),
+            (f"<code>extracted</code> includes {earlier:,} {'paper' if earlier == 1 else 'papers'} today's "
+             "triage judges not relevant but an earlier version kept, so <code>not_relevant</code> here is "
+             "that many fewer than triage's count on the <a href=\"pipeline.html\">Pipeline</a> page.")
+            if earlier else "") if x])
+        + "<h3>Statuses</h3>" + _list(status_items),
         _facts([("Rows", f"{len(rel.literature):,}"), ("Key", "identity: the PMID, else the DOI, else a title hash")])
         + _files(data, "literature"),
         _columns(schemas.LiteratureRow)))
@@ -146,7 +159,7 @@ def body(rel, data: Path) -> str:
                ('<a href="data/funnel.json"><strong>funnel.json</strong></a> is every stage of the pipeline as '
                 'counts, the numbers on the <a href="pipeline.html">Pipeline</a> page.'),
                ('<a href="data/geography.json"><strong>geography.json</strong></a> counts papers by the first '
-                "author's country, assigned by machine from the affiliation text and not checked by a person.")])))
+                f"author's country. {escape(ACCURACY)}")])))
 
     repo = f' (<a href="{escape(__repository__)}">GitHub</a>)' if __repository__ else ""
     parts.append(_section(

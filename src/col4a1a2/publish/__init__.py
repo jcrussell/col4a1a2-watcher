@@ -77,16 +77,20 @@ class Release:
     def unkeyed(self) -> int:
         return sum(1 for e in self.evidence if not variants_mod.group_key(e))
 
+    def unkeyed_note(self) -> str:
+        return variants_mod.unkeyed_note(self.evidence)
+
     def variants_note(self) -> str:
-        return (f"{len(self.variants)} variants from {len(self.evidence) - self.unkeyed()} records; the other "
-                f"{self.unkeyed()}, mostly copy-number changes, have no variant key and are in the evidence table "
-                f"only. {variants_mod.RESIDUAL_RISK}")
+        nv, nr = len(self.variants), len(self.evidence) - self.unkeyed()
+        grouped = f"{nv:,} {'variant' if nv == 1 else 'variants'} from {nr:,} {'record' if nr == 1 else 'records'}."
+        return " ".join(x for x in (grouped, self.unkeyed_note(), variants_mod.RESIDUAL_RISK) if x)
 
     def notice(self) -> str:
-        checked = (f"{self.n_spot_checked} of these {len(self.evidence)} records spot-checked by a person"
-                   if self.n_spot_checked else "not yet spot-checked by a person")
-        return ("Machine-extracted by Claude from published papers and "
-                f"{checked}. For research use only; not clinical advice. "
+        has = "has" if self.n_spot_checked == 1 else "have"
+        checked = (f"{self.n_spot_checked} of these {len(self.evidence)} records {has} been spot-checked by a person"
+                   if self.n_spot_checked else "the records are not yet spot-checked by a person")
+        return ("Machine-extracted from published papers by Claude, an AI model, and reviewed by a second Claude "
+                f"pass; {checked}. For research use only; not clinical advice. "
                 "Every record cites its paper; check the paper before relying on it.")
 
 
@@ -223,7 +227,7 @@ def datapackage(rel: Release) -> dict:
     def resource(name: str, model, n: int) -> dict:
         return {"name": name, "profile": "tabular-data-resource", "path": f"{name}.csv", "format": "csv",
                 "mediatype": "text/csv",
-                "encoding": "utf-8", "description": f"{model.__doc__.strip()} {n} rows. {rel.notice()}",
+                "encoding": "utf-8", "description": f"{model.__doc__.strip()} {n:,} rows. {rel.notice()}",
                 "schema": _table_schema(model),
                 "alternates": [f"{name}.jsonl"]}
 
@@ -248,7 +252,8 @@ def datapackage(rel: Release) -> dict:
                     {"title": "Ensembl VEP, for variant keys and GRCh38 positions (cite as "
                               "https://www.ensembl.org/info/about/publications.html asks)",
                      "path": "https://www.ensembl.org"}],
-        "resources": [resource("evidence", schemas.EvidenceRow, len(rel.evidence)),
+        "resources": [{**resource("evidence", schemas.EvidenceRow, len(rel.evidence)),
+                       "description": f"{rel.selection()} {rel.notice()}"},
                       {**resource("variants", schemas.VariantRow, len(rel.variants)),
                        "description": f"{schemas.VariantRow.__doc__.strip()} {rel.variants_note()} {rel.notice()}"},
                       resource("literature", schemas.LiteratureRow, len(rel.literature)),
@@ -273,7 +278,7 @@ def readme(rel: Release) -> str:
         "variants.csv / variants.jsonl: " + rel.variants_note(),
         "literature.csv / literature.jsonl: every paper considered and what became of it.",
         "funnel.json: every stage of the pipeline as counts, from the papers found to the dataset.",
-        "geography.json: papers by the first author's country, assigned by machine and not checked by a person.",
+        "geography.json: papers by the first author's country. " + geography_mod.ACCURACY,
         "datapackage.json describes every column.",
         "",
         "Licence: " + licence_notice() + " " + LICENSE["path"],
@@ -349,53 +354,28 @@ def render(page: str, rel: Release, *, title: str, heading: str, fill: dict[str,
     return html.replace("@@DATA@@", _embed(payload)) if scripts else html
 
 
-def steps(rel: Release) -> str:
-    """How the release was made, in order, with this release's own numbers (`rel.funnel`)."""
-    from html import escape
-
-    st = {x["id"]: x for x in rel.funnel["stages"]}
-    part = {(b["id"], p["id"]): p["n"] for b in rel.funnel["breakdowns"] for p in b["parts"]}
-    model = part[("triage", "model")] + part.get(("triage", "keyword"), 0)
-    kept = sum(n for (b, k), n in part.items() if b == "triage" and k not in ("assessed", "not_relevant"))
-    rescued = kept - model
-    said = [f"{part[('read_from', k)]:,} {what}" for k, what in (
-        ("full", "in full with supplements and figures"),
-        ("abstract", "from the abstract alone"), ("title", "from the title alone"),
-        ("unknown", "from a text fetched before its kind was recorded")) if part.get(("read_from", k))]
-    reads = ", ".join(said[:-1]) + (" and " if len(said) > 1 else "") + said[-1] if said else "none yet"
-    survive = (f"all {rel.n_extracted} records are shown here with the review's verdicts" if rel.include_all else
-               f"{len(rel.evidence)} of {rel.n_extracted} records survive and are published")
-    items = [
-        (f"<strong>Find.</strong> Europe PMC, PubTator and ClinVar are searched for papers naming either gene; "
-         f"{st['found']['n']:,} so far, each recorded whether read or not."),
-        (f"<strong>Judge.</strong> Claude reads each title and abstract and keeps {model:,} papers likely to report "
-         f"carriers; evidence it did not see, a ClinVar citation or a full-text sentence, rescues {rescued:,} more, "
-         f"{kept:,} in all."),
-        (f"<strong>Read.</strong> Claude reads {st['read']['n']:,} papers, {reads}, and records each "
-         f"variant with quotes that must appear verbatim in what it read."),
-        f"<strong>Challenge.</strong> A second pass tries to refute each record against the same text; {survive}.",
-        (f"<strong>Group.</strong> Ensembl VEP normalizes each variant, and records are grouped into "
-         f"{len(rel.variants)} variants with proband counts as ranges."),
-    ]
-    more = ('<p>Every stage with its counts: <a href="pipeline.html">Pipeline</a>.'
-            + (f' Methods: <a href="{escape(__repository__)}/blob/main/docs/methods.md">docs/methods.md</a>.'
-               if __repository__ else "") + "</p>")
-    return '<ol class="steps">' + "".join(f"<li>{i}</li>" for i in items) + "</ol>" + more
+def summary(rel: Release) -> str:
+    """The About page's count, of the variants the map draws and the papers they come from."""
+    nv, npapers = len(rel.variants), len({p for v in rel.variants for p in v["pmids"]})
+    others = len({e["pmid"] for e in rel.evidence}) - npapers
+    waiting = sum(1 for r in rel.literature if r["status"] in ("kept_not_read", "kept_pending"))
+    return (f"{nv:,} {'variant' if nv == 1 else 'variants'} from {npapers:,} {'paper' if npapers == 1 else 'papers'}, "
+            f"out of {len(rel.literature):,} papers considered."
+            + (f" {others:,} more {'paper has' if others == 1 else 'papers have'} only records that cannot be "
+               "grouped by variant." if others > 0 else "")
+            + (f" {waiting:,} more judged relevant {'is' if waiting == 1 else 'are'} waiting to be read."
+               if waiting else ""))
 
 
 def home(rel: Release) -> str:
-    """The About page: what this is, the protein map, and how it was made."""
+    """The About page: what this is, the protein map, and where to go next."""
+    from html import escape
+
     keep = ("variant_id", "gene", "protein_position", "n_papers", "probands_min", "probands_max", "variant_types")
-    payload = {
-        "variants": [{k: v[k] for k in keep} for v in rel.variants],
-        "proteins": variants_mod.PROTEINS,
-        "counts": {"variants": len(rel.variants), "papers": len({e["pmid"] for e in rel.evidence}),
-                   "considered": len(rel.literature),
-                   "watch": sum(1 for r in rel.literature if r["status"] == "kept_not_read")},
-    }
+    payload = {"variants": [{k: v[k] for k in keep} for v in rel.variants], "proteins": variants_mod.PROTEINS}
     return render("about", rel, title="COL4A1/COL4A2 carrier evidence",
                   heading='<span class="gene">COL4A1</span> and <span class="gene">COL4A2</span> carriers in the '
-                          'published literature', fill={"STEPS": steps(rel)},
+                          'published literature', fill={"SUMMARY": escape(summary(rel))},
                   scripts=("common", "map"), payload=payload)
 
 

@@ -12,6 +12,7 @@ import json
 from html import escape
 
 from col4a1a2.publish import geography
+from col4a1a2.publish.funnel import VERDICT_LABELS
 
 CAPTION = ("The bar is every paper found, drawn to scale. Each darker shade is a part of the one before it: the "
            "papers Claude read, and of those, the papers in the dataset.")
@@ -20,6 +21,8 @@ CAPTION = ("The bar is every paper found, drawn to scale. Each darker shade is a
 TERMS = (
     ("Paper", "One article."),
     ("Carrier", "A person a paper reports as having a variant."),
+    ("Proband", ("The first person in a family found to carry a variant. Relatives are not counted again, and "
+                 "since one family can appear in several papers, counts of probands are given as ranges.")),
     ("Record", ("One variant in one paper, with the carriers the paper reports for it and the quotes that "
                 "support them.")),
     ("Variant", ("One change in COL4A1 or COL4A2, grouped by its protein change, or by its coding change when it "
@@ -35,7 +38,14 @@ HELD_BACK = {
     "ungrounded-quote": "A supporting quote was not found word for word in the paper.",
     "duplicate": "The reviewer judged it a repeat of another record in the same paper.",
     "not reviewed": "No review has been run on it yet.",
+    "dispute not grounded": ("The reviewer disputed it, but the sentence it quoted is not in the paper, so the "
+                             "dispute is not believed and the record is not confirmed either."),
 }
+# Each held-back reason's name as a reader sees it: the verdicts' labels, and the flags'.
+REASON_LABELS = {**VERDICT_LABELS, "low-confidence": "Low confidence", "figure-sourced": "Figure only",
+                 "title_only": "Title only", "ungrounded-quote": "Quote not found", "duplicate": "Duplicate"}
+
+
 def _pct(n: int, base: int) -> str:
     return f"{100 * n / base:.2f}".rstrip("0").rstrip(".") if base else "0"
 
@@ -128,7 +138,8 @@ def tally(st: dict) -> str:
                     ("n_not_looked_up", "not looked up")):
         if st[k]:
             parts.append(f"{st[k]:,} {what}")
-    return f"{st['label']}: {st['n_papers']:,} papers, " + ", ".join(parts) + "."
+    return (f"{st['label']}: {st['n_papers']:,} {'paper' if st['n_papers'] == 1 else 'papers'}, "
+            + ", ".join(parts) + ".")
 
 
 def _found_note(g: dict, rel) -> str:
@@ -197,7 +208,7 @@ def _geo(rel) -> str:
         f'<span class="k"><i class="b{i + 1}"></i>{escape(lab)}</span>' for i, lab in enumerate(_bin_labels(st["bins"]))))
     return (
         '<section id="geo"><h2>Where the papers come from</h2>'
-        f'<p class="caption">One country per paper, by what its text says. {escape(g["accuracy"])} '
+        f'<p class="caption">One country per paper. {escape(g["accuracy"])} '
         f'{escape(_found_note(g, rel))} {escape(_undrawn_note(g, drawn))} {escape(_empty_note(g))} '
         'Point at or tap a country for its counts.</p>'
         f'<div class="seg-group" role="group" aria-label="Color the map by">{buttons}</div>'
@@ -212,21 +223,21 @@ def _geo(rel) -> str:
 
 def body(rel) -> str:
     f = rel.funnel
-    base = f["stages"][0]["base"]
     out = [('<section class="panel" id="funnel"><div class="funnel-cols"><div class="funnel-main">'
-           f'<dl class="which terms">{"".join(f"<dt>{t}</dt><dd>{d}</dd>" for t, d in TERMS)}</dl><p class="caption">{escape(CAPTION.format(base=base))}</p>'
+           f'<dl class="which terms">{"".join(f"<dt>{t}</dt><dd>{d}</dd>" for t, d in TERMS)}</dl><p class="caption">{escape(CAPTION)}</p>'
            '<p class="step-hint" hidden>Point at or tap a step for what it counts.</p>'
            f'{_funnel_bar(f["stages"])}</div>'
            f'<div class="funnel">{"".join(_stage(s) for s in f["stages"])}</div></div></section>')]
     pending = f["yield_pending"]
-    held = "".join(f'<tr><td>{escape(h["reason"])}</td><td>{escape(HELD_BACK.get(h["reason"], ""))}</td>'
+    held = "".join(f'<tr><td>{escape(REASON_LABELS.get(h["reason"], h["reason"]))}</td><td>{escape(HELD_BACK.get(h["reason"], ""))}</td>'
                    f'<td class="num">{h["records"]:,}</td><td class="num">{h["sole"]:,}</td></tr>'
                    for h in f["held_back"])
     details = [
         '<div class="breakdowns">' + "".join(_breakdown(b) for b in f["breakdowns"]) + "</div>",
         "<h3>What each way in yielded</h3>"
         '<p class="caption">Papers already read, by how triage let them in and by what there was to read.'
-        + (f" These are a few short of the triage counts above: the {pending:,} kept papers waiting to be read "
+        + (f" These are a few short of the triage counts above: the {pending:,} kept "
+           f"{'paper' if pending == 1 else 'papers'} waiting to be read "
            "are not counted." if pending else "") + "</p>"
         '<div class="yield-cols">' + _yields(f["yield_by_branch"], "Way in")
         + _yields(f["yield_by_read"], "What was read") + "</div>",

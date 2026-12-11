@@ -20,13 +20,11 @@ Every host below is reached through `src/col4a1a2/http.py`. Rates are configured
 | ClinVar bulk files (NCBI FTP) | Monthly diff of variant classifications | 1/s, bulk file not per-variant queries |
 | gnomAD GraphQL | Allele frequency, which sets the prior for whether two reports of a variant are the same family | 0.15/s |
 
-Reference transcripts are NM_001845.6 for COL4A1 and NM_001846.4 for COL4A2.
-
 ## Deliberately not used
 
-- **AlphaGenome and the AlphaGenome Atlas.** The terms forbid using outputs to train other machine-learning models and bar clinical decision-making. The regulatory site most relevant to one disease mechanism in these genes is not modelled. Nothing in scope needs it.
+- **AlphaGenome and the AlphaGenome Atlas.** Its terms forbid using outputs to train other machine-learning models and bar clinical decision-making. The regulatory site most relevant to one disease mechanism in these genes is not modelled. Nothing in scope needs it.
 - **AlphaMissense.** Licensed CC BY-NC-SA 4.0, which would constrain redistribution of anything derived from it, and the current scope makes no use of a missense pathogenicity score.
-- **LOVD.** Its terms prohibit scripted download and grant no licence to store or redistribute its records; see `AGENTS.md`. Nothing from it is fetched, cached or derived.
+- **LOVD.** The shared LOVD instance holds 553 COL4A1 and 360 COL4A2 variant records, and its terms foreclose using them: the variant list view states that "Screenscraping/webscraping (interacting with LOVD using scripts to download data) is strictly prohibited", and the database notice states that contents are the submitters' and curators' intellectual property, that "When no license is listed, no permissions are granted", and that unauthorised "use, copying, storage, or distribution" infringes copyright, citing Directive 96/9/EC on the legal protection of databases. Their robots.txt separately disallows `ClaudeBot` and `Claude-SearchBot` from `/shared/individuals`, which is where patient-level data lives. There is a sanctioned read API, but it grants no licence to store or redistribute what it returns, and the records carry no citations and no classifications anyway (`effect_concluded` is `notClassified` for every record in both genes), so there is little to gain. The only legitimate route is written permission from the curators. Nothing from it is fetched, cached or derived.
 - Hosts unreachable from the development sandbox and not needed: Zenodo, HuggingFace, DECIPHER, MGI, UCSC downloads, AlphaFold, RCSB, GTEx.
 
 ## Parsing dependencies
@@ -41,6 +39,17 @@ Country names come from `pycountry` (LGPL-2.1-only), which packages Debian's iso
 - **Extracted records** carry a PMID, a prepared citation and short verbatim quotes. Attribution per row is both a licence obligation and the thing that makes the table checkable.
 - **First-author countries.** `affiliations.jsonl` and `geography.json` carry a country per paper derived from Europe PMC's open metadata, with the few words that named it; never the affiliation string, which stays in the untracked snapshot. Natural Earth's geometry is public domain and world-atlas's ISC licence travels with the vendored file (`vendor/world-atlas/LICENSE`, and beside the projected paths in `src/col4a1a2/publish/geo/LICENSE`).
 
-- **The evidence and literature tables** are released CC BY 4.0 for our own fields. The excerpt columns (`publish.EXCERPT_COLUMNS`: `evidence_quotes`, `reported_classification`) are excluded: a quote stays under its article's copyright and licence, which we cannot relicense, so every output says so in its own text (`publish.licence_notice`). Titles and journal names are bibliographic metadata. Annotations obtained from other services are not redistributed with it; only identifiers and coordinates.
+- **The evidence, variants and literature tables, and the tracked model output under `data/curated/`**, are released CC BY 4.0 for our own fields; the repository distributes the latter itself. The excerpt columns (`publish.EXCERPT_COLUMNS`: `evidence_quotes`, `reported_classification`) are excluded, as are the quotes inside tracked extraction and review rows: a quote stays under its article's copyright and licence, which we cannot relicense, so every output says so in its own text (`publish.licence_notice`). Titles and journal names are bibliographic metadata. Annotations obtained from other services are not redistributed with it; only identifiers and coordinates.
 - **Code** is BSD-3-Clause (`LICENSE`).
-- Research use only. Machine-extracted, spot-checked at a stated rate, not clinical advice.
+
+What a data user reads about the licence and the research-use notice is generated with the release (`publish.licence_notice`, `Release.notice`) and printed on every page and beside every file; it is not restated here.
+
+## Background reading
+
+PDFs are not tracked, because at least one is not redistributable; fetch them from the DOIs.
+
+- Cheng J, Novati G, Pan J, et al. **Accurate proteome-wide missense variant effect prediction with AlphaMissense.** Science, 2023. doi:[10.1126/science.adg7492](https://doi.org/10.1126/science.adg7492), for how a proteome-wide missense predictor is calibrated and reported. Not used, as above.
+- The **AlphaGenome Atlas** preprint, for its regulatory-variant scoring approach. Not used, as above.
+- Gould syndrome and the COL4A1/COL4A2 phenotype spectrum: cerebrovascular disease, HANAC, PADMAL, ocular anterior segment dysgenesis, and the wide intrafamilial variability that makes severity prediction unsupportable. Entry point: GeneReviews on COL4A1/COL4A2-related disorders.
+- ClinGen Sequence Variant Interpretation working group recommendations on calibrating computational and segregation evidence, the framework any downstream use of the evidence table should follow.
+- HGVS nomenclature, for variant naming in the extraction schema.

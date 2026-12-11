@@ -852,7 +852,8 @@ class EvidenceRow(Row):
 
     record_key: str = Field(description="Stable key: PMID, position in the paper's records, and a short content hash")
     pmid: str = Field(description="PubMed ID of the paper the record comes from")
-    pmcid: str = Field(description="PubMed Central ID of the full text that was read")
+    pmcid: str = Field(description="PubMed Central ID of the paper, if it has one; abstract_only says whether "
+                                   "its full text was read")
     doi: str = Field(description="DOI of the paper, if known")
     citation: str = Field(description="Short citation: first author, journal, year, PMID, DOI")
     year: str = Field(description="Year of first publication")
@@ -865,7 +866,8 @@ class EvidenceRow(Row):
     hgvs_p: str = Field(description="Protein HGVS if the paper gives it; empty if not")
     transcript_if_stated: str = Field(description="Reference transcript the paper names; empty if none")
     variant_type: str = Field(description="missense_glycine, missense_other, splice, nonsense, frameshift, "
-                                          "inframe_indel, intronic, utr, deletion_cnv or other")
+                                          "inframe_indel, intronic, utr, deletion_cnv or other; deletion_cnv "
+                                          "holds every copy-number change, duplications and other gains included")
     n_probands: int = Field(description="Unrelated index cases carrying the variant in this paper (one per family)")
     n_families: int = Field(description="Kindreds with the variant in this paper; 0 when carriers came from screening "
                                         "a cohort and no family was studied")
@@ -907,12 +909,21 @@ class EvidenceRow(Row):
     abstract_only: bool | None = Field(description="The paper's full text was not available, so the record was "
                                                    "read from its title and abstract alone; empty if not recorded")
     reviewer_verdict: str = Field(description="Outcome of the adversarial review, checked against the text: upheld, "
-                                              "disputed, unverifiable, dispute not grounded, or not reviewed")
+                                              "disputed, unverifiable (the Pipeline page's \"could not verify\"), "
+                                              "dispute not grounded, or not reviewed")
     reviewer_problem: str = Field(description="The reviewer's stated problem, if it disputed the record")
     review_flags: str = Field(description="Why the record is queued for a person, comma-separated; empty if not")
     extracted_by: str = Field(description="The model that extracted the record")
     prompt_version: str = Field(description="Version of the extraction prompt")
     extracted_at: str = Field(description="When the record was extracted (UTC)")
+
+
+# Below this, `n_tested` describes a clinical series; at or above it, a
+# population screen. 187 of 435 probands came from 5 such records in the first
+# full run (`docs/measurements.md`). Here, beside the column it defines, rather
+# than in the module that uses it (AGENTS.md's rule for tunables): the column's
+# description states it, and `publish.variants` counts with it.
+SCREEN_MIN = 1000
 
 
 class VariantRow(Row):
@@ -939,8 +950,8 @@ class VariantRow(Row):
                                           "except records a paper says were reported before")
     families_min: int = Field(description="As probands_min, for families")
     families_max: int = Field(description="As probands_max, for families")
-    screened_carriers: int = Field(description="Carriers found by screening at least 1,000 people (cohorts and "
-                                               "biobanks), counted apart from clinical probands")
+    screened_carriers: int = Field(description=f"Carriers found by screening at least {SCREEN_MIN:,} people "
+                                               "(cohorts and biobanks), counted apart from clinical probands")
     papers_de_novo_confirmed: int = Field(description="Papers reporting at least one de novo case with both "
                                                       "parents tested")
     papers_de_novo_assumed: int = Field(description="Papers calling at least one case de novo without parental "
@@ -974,9 +985,9 @@ class LiteratureRow(Row):
                                       "clinvar (cited by a COL4A1/COL4A2 ClinVar record)")
     gate_kept: bool | None = Field(description="The triage gate judged the paper worth reading; empty if not triaged")
     gate_reason: str = Field(description="The gate's one-line reason, machine-written")
-    status: str = Field(description="extracted; kept_not_read (the gate kept it and no open full text exists to "
-                                    "read); kept_pending (kept, open full text held, extraction pending); "
-                                    "not_relevant; not_triaged; or dropped:<reason>")
+    status: str = Field(description="What became of the paper: extracted, kept_not_read, kept_pending, "
+                                    "not_relevant, not_triaged or dropped:<reason>; each is defined with the "
+                                    "release's list of statuses")
     n_records: int = Field(description="Evidence rows from this paper in this release")
 
 

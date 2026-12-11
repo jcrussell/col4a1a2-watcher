@@ -155,7 +155,7 @@
       "type": "string"
     },
     "pmcid": {
-      "description": "PubMed Central ID of the full text that was read",
+      "description": "PubMed Central ID of the paper, if it has one; abstract_only says whether its full text was read",
       "title": "Pmcid",
       "type": "string"
     },
@@ -205,7 +205,7 @@
       "type": "string"
     },
     "reviewer_verdict": {
-      "description": "Outcome of the adversarial review, checked against the text: upheld, disputed, unverifiable, dispute not grounded, or not reviewed",
+      "description": "Outcome of the adversarial review, checked against the text: upheld, disputed, unverifiable (the Pipeline page's \"could not verify\"), dispute not grounded, or not reviewed",
       "title": "Reviewer Verdict",
       "type": "string"
     },
@@ -225,7 +225,7 @@
       "type": "string"
     },
     "variant_type": {
-      "description": "missense_glycine, missense_other, splice, nonsense, frameshift, inframe_indel, intronic, utr, deletion_cnv or other",
+      "description": "missense_glycine, missense_other, splice, nonsense, frameshift, inframe_indel, intronic, utr, deletion_cnv or other; deletion_cnv holds every copy-number change, duplications and other gains included",
       "title": "Variant Type",
       "type": "string"
     },
