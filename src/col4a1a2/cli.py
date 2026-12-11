@@ -1,7 +1,7 @@
 """Command-line interface: `col4a1a2 <noun> <verb>`, plus the whole-database views.
 
-`papers fetch`, `extractions run`, `challenges run`, `variants normalize` and
-`release build` write; `status`, `spend`, `ledger` and `check` read. The
+`papers fetch`, `papers affiliations`, `extractions run`, `challenges run`,
+`variants normalize` and `release build` write; `status`, `spend`, `ledger` and `check` read. The
 tools that measure the pipeline are `col4a1a2-dev`.
 """
 

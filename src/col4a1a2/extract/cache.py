@@ -3,7 +3,7 @@
 Triage verdicts, figure transcriptions and challenge verdicts are each an
 append-only JSONL file keyed by what was asked: the input's identity, the
 prompt version, and the model requested. The newest `written_at` per key
-wins, the same rule `check`, `review` and the ledger use. File position cannot
+wins, the same rule `check`, the release and the ledger use. File position cannot
 decide it: every curated file is merged with `merge=union`, which can reorder
 lines, and `--no-llm-cache` appends a second row under the same key.
 """

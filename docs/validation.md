@@ -95,7 +95,7 @@ uv run col4a1a2-dev survey        # data/validation/survey/survey-audit.json
 
 **Changes since.** Matching a recall entry to a record now keys on the gene, reads unprefixed and bracketed forms, and never matches on `p.?`. Re-matching the saved labels file under the new keys gives the same 12 matches. New `missed_labels` rows keep each matched entry as typed (`found_as_written`).
 
-**Decision.** Record labeling stopped at 50: a credible precision needs a reader of the shorthand. Recall reading, which a non-specialist can do, continues. The release's stated spot-check rate counts only the person's labels.
+**Decision.** Record labeling stopped at 50: a credible precision needs a reader of the shorthand. Recall reading, which a non-specialist can do, continues. The release's stated count of records read by a person comes only from the person's labels, and only from those judged `ok`; a record the person rejected is held back (measurements, 2026-12-11).
 
 ## 7. The rule on subagents
 

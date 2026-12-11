@@ -12,7 +12,7 @@ flowchart LR
   end
 
   FETCH["papers fetch"]
-  GATE{"triage gate<br/>Haiku, abstract only"}
+  GATE{"triage gate<br/>Haiku, title and abstract"}
   SNAP[("data/raw/&lt;date&gt;<br/>papers · full text · manifest")]
   EXTRACT["extractions run<br/>Opus, full text or abstract, batched"]
   RECS[("data/curated<br/>extractions · challenges · ledger")]

@@ -12,7 +12,7 @@ In place:
 
 - Rate-limited, cached HTTP client; time-sliced Europe PMC discovery, PubTator 3, ClinVar citations and NCBI sources; JATS to text; supplementary files, archives inside them and tables published as images parsed or transcribed.
 - Haiku triage gate, cached by prompt version and model, with a keyword fallback for offline runs.
-- Extraction (prompt v1), quote grounding with computed provenance, deterministic checks, adversarial review (prompt c2, a field-by-field rubric calibrated against subagent runs), and the spot-check queue. Extraction and review go through the Message Batches API.
+- Extraction (prompt v1), quote grounding with computed provenance, deterministic checks, adversarial review (prompt c2, a field-by-field rubric calibrated against subagent runs), and the flags that hold a record back. Extraction and review go through the Message Batches API.
 - Every raw Claude response archived; schema-validated files throughout; the ledger as denominator; `col4a1a2 check` in the pre-commit hook. Tests run offline.
 - The open-access corpus triaged, extracted and challenged; closed-access candidates triaged on title and abstract. Numbers in `docs/measurements.md`.
 

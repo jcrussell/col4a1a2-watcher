@@ -1,6 +1,6 @@
 # Configuration for the COL4A1/COL4A2 literature watcher.
-# Read with stdlib tomllib. Override the file with `--config`, and individual
-# paths with the flags on each subcommand.
+# Read with stdlib tomllib. Override the file with `--config`; `--snapshot` and
+# `--cache-dir` are the only paths a flag can change.
 #
 # What lives here: things an operator would plausibly tune. What deliberately
 # does NOT live here: the zip-bomb limits in sources/supplements.py (a config

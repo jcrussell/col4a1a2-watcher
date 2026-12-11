@@ -10,7 +10,7 @@ It finds papers, triages them on title and abstract, has Claude read each kept p
 
 ```bash
 uv sync
-export ANTHROPIC_API_KEY=...      # needed by extractions run, challenges run and the triage gate
+export ANTHROPIC_API_KEY=...      # needed by extractions run, challenges run, and papers fetch for triage and figures
 git config core.hooksPath .githooks   # runs `col4a1a2 check` and the tests before each commit
 ```
 
@@ -25,7 +25,7 @@ uv run col4a1a2 status             # the database as tables: papers by stage, re
 uv run col4a1a2 release build      # then open _site/index.html: the site data users read
 ```
 
-A run goes `papers fetch` (find, triage, download), `extractions run` and `challenges run`, `variants normalize`, then `release build`. The two Claude verbs send their backlog through the Batches API at half price and are safe to kill and re-run; `--budget-usd` caps one run, `extractions run --count-only` counts a snapshot's input tokens per paper (it needs a key), and `col4a1a2 spend` totals what has been spent. For scale, extraction has measured at about 8 cents a paper synchronously, half that through batches, and one full review of the corpus cost $14.59 (`docs/measurements.md`). Every verb and flag is in `uv run col4a1a2 --help`; tools that measure the pipeline rather than run it are in `uv run col4a1a2-dev --help`.
+A run goes `papers fetch` (find, triage, download), `extractions run` and `challenges run`, `variants normalize`, then `release build`. `extractions run` and `challenges run` send their backlog through the Batches API at half price and are safe to kill and re-run (`papers fetch` calls Claude one request at a time, for triage and figure transcription); `--budget-usd` caps one run, `extractions run --count-only` counts a snapshot's input tokens per paper (it needs a key), and `col4a1a2 spend` totals what has been spent. For scale, extraction has measured at about 8 cents a paper synchronously, half that through batches, and one full review of the corpus cost $14.59 (`docs/measurements.md`). Every verb and flag is in `uv run col4a1a2 --help`; tools that measure the pipeline rather than run it are in `uv run col4a1a2-dev --help`.
 
 ## Documentation
 

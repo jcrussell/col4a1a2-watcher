@@ -1,6 +1,6 @@
 # Measurements
 
-Numbers behind the design choices, each with the date it was taken. Re-measure before quoting any of these as current. The tools that produce them are verbs of `uv run col4a1a2-dev`.
+Numbers behind the design choices, each with the date it was taken. Re-measure before quoting any of these as current. The tools that produce them are verbs of `uv run col4a1a2-dev`. Each entry names commands and paths as they were on its date: `extract`, `publish`, `normalize`, `export-inputs`, `import-extractions` and `data/curated/gold/` are earlier names of today's `extractions run`, `release build`, `variants normalize`, `col4a1a2-dev subagents` and `data/curated/labels/`.
 
 ## Corpus size (2026-10-29, Europe PMC and NCBI)
 

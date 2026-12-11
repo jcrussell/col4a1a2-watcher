@@ -78,7 +78,7 @@ Vision is gated twice. Per paper: a paper whose text already names variants gain
 
 ## Grounding
 
-Every variant record carries two to five verbatim quotes. `extract/verify.py` normalises whitespace, dashes and quote marks, then string-matches each quote against the source text. Any unmatched quote, and any low-confidence variant, puts the record on the spot-check queue. This is the main defence against fabricated detail, and it is not relaxed into fuzzy matching.
+Every variant record carries two to five verbatim quotes. `extract/verify.py` normalises whitespace, dashes and quote marks, then string-matches each quote against the source text. Any unmatched quote, and any low-confidence variant, flags the record, which keeps it out of the release (`extract/rows.py`). This is the main defence against fabricated detail, and it is not relaxed into fuzzy matching.
 
 Grounding also records **which region** of the input each quote matched: author text, a parsed supplement, or a figure transcription. Provenance is therefore computed from the match rather than declared by the model, which is the only version of it worth auditing. The distinction matters because the guarantees differ. A quote matching a parsed supplement is as verifiable as one matching a body table, since the parse is deterministic. A quote matching a figure transcription proves only fidelity to the transcription, so those records are flagged, are not given high confidence, and go first among the unpublished records in the labels review. Each region is normalised separately, which makes matching marginally stricter at the seams: a quote spanning two regions does not ground, which is correct, since it is verbatim in neither source.
 
@@ -100,7 +100,7 @@ The problem is bounded. The variant string is itself the join key, and Europe PM
 
 Signals available without patient identifiers:
 
-1. **Rarity sets the prior.** A private variant appearing twice probably means one family; a recurrent variant genuinely appears in independent families. Allele frequency comes from the annotation step.
+1. **Rarity sets the prior.** A private variant appearing twice probably means one family; a recurrent variant genuinely appears in independent families. Allele frequency would come from gnomAD, which is planned and not yet fetched (`docs/sources.md`).
 2. **Author and centre overlap**, from the author list and first-author affiliation already stored with each paper.
 3. **Explicit statements**, which the schema captures, resolved against the paper's actual reference list.
 4. **Clinical fingerprint**, useful for confirmation but too fuzzy to lead.
@@ -205,4 +205,4 @@ A person's verdicts, made on a private review page and imported by `col4a1a2-dev
 
 Candidate strings come from `patterns.HGVS_LIKE` and from the challenge's `missed_variants` that occur in the text. They were offered on the page at first and are hidden since 2026-12-08, because they point at Claude's answer. The import still records whether each miss is among them, and `score` splits misses into those inside a candidate and those outside.
 
-**Verdicts are tied to the record as reviewed.** A record label carries the record's key, its text hash, its prompt version, and a digest of the judged fields. That digest is needed because `record_key` does not cover `phenotype_systems`. When a paper is re-extracted, its old verdicts stop counting (`labels.checked_keys`), `check` warns, and nothing is deleted. A quote's context comes from grounding's own match, mapped back to raw characters (`verify.locate`). A miss is located the same way, as code-point offsets in the paper's text; a miss that does not occur there refuses the import. Nothing is placed by guessing.
+**Verdicts are tied to the record as reviewed.** A record label carries the record's key, its text hash, its prompt version, and a digest of the judged fields. That digest is needed because `record_key` does not cover `phenotype_systems`. When a paper is re-extracted, its old verdicts stop counting (`labels.current_verdicts`), `check` warns, and nothing is deleted. A quote's context comes from grounding's own match, mapped back to raw characters (`verify.locate`). A miss is located the same way, as code-point offsets in the paper's text; a miss that does not occur there refuses the import. Nothing is placed by guessing.

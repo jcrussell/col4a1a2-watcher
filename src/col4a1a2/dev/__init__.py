@@ -9,7 +9,8 @@ from agents outside the API (`subagents`), and the audits and gates in
 docs/validation.md. A verb that spends money or uses the network is never run
 by the test suite; offline verbs are tested like the pipeline. `labels sample`,
 `labels import` and `subagents import` write, so they hold the pipeline's lock;
-only `labels` writes tracked files, through `jsonl.append` and the label schemas.
+of the data in `data/curated/` only `labels` writes any, through `jsonl.append` and the label schemas;
+`schemas`, `fixtures` and `worldmap` regenerate tracked files outside it.
 Verbs are imported only when invoked, so `--help` needs no API key and loads no
 SDK. A verb with sub-verbs takes them after its name.
 """
