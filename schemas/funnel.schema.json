@@ -175,6 +175,61 @@
       "title": "FunnelStage",
       "type": "object"
     },
+    "FunnelYear": {
+      "additionalProperties": false,
+      "description": "One publication year's papers and records. `year` is empty for papers with no publication date.\n\nThe papers nest as the funnel's steps do: `read_full`, `read_abstract` and\n`read_title` are parts of `read`, which is part of `found`, and\n`papers_published` is the read papers with a published record.",
+      "properties": {
+        "found": {
+          "title": "Found",
+          "type": "integer"
+        },
+        "papers_published": {
+          "title": "Papers Published",
+          "type": "integer"
+        },
+        "read": {
+          "title": "Read",
+          "type": "integer"
+        },
+        "read_abstract": {
+          "title": "Read Abstract",
+          "type": "integer"
+        },
+        "read_full": {
+          "title": "Read Full",
+          "type": "integer"
+        },
+        "read_title": {
+          "title": "Read Title",
+          "type": "integer"
+        },
+        "records": {
+          "title": "Records",
+          "type": "integer"
+        },
+        "records_published": {
+          "title": "Records Published",
+          "type": "integer"
+        },
+        "year": {
+          "title": "Year",
+          "type": "string"
+        }
+      },
+      "required": [
+        "year",
+        "found",
+        "read",
+        "read_full",
+        "read_abstract",
+        "read_title",
+        "papers_published",
+        "records",
+        "records_published"
+      ],
+      "title": "FunnelYear",
+      "type": "object"
+    },
     "FunnelYield": {
       "additionalProperties": false,
       "description": "Of the extracted papers that came one way in, how many yielded records.",
@@ -246,6 +301,13 @@
       "title": "Breakdowns",
       "type": "array"
     },
+    "coverage_by_year": {
+      "items": {
+        "$ref": "#/$defs/FunnelYear"
+      },
+      "title": "Coverage By Year",
+      "type": "array"
+    },
     "data_as_of": {
       "title": "Data As Of",
       "type": "string"
@@ -308,6 +370,7 @@
     "yield_pending",
     "yield_by_read",
     "held_back",
+    "coverage_by_year",
     "examples"
   ],
   "title": "FunnelDoc",

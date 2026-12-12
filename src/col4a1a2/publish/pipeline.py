@@ -113,6 +113,55 @@ def _yields(rows: list[dict], first: str) -> str:
             f"<tbody>{body}</tbody></table></div>")
 
 
+YEARS_CAPTION = ("Papers and records by the year each paper was first published. The bar is the papers Claude read "
+                 "that year, by what there was to read, drawn to the same scale in every row. The rise mostly shows "
+                 "when open access became common and how the search was drawn, not when variants were discovered.")
+# What was read, deepest first, with each part's shade in the year bars.
+YEAR_PARTS = (("read_full", "Read in full", "yb-full"), ("read_abstract", "Abstract only", "yb-abstract"),
+              ("read_title", "Title only", "yb-title"))
+YEAR_COUNTS = ("found", "read_full", "read_abstract", "read_title", "records", "records_published")
+
+
+def _year_rows(rows: list[dict]) -> list[dict]:
+    """The page's rows: the years before the first record are one row, since nearly nothing was read in them.
+
+    `funnel.json` keeps every year.
+    """
+    first = next((i for i, r in enumerate(rows) if r["records"] and r["year"]), 0)
+    if first < 2:
+        return [{**r, "name": r["year"] or "Not dated"} for r in rows]
+    early = {f: sum(r[f] for r in rows[:first]) for f in YEAR_COUNTS}
+    return ([{**early, "name": f'{rows[0]["year"]}–{rows[first - 1]["year"]}', "span": first}]
+            + [{**r, "name": r["year"] or "Not dated"} for r in rows[first:]])
+
+
+def _years(rows: list[dict]) -> str:
+    """Coverage by year: every count printed, with one stacked bar per year.
+
+    Drawn as the funnel bar is, from widths alone, so it reads with scripts off.
+    A row that covers several years has no bar: its total is not on the scale of one year.
+    """
+    shown = _year_rows(rows)
+    top = max((sum(r[f] for f, _l, _c in YEAR_PARTS) for r in shown if "span" not in r), default=0) or 1
+    key = "".join(f'<span class="k"><i class="{cls}"></i>{label}</span>' for _f, label, cls in YEAR_PARTS)
+    body = []
+    for r in shown:
+        said = f'{r["name"]}: ' + ", ".join(f'{r[f]:,} {label.lower()}' for f, label, _c in YEAR_PARTS)
+        bar = "" if "span" in r else (
+            f'<span class="yearbar" role="img" aria-label="{escape(said)}" title="{escape(said)}">'
+            + "".join(f'<span class="{cls}" style="width:{_pct(r[f], top)}%"></span>'
+                      for f, _l, cls in YEAR_PARTS if r[f]) + "</span>")
+        nums = "".join(f'<td class="num">{r[f]:,}</td>' if r[f] else '<td class="num empty">0</td>'
+                       for f in YEAR_COUNTS)
+        body.append(f'<tr><th scope="row">{escape(r["name"])}</th><td class="bar">{bar}</td>{nums}</tr>')
+    return ('<h3>Coverage by year</h3>'
+            f'<p class="caption">{escape(YEARS_CAPTION)}</p><p class="geo-legend year-key">{key}</p>'
+            '<div class="wrap"><table class="years"><thead><tr><th>Year</th><th>Papers read</th>'
+            '<th class="num">Found</th><th class="num">Read in full</th><th class="num">Abstract only</th>'
+            '<th class="num">Title only</th><th class="num">Records</th><th class="num">Published records</th>'
+            f'</tr></thead><tbody>{"".join(body)}</tbody></table></div>')
+
+
 DEFAULT_SET = "published"  # the map opens on it, and the funnel opens its box
 
 
@@ -248,6 +297,7 @@ def body(rel) -> str:
         '"sole reason" counts the records that clearing that one reason would release.</p>'
         '<div class="wrap"><table><thead><tr><th>Reason</th><th>Meaning</th><th class="num">Records</th>'
         f'<th class="num">Sole reason</th></tr></thead><tbody>{held}</tbody></table></div>'),
+        _years(f["coverage_by_year"]),
     ]
     out.append('<details class="details" id="details"><summary>The details</summary>'
                + "".join(details) + "</details>")

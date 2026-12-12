@@ -1065,6 +1065,25 @@ class FunnelYield(Row):
     with_confident: int
 
 
+class FunnelYear(Row):
+    """One publication year's papers and records. `year` is empty for papers with no publication date.
+
+    The papers nest as the funnel's steps do: `read_full`, `read_abstract` and
+    `read_title` are parts of `read`, which is part of `found`, and
+    `papers_published` is the read papers with a published record.
+    """
+
+    year: str
+    found: int
+    read: int
+    read_full: int
+    read_abstract: int
+    read_title: int
+    papers_published: int
+    records: int
+    records_published: int
+
+
 class HeldBack(Row):
     """Why records stay out of the release. A record can have several reasons;
     `sole` is how many have only this one."""
@@ -1087,6 +1106,7 @@ class FunnelDoc(Row):
     yield_pending: int
     yield_by_read: list[FunnelYield]
     held_back: list[HeldBack]
+    coverage_by_year: list[FunnelYear]
     examples: list[FunnelExample]
 
 

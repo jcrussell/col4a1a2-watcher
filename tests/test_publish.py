@@ -624,3 +624,27 @@ def test_phenotype_systems_publish_in_one_written_form(tmp_path):
     by = {e["as_written"]: e["phenotype_systems"] for e in rel.evidence}
     assert by == {"c.1G>A": "ocular, cerebrovascular", "c.2G>A": "ocular, cerebrovascular", "c.3G>A": ""}
 
+
+def test_coverage_by_year_sums_to_the_funnel_and_keeps_undated_papers(world, tmp_path):
+    st, _ = world
+    led = Ledger(st.curated_dir / "ledger.jsonl")
+    for pmid, date in (("8", "2023-05-01"), ("9", "")):
+        led.record_candidate(pmid=pmid, doi=None, title=f"Paper {pmid}", journal="J", first_pub_date=date,
+                             is_open_access=True, has_pmcid=True, found_by={"europepmc"}, dropped_at="")
+    rel = publish.gather(st)
+    rows = rel.funnel["coverage_by_year"]
+    assert [r["year"] for r in rows] == ["2023", "2024", "2025", "2026", ""], \
+        "every year in the span, empty ones too, and the undated papers last"
+    by = {r["year"]: r for r in rows}
+    assert by["2024"]["found"] == 0 and by[""]["found"] == 1 and by["2026"]["found"] == 4
+    for step, field in (("found", "found"), ("read", "read"), ("published", "papers_published")):
+        assert sum(r[field] for r in rows) == _stage(rel, step)["n"], step
+    assert all(r["read"] >= r["read_full"] + r["read_abstract"] + r["read_title"] for r in rows)
+    assert sum(r["records"] for r in rows) == rel.n_extracted
+    assert sum(r["records_published"] for r in rows) == len(rel.evidence) == 1
+    publish.write(rel, tmp_path / "s")
+    html = (tmp_path / "s" / "pipeline.html").read_text()
+    assert "<h3>Coverage by year</h3>" in html and '<th scope="row">Not dated</th>' in html
+    assert '<th scope="row">2023–2025</th><td class="bar"></td>' in html, \
+        "the years before the first record are one row, with no bar on a one-year scale"
+    assert html.count('class="yearbar"') == 2

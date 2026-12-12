@@ -272,8 +272,31 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
         "yield_by_read": yields({k: (READ_LABELS[k], [p for p in extracted if kind[p] == k])
                                  for k in (*READ_KINDS, "unknown")}),
         "held_back": [{"reason": r, "records": n, "sole": sole} for r, n, sole in held_back(reviews)],
+        "coverage_by_year": by_year(fold, rel, sets),
         "examples": examples,
     }
+
+
+def by_year(fold: dict[str, dict], rel, sets: dict[str, set[str]]) -> list[dict]:
+    """Papers and records by year of first publication, every year from the first to the last.
+
+    Over the funnel's own sets, so the columns sum to its steps. A paper with
+    no publication date is counted in a last row whose year is empty, never dropped.
+    """
+    def year(ident: str) -> str:
+        return (fold.get(ident, {}).get("first_pub_date") or "")[:4]
+    found = Counter(year(i) for i in fold)
+    read = Counter((year(p), k) for p, k in rel.reads.items())
+    published = Counter(year(p) for p in sets["published"] & set(rel.reads))
+    records = Counter(year(r["pmid"]) for r in rel.reviews)
+    ok = Counter(year(r["pmid"]) for r in rel.reviews if rows_mod.is_confident(r["verdict"], r["flags"]))
+    dated = sorted(y for y in found if y)
+    years = [str(y) for y in range(int(dated[0]), int(dated[-1]) + 1)] if dated else []
+    return [{"year": y, "found": found[y], "read": sum(n for (yy, _k), n in read.items() if yy == y),
+             "read_full": read[(y, "full")], "read_abstract": read[(y, "abstract")],
+             "read_title": read[(y, "title")], "papers_published": published[y],
+             "records": records[y], "records_published": ok[y]}
+            for y in (*years, *([""] if found[""] else []))]
 
 
 def held_back(reviews: list[dict]) -> list[tuple[str, int, int]]:

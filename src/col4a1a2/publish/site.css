@@ -309,6 +309,14 @@ footer .version { overflow-wrap: anywhere; }
   overflow: hidden; margin: 0 0 4px; }
 .stack span { position: absolute; left: 0; top: 0; bottom: 0; }
 .s-read { background: var(--bin3); } .s-in { background: var(--bin5); } .s-found { background: var(--bin1); }
+.yearbar { display: flex; gap: 2px; height: 12px; min-width: 7rem; }
+.yearbar span { flex: none; border-radius: 2px; }
+.yb-full { background: var(--bin5); } .yb-abstract { background: var(--bin3); } .yb-title { background: var(--bin1); }
+.years th, .years td { padding: 4px 10px; vertical-align: middle; cursor: default; }
+.years td.bar { width: 36%; }
+.years th[scope="row"] { font-weight: 400; white-space: nowrap; font-variant-numeric: tabular-nums lining-nums; }
+.years td.empty { color: var(--muted); }
+.year-key { margin: 0 0 8px; color: var(--muted); font-size: 0.86em; }
 .seg-btn i { display: inline-block; width: 12px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
 .nd-note { color: var(--muted); font-size: 0.85em; white-space: nowrap; }
 .geo-tip { position: absolute; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--rule);
