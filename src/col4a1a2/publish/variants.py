@@ -35,6 +35,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 
+from col4a1a2.extract.schema import phenotype_tokens
 from col4a1a2.schemas import SCREEN_MIN
 
 # The reference proteins as the site draws them: length, and Pfam domains
@@ -149,8 +150,7 @@ def roll_up(evidence: list[dict]) -> list[dict]:
             "papers_inherited": _papers(primary, "inh_inherited"),
             "records_prior_report": sum(1 for r in primary if r["same_family_as_prior_report"]),
             "papers_functional": _papers(primary, "functional_evidence"),
-            "phenotype_systems": ", ".join(sorted({p.strip() for r in recs
-                                                   for p in (r["phenotype_systems"] or "").split(",") if p.strip()})),
+            "phenotype_systems": ", ".join(sorted({p for r in recs for p in phenotype_tokens(r["phenotype_systems"])})),
             "first_year": years[0] if years else "", "last_year": years[-1] if years else "",
             "pmids": sorted({r["pmid"] for r in recs}),
             "pointer_pmids": sorted({r["pmid"] for r in recs if r["paper_type"] == "review"}),

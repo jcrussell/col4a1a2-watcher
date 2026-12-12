@@ -78,6 +78,15 @@ PHENOTYPE_SYSTEMS = {
              "prenatal findings not fitting the above",
 }
 
+
+def phenotype_tokens(written: str | None) -> list[str]:
+    """The systems in a `phenotype_systems` string, in the order written.
+
+    The model writes the list both as "a,b" and as "a, b"; every reader splits
+    it here so that no two of them disagree on what a token is.
+    """
+    return [t.strip() for t in (written or "").split(",") if t.strip()]
+
 # What each `variant_type` value means, for people reading the release. The
 # values themselves are listed in the field description sent to the model; a
 # test keeps the two sets equal.

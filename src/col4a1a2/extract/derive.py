@@ -25,7 +25,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from col4a1a2.extract.schema import PHENOTYPE_SYSTEMS
+from col4a1a2.extract.schema import PHENOTYPE_SYSTEMS, phenotype_tokens
 
 _CNV_GAIN = re.compile(r"\b(duplicat\w*|trisomy|triplicat\w*|copy[- ]number gain|gain)\b|\bx3\b", re.IGNORECASE)
 _CNV_LOSS = re.compile(r"\b(delet\w*|loss|monosomy)\b", re.IGNORECASE)
@@ -143,7 +143,7 @@ def check_record(pmid: str, v: dict) -> list[Finding]:
     if isinstance(carriers, int) and isinstance(probands, int) and carriers < probands:
         add("carriers_lt_probands", f"{carriers} total carriers below {probands} probands")
 
-    systems = [t.strip() for t in (v.get("phenotype_systems") or "").split(",") if t.strip()]
+    systems = phenotype_tokens(v.get("phenotype_systems"))
     if systems and not (v.get("phenotype_details") or "").strip():
         add("present_without_details", "a phenotype system is listed with no details")
     unknown = [t for t in systems if t not in PHENOTYPE_SYSTEMS]

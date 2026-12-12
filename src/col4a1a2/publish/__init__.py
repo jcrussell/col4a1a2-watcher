@@ -25,7 +25,7 @@ from col4a1a2 import __repository__, __version__, jsonl, normalize, schemas
 from col4a1a2.config import Settings
 from col4a1a2.extract import rows as rows_mod
 from col4a1a2.extract.challenge import record_key
-from col4a1a2.extract.schema import PHENOTYPE_SYSTEMS, VARIANT_TYPES
+from col4a1a2.extract.schema import PHENOTYPE_SYSTEMS, VARIANT_TYPES, phenotype_tokens
 from col4a1a2.ledger import STATUS_MEANINGS, fetched_texts, fold_rows, paper_status, read_kind
 from col4a1a2.publish import funnel as funnel_mod
 from col4a1a2.publish import geography as geography_mod
@@ -149,6 +149,8 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
             if not include_all and not rows_mod.is_confident(verdict, flags):
                 continue
             row = {f: v.get(f) for f in EVIDENCE_COLUMNS if f in v}
+            if "phenotype_systems" in row:  # one written form, the variants table's, whichever the model used
+                row["phenotype_systems"] = ", ".join(phenotype_tokens(row["phenotype_systems"]))
             row.update({
                 "record_key": key, "pmid": r["pmid"], "pmcid": r.get("pmcid"), "doi": meta.get("doi"),
                 "paper_type": r["extraction"].get("paper_type"),

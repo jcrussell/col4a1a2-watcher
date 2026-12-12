@@ -611,3 +611,16 @@ def test_map_bins_are_round_and_increasing():
     assert bins(1) == [1]
     assert bins(30) == [1, 2, 5, 10, 20]
     assert bins(800) == [1, 5, 20, 50, 200]
+
+
+def test_phenotype_systems_publish_in_one_written_form(tmp_path):
+    """The model writes the list as "a,b" and as "a, b"; the tables carry one form."""
+    st = make_settings(tmp_path)
+    variants = [make_variant(as_written="c.1G>A", phenotype_systems="ocular,cerebrovascular"),
+                make_variant(as_written="c.2G>A", phenotype_systems="ocular, cerebrovascular"),
+                make_variant(as_written="c.3G>A", phenotype_systems="")]
+    jsonl.write(st.extractions, [make_extraction_row("1", variants=variants)])
+    rel = publish.gather(st, include_all=True)
+    by = {e["as_written"]: e["phenotype_systems"] for e in rel.evidence}
+    assert by == {"c.1G>A": "ocular, cerebrovascular", "c.2G>A": "ocular, cerebrovascular", "c.3G>A": ""}
+
