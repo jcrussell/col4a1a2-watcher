@@ -260,3 +260,25 @@ def test_a_fallback_is_asked_only_when_the_better_query_fails():
     assert asked == ["hgvs_c", "hgvs_c", "hgvs_p"]
     assert normalize.link(bad, answers)["key_level"] == "protein"
     assert normalize.normalize_records([good, bad], answers, ask_one) == (0, 0), "nothing asked twice"
+
+
+def test_coordinates_are_read_with_trailing_annotation_and_other_separators():
+    """A biobank table follows the alternate base with a consequence and a sample id."""
+    for written, pos, ref, alt in (
+            ("13:110831671 C>T missense_variant (sample 10799, GDX)", "110831671", "C", "T"),
+            ("chr13:110829231:C:T | COL4A1(Splicing Acceptor/Donor Loss) | splice_donor_variant", "110829231", "C", "T"),
+            ("chr13_110155311_G_A", "110155311", "G", "A"),
+            ("chr13:111082914-A-T rs201716258", "111082914", "A", "T"),
+            ("13:110866346 | G/A | COL4A1*", "110866346", "G", "A"),
+            ("g.chr13:110838828C>A | p.Gly601Cys", "110838828", "C", "A"),
+            ("Chr13: 110,804,862 C>T", "110804862", "C", "T")):
+        q = normalize.query_for(_rec(as_written=written))
+        assert q and q["kind"] == "genomic" and q["notation"] == f"13:{pos}:{ref}:{alt}", written
+
+
+def test_only_a_single_base_substitution_is_read_as_coordinates():
+    """`ask` places one base; anything longer, or a word that starts like a base, must not reach it."""
+    for written in ("chr13_110150367_GTTC_G", "13:110853816 A>AG frameshift_variant", "13:111109231 C/-",
+                    "chr13:110449679-110462186", "13:110866346 G/A/T", "13:110866346 G a variant",
+                    "13:110866346 c>t", "p. Gly586Asp, chr13: 11018625", "12:110866346 G>A"):
+        assert normalize.query_for(_rec(as_written=written)) is None, written
