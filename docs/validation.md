@@ -108,7 +108,7 @@ uv run col4a1a2-dev survey        # data/validation/survey/survey-audit.json
 
 **Limits.** Europe PMC's Unpaywall links can lag Unpaywall itself, and Unpaywall misses copies. Records in a paper read from its abstract undercount what its full text would yield, so 8 records is a floor on what the 35 hold, not an estimate.
 
-**Decision.** Repository and publisher PDFs are not read (`docs/sources.md`). The four papers the existing routes now serve are picked up by an ordinary `papers fetch`.
+**Decision.** Repository and publisher PDFs are not read (`docs/sources.md`). The four papers the existing routes now serve were read again in full: one went from an unnamed record to four named ones, and the three that triage rejects still have none.
 
 ## 8. The rule on subagents
 

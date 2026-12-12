@@ -978,8 +978,19 @@ The two published records are a check on the rule: each paper states a protein c
 | No link listed | 3 | 1 | 1 |
 | Not returned by Europe PMC | 6 | 0 | 0 |
 
-The first two rows are copies the pipeline's own routes already ask for. Asked again today, Europe PMC `fullTextXML` and NCBI `efetch` give full text for 4 of the 54 (43146338, which has become open access, and 20031579, 32183562 and 37963192 through NCBI); for 43 the publisher lets PubMed Central serve front matter only; 7 have no PMCID, five of them GeneReviews chapters. The next `papers fetch` that covers those four would read them in full.
+The first two rows are copies the pipeline's own routes already ask for. Asked again today, Europe PMC `fullTextXML` and NCBI `efetch` give full text for 4 of the 54 (43146338, which has become open access, and 20031579, 32183562 and 37963192 through NCBI); for 43 the publisher lets PubMed Central serve front matter only; 7 have no PMCID, five of them GeneReviews chapters. Those four were then fetched and read again (below).
 
 That leaves 35 papers whose only open copy is outside Europe PMC and PubMed Central, 6 of them with records (8 records). Reading them would mean fetching repository and publisher PDFs, a new source class with its own terms per host and PDF parsing on the critical path, for 35 papers. Not built; `docs/sources.md` records the decision.
+
+**The four re-read in full.** Each was fetched again in a one-day window into its own snapshot (`2026-12-12-reread-a` to `-d`), extracted and reviewed through batches, for $0.37 in all. 43146338 is kept by triage and needed nothing special. The other three are papers the current triage rejects, read in October because an earlier rule kept them, so they needed `--fetch-all-texts` and `extractions run --all`; an ordinary fetch would not have re-read them.
+
+| Paper | Text before | Text after | Records before | Records after |
+|---|---|---|---|---|
+| 43146338 | abstract, 1,746 characters | full, 45,805 | 1, unnamed ("a novel COL4A1 variant") | 4 named: 1 upheld and published, 2 could not verify, 1 disputed |
+| 20031579 | abstract | full, 23,182 | 0 | 0 |
+| 32183562 | abstract | full, 38,449 | 0 | 0 |
+| 37963192 | abstract | full, 43,870 | 0 | 0 |
+
+The reviewer found no missed variant in any of the four. After the re-read the release has 530 records, 221 published and 184 variants, and 348 papers read in full. The counts earlier in this entry are from before it. The three rejected papers bear the triage out: full text added nothing. So a periodic `papers fetch` is enough to pick up papers that become open, with no separate watcher for open copies. Four other triage-rejected papers published on the same days as those three had their open full texts fetched as a side effect of `--fetch-all-texts`; none was extracted.
 
 Machine-counted from tracked files and Europe PMC's link lists; no paper was re-read by a person. For research use; not clinical advice.
