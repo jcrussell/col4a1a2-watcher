@@ -645,6 +645,7 @@ def test_coverage_by_year_sums_to_the_funnel_and_keeps_undated_papers(world, tmp
     publish.write(rel, tmp_path / "s")
     html = (tmp_path / "s" / "pipeline.html").read_text()
     assert "<h3>Coverage by year</h3>" in html and '<th scope="row">Not dated</th>' in html
-    assert '<th scope="row">2023–2025</th><td class="bar"><span class="nd-note">several years' in html, \
-        "the years before the first record are one row, with no bar on a one-year scale"
-    assert html.count('class="yearbar"') == 2
+    assert '<th scope="row">2023–2025</th>' in html, "the years before the first record are one row of the table"
+    assert "Not drawn: 0 papers read from 2023–2025" in html, "and no column, since several years are not one"
+    assert html.count('<div class="yc"') == 2, "one column for 2026 and one for the undated papers"
+    assert '<details class="year-numbers">' in html

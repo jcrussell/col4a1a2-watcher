@@ -12,7 +12,7 @@ import json
 from html import escape
 
 from col4a1a2.publish import geography
-from col4a1a2.publish.funnel import VERDICT_LABELS
+from col4a1a2.publish.funnel import VERDICT_LABELS, _plural
 
 CAPTION = ("The bar is every paper found, drawn to scale. Each darker shade is a part of the one before it: the "
            "papers Claude read, and of those, the papers in the dataset.")
@@ -113,14 +113,14 @@ def _yields(rows: list[dict], first: str) -> str:
             f"<tbody>{body}</tbody></table></div>")
 
 
-YEARS_CAPTION = ("Papers and records by the year each paper was first published. Each bar is the papers published "
-                 "that year that Claude read, by what there was to read, drawn to the same scale in every row. The "
+YEARS_CAPTION = ("Papers Claude read, by the year each was first published and by what there was to read. The "
                  "counts reflect what the searches found and what was open to read as well as what was published: "
                  "older papers were mostly read from an abstract.")
-# What was read, deepest first, with each part's shade in the year bars.
+# What was read, deepest first, with each part's shade in the year columns.
 YEAR_PARTS = (("read_full", "Read in full", "yb-full"), ("read_abstract", "Abstract only", "yb-abstract"),
               ("read_title", "Title only", "yb-title"))
 YEAR_COUNTS = ("found", "read_full", "read_abstract", "read_title", "records", "records_published")
+YEAR_BAR_PX = 132  # the tallest column; heights are set in pixels so no script or layout pass is needed
 
 
 def _year_rows(rows: list[dict]) -> list[dict]:
@@ -136,31 +136,59 @@ def _year_rows(rows: list[dict]) -> list[dict]:
             + [{**r, "name": r["year"] or "Not dated"} for r in rows[first:]])
 
 
-def _years(rows: list[dict]) -> str:
-    """Coverage by year: every count printed, with one stacked bar per year.
+def _n_read(r: dict) -> int:
+    return sum(r[f] for f, _l, _c in YEAR_PARTS)
 
-    Drawn as the funnel bar is, from widths alone, so it reads with scripts off.
-    A row that covers several years has no bar: its total is not on the scale of one year.
+
+def _year_columns(shown: list[dict]) -> str:
+    """One column per year, time running left to right, stacked by what was read with the deepest at the foot.
+
+    A row that covers several years is not drawn, since its total is not on the scale of one year; the
+    sentence under the chart gives it. Every fifth year is named; each column's title and the table name them all.
+    """
+    cols = [r for r in shown if "span" not in r]
+    top = max((_n_read(r) for r in cols), default=0) or 1
+    out = []
+    for i, r in enumerate(cols):
+        said = (f'{r["name"]}: {_n_read(r):,} read. '
+                + ", ".join(f'{r[f]:,} {label.lower()}' for f, label, _c in YEAR_PARTS))
+        segs = "".join(f'<span class="{cls}" style="height:{YEAR_BAR_PX * r[f] / top:.1f}px"></span>'
+                       for f, _l, cls in reversed(YEAR_PARTS) if r[f])
+        named = r["name"][-1:] in "05" or i in (0, len(cols) - 1) or not r["name"][:1].isdigit()
+        # A named end must not sit on top of a named neighbor: the first and last give way to a year ending 0 or 5.
+        if i in (0, len(cols) - 1) and r["name"][-1:] not in "05" and len(cols) > 1:
+            near = cols[1 if i == 0 else -2]["name"]
+            named = near[-1:] not in "05"
+        out.append(f'<div class="yc" title="{escape(said)}"><b>{_n_read(r):,}</b>{segs}'
+                   f'<i>{escape(r["name"]) if named else ""}</i></div>')
+    label = (f'Papers read by year of publication, {cols[0]["name"]} to {cols[-1]["name"]}; '
+             "the table under the chart has every number") if cols else "No papers read"
+    return f'<div class="yearcols" role="img" aria-label="{escape(label)}">{"".join(out)}</div>'
+
+
+def _years(rows: list[dict]) -> str:
+    """Coverage by year: a column chart of the papers read, and every count in a table behind a disclosure.
+
+    Drawn from heights alone, so it reads with scripts off.
     """
     shown = _year_rows(rows)
-    top = max((sum(r[f] for f, _l, _c in YEAR_PARTS) for r in shown if "span" not in r), default=0) or 1
     key = "".join(f'<span class="k"><i class="{cls}"></i>{label}</span>' for _f, label, cls in YEAR_PARTS)
+    early = next((r for r in shown if "span" in r), None)
+    note = (f'<p class="snote">Not drawn: {_plural(_n_read(early), "paper", "papers")} read from '
+            f'{escape(early["name"])}, {early["read_full"] or "none"} in full, with no records.</p>') if early else ""
     body = []
     for r in shown:
-        said = f'{r["name"]}: ' + ", ".join(f'{r[f]:,} {label.lower()}' for f, label, _c in YEAR_PARTS)
-        bar = '<span class="nd-note">several years; not drawn</span>' if "span" in r else (
-            f'<span class="yearbar" role="img" aria-label="{escape(said)}" title="{escape(said)}">'
-            + "".join(f'<span class="{cls}" style="width:{_pct(r[f], top)}%"></span>'
-                      for f, _l, cls in YEAR_PARTS if r[f]) + "</span>")
         nums = "".join(f'<td class="num">{r[f]:,}</td>' if r[f] else '<td class="num empty">0</td>'
                        for f in YEAR_COUNTS)
-        body.append(f'<tr><th scope="row">{escape(r["name"])}</th><td class="bar">{bar}</td>{nums}</tr>')
+        body.append(f'<tr><th scope="row">{escape(r["name"])}</th>{nums}</tr>')
     return ('<h3>Coverage by year</h3>'
             f'<p class="caption">{escape(YEARS_CAPTION)}</p><p class="geo-legend year-key">{key}</p>'
-            '<div class="wrap"><table class="years"><thead><tr><th>Year</th><th>Papers read</th>'
+            f'{_year_columns(shown)}{note}'
+            '<details class="year-numbers"><summary>Every year in numbers</summary>'
+            '<div class="wrap"><table class="years"><thead><tr><th>Year</th>'
             '<th class="num">Found</th><th class="num">Read in full</th><th class="num">Abstract only</th>'
             '<th class="num">Title only</th><th class="num">Records</th><th class="num">Published records</th>'
-            f'</tr></thead><tbody>{"".join(body)}</tbody></table></div>')
+            f'</tr></thead><tbody>{"".join(body)}</tbody></table></div></details>')
 
 
 DEFAULT_SET = "published"  # the map opens on it, and the funnel opens its box
