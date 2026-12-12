@@ -300,3 +300,63 @@ def test_one_variant_reached_by_its_coding_change_and_by_coordinates_has_one_grc
     plus = {"kind": "hgvs_c", "gene": "COL4A2"}
     assert normalize.forward_alleles(plus, "G/A") == "G/A", "COL4A2 is on the forward strand already"
     assert normalize.forward_alleles({"kind": "hgvs_c", "gene": "COL4A1"}, "-/GT") == "-/AC"
+
+
+def _paper(n_grch37: int, n_grch38: int = 0):
+    """A paper's coordinate records and Ensembl's answers: some only GRCh37 fits, some only GRCh38, one both."""
+    answers, recs = dict(ANSWERS), []
+    for i in range(n_grch37 + n_grch38):
+        pos, on37 = 110900000 + i, i < n_grch37
+        answers[f"sequence/region/human/13:{pos}..{pos}:1?GRCh37"] = (200, {"seq": "C" if on37 else "T"})
+        answers[f"sequence/region/human/13:{pos}..{pos}:1?GRCh38"] = (200, {"seq": "T" if on37 else "C"})
+        answers[f"map/human/GRCh37/13:{pos}..{pos}:1/GRCh38"] = (200, {"mappings": [
+            {"mapped": {"start": pos - 652347, "end": pos - 652347}, "original": {"start": pos}}]})
+        at = pos - 652347 if on37 else pos
+        answers[f"vep/human/region/13:{at}-{at}:1/T"] = _vep("13", at, at, "C/T", f"NM_001845.6:c.{100 + i}G>A", "",
+                                                             ["missense_variant"])
+        recs.append(_rec(as_written=f"13:{pos} C>T"))
+    answers["sequence/region/human/13:110866346..110866346:1?GRCh38"] = (200, {"seq": "G"})
+    answers["sequence/region/human/13:110866346..110866346:1?GRCh37"] = (200, {"seq": "G"})
+    answers["map/human/GRCh37/13:110866346..110866346:1/GRCh38"] = (200, {"mappings": [
+        {"mapped": {"start": 110213999, "end": 110213999}, "original": {"start": 110866346}}]})
+    answers["vep/human/region/13:110213999-110213999:1/A"] = _vep(
+        "13", 110213999, 110213999, "G/A", "NM_001845.6:c.999C>T", "", ["missense_variant"])
+    return recs + [_rec(as_written="13:110866346 G>A")], answers
+
+
+def test_a_paper_whose_other_coordinates_show_its_build_places_the_ambiguous_one():
+    recs, routes = _paper(3)
+    client, answers = FakeClient(routes), {}
+    normalize.normalize_papers([recs], answers, lambda q: normalize.ask(client, q, 116))
+    assert normalize.paper_build(recs, answers) == "GRCh37"
+    out = normalize.link(recs[-1], answers, "GRCh37")
+    assert out["variant_key"] == "NM_001845.6:c.999C>T" and out["grch38"] == "13:110213999:G/A"
+    assert out["normalization_flags"] == "build-ambiguous, build-from-paper-grch37", "it says how it was placed"
+    assert normalize.link(recs[-1], answers)["variant_key"] == "", "without the paper, the record is as it was"
+    stored = [a for a in answers.values() if a.get("assembly")]
+    assert len(stored) == 1 and stored[0]["assembly"] == "GRCh37" and stored[0]["status"] == "ok"
+    assert all("assembly" not in normalize.query_for(r) for r in recs), "the plain query, and so its key, is unchanged"
+
+
+def test_too_few_coordinates_or_two_builds_show_no_paper_build():
+    for n37, n38 in ((2, 0), (3, 1), (0, 0)):
+        recs, routes = _paper(n37, n38)
+        client, answers = FakeClient(routes), {}
+        normalize.normalize_papers([recs], answers, lambda q, c=client: normalize.ask(c, q, 116))
+        assert normalize.paper_build(recs, answers) is None, (n37, n38)
+        assert not any(a.get("assembly") for a in answers.values()), "nothing is asked on a guessed build"
+        assert normalize.link(recs[-1], answers)["normalization_flags"] == "build-ambiguous"
+    same = [_rec(as_written="13: 110804862: C: T")] * 3 + [_rec(as_written="13:110866346 G>A")]
+    _, routes = _paper(0)
+    client, answers = FakeClient(routes), {}
+    normalize.normalize_papers([same], answers, lambda q: normalize.ask(client, q, 116))
+    assert normalize.paper_build(same, answers) is None, "one position written three times is one position"
+
+
+def test_the_papers_build_must_still_carry_the_reference_base():
+    recs, routes = _paper(3)
+    wrong = _rec(as_written="13:110866346 T>A")
+    client, answers = FakeClient(routes), {}
+    normalize.normalize_papers([recs[:-1] + [wrong]], answers, lambda q: normalize.ask(client, q, 116))
+    out = normalize.link(wrong, answers, "GRCh37")
+    assert out["variant_key"] == "" and out["normalization_flags"] == "reference-mismatch"

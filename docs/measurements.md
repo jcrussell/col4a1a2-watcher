@@ -952,7 +952,14 @@ Counted on the release built with `--all`: 527 records, 220 published, 307 held 
 | Other papers, base the same on both builds; key unchanged | 3 |
 | Total | 38 |
 
-All 37 are held back, so the published tables are unchanged: 220 records, 183 variants. Variants that exist only in held-back records rose from 179 to 192. The ten ambiguous biobank records are almost certainly GRCh37 as well, since every one of that paper's coordinates that can be told apart is; inferring a build from a paper's other records is not implemented.
+All 37 are held back, so the published tables are unchanged: 220 records, 183 variants. Variants that exist only in held-back records rose from 179 to 192. **The paper's build places the ambiguous ones.** A reference base that is the same on both builds cannot say which build a position is on. `normalize.paper_build` now takes a paper's build from its own records: at least three distinct positions that each match exactly one build, all the same one, and none matching the other. Coordinates the base could not place are then asked on that build, still checked against that build's reference base, and flagged `build-from-paper-grch37` beside `build-ambiguous`. Two papers qualify, both GRCh37, and `variants normalize` asked 12 more queries (25 requests):
+
+| | records |
+|---|---|
+| 33057194, gained a coding key | 10 |
+| 35711275, protein key replaced by a coding key (both published) | 2 |
+
+The two published records are a check on the rule: each paper states a protein change (`p.Val1336Leu`, `p.Pro1554Leu`), and the coding change Ensembl returns for the coordinates on GRCh37 translates to exactly that. Their variants gain a coding key and nothing else in the published tables changes. The three ambiguous records in papers with a single coordinate (29507195, 40887606, 40932096) stay as they were. 29 of the 30 biobank records now have a key, and variants that exist only in held-back records stand at 199.
 
 **Alleles on the forward strand.** The peer review of this work found that `grch38` was on two strands. VEP answers an HGVS query on the transcript's strand, and COL4A1 is read from the minus strand, so a COL4A1 record keyed from its coding change published the coding strand's alleles (`c.3715G>A` as `13:110170574:G/A`) and one keyed from coordinates the forward strand's (`C/T`). The column is described as reference/alternate, and the forward reference base there is C. `normalize.forward_alleles` now complements the HGVS route's alleles for COL4A1 when the column is built; stored answers are as Ensembl gave them. 130 of the 220 published rows change, all COL4A1, positions unchanged; COL4A2 is on the forward strand and does not. This predates v0.3.0, so the alleles in the v0.3.0 evidence and variants tables for COL4A1 are the coding strand's.
 

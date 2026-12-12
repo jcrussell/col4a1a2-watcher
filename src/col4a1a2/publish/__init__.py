@@ -139,6 +139,7 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
         verdict_by_key = {v.get("record_key"): v for v in (challenge or {}).get("challenge", {}).get("verdicts", [])}
         g = r.get("grounding") or {}
         ungrounded = {u[0] for u in g.get("ungrounded") or []}
+        build = normalize.paper_build(r["extraction"].get("variants") or [], answers)
         for i, v in enumerate(r["extraction"].get("variants") or []):
             n_extracted += 1
             key = record_key(r["pmid"], i, v)
@@ -164,7 +165,7 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
                 "review_flags": ", ".join(flags),
                 "extracted_by": r.get("model"), "prompt_version": r["prompt_version"],
                 "extracted_at": r["written_at"],
-                **normalize.link(v, answers),
+                **normalize.link(v, answers, build),
             })
             evidence.append(_blank_strings(row, schemas.EvidenceRow))
     # Along the protein, as the Variants table runs; records with no variant key last.

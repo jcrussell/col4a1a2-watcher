@@ -833,6 +833,8 @@ class NormalizedRow(Row):
     gene: str
     notation: str
     transcript_id: str
+    # Set only on coordinates asked on the build their paper's other records show (`normalize.paper_build`).
+    assembly: Literal["GRCh37", "GRCh38"] | None = None
     ensembl_release: int | None
     status: Literal["ok", "rejected"]
     error: str
@@ -889,7 +891,9 @@ class EvidenceRow(Row):
                                                  "coordinates is not the paper's protein change): "
                                                  "reference-mismatch, c-p-mismatch, vep-rejected, transcript-other, "
                                                  "build-inferred-grch37, build-ambiguous (bare coordinates whose "
-                                                 "reference base matches both builds), not-normalized; empty if none")
+                                                 "reference base matches both builds), build-from-paper-grch37 or "
+                                                 "-grch38 (such coordinates placed on the build the paper's other "
+                                                 "coordinates show), not-normalized; empty if none")
     phenotype_systems: str = Field(description="Organ systems affected in at least one carrier, comma-separated: "
                                                "cerebrovascular, small_vessel, renal_hanac, ocular, muscle, other")
     phenotype_details: str = Field(description="The phenotype as reported, including age at onset if stated")

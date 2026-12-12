@@ -1106,8 +1106,9 @@ def cmd_normalize(a: argparse.Namespace) -> int:
     from col4a1a2.sources import ensembl
 
     st: Settings = a.settings
-    records = [v for r in rows_mod.latest_extractions(st.extractions, st.extract_model)
-               for v in (r["extraction"].get("variants") or [])]
+    papers = [r["extraction"].get("variants") or []
+              for r in rows_mod.latest_extractions(st.extractions, st.extract_model)]
+    records = [v for variants in papers for v in variants]
     stored = normalize.load_answers(st.normalized)
     # A refresh starts from no answers, so every query a record needs is asked afresh.
     answers = {} if a.refresh else dict(stored)
@@ -1123,7 +1124,7 @@ def cmd_normalize(a: argparse.Namespace) -> int:
             jsonl.append(st.normalized, row)
         return row
 
-    asked, got = normalize.normalize_records(records, answers, ask_one)
+    asked, got = normalize.normalize_papers(papers, answers, ask_one)
     if asked:
         print(f"Ensembl release {release[0]}: answered {got} of {asked} "
               f"({client.network_requests} requests, {client.cache_hits} from cache)")
@@ -1133,7 +1134,8 @@ def cmd_normalize(a: argparse.Namespace) -> int:
     else:
         print("nothing to ask: every record's queries are answered")
     answers = normalize.load_answers(st.normalized)
-    linked = [normalize.link(v, answers) for v in records]
+    linked = [normalize.link(v, answers, build)
+              for variants in papers for build in [normalize.paper_build(variants, answers)] for v in variants]
     levels: dict[str, int] = {}
     flags: dict[str, int] = {}
     for n in linked:

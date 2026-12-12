@@ -212,13 +212,44 @@ def record_keys(v: dict, answers: dict[str, dict]) -> set[str]:
     return out
 
 
-def queries_for(v: dict) -> list[dict]:
+# How many of a paper's coordinates must name one build, with none naming the
+# other, before that build is taken for the coordinates that cannot tell.
+PAPER_BUILD_MIN = 3
+
+
+def paper_build(variants: list[dict], answers: dict[str, dict]) -> str | None:
+    """The build a paper writes its coordinates on, when its own records show it.
+
+    A reference base that is the same on GRCh37 and GRCh38 cannot say which
+    build a position is on, and about a quarter of positions are like that. A
+    paper uses one build throughout, so when at least `PAPER_BUILD_MIN` of its
+    other coordinates each match exactly one build, and all the same one, that
+    is the build. Anything less (a single record, a paper whose coordinates
+    disagree) gives None, and the ambiguous records stay without a key. The
+    count is of distinct positions.
+    """
+    seen: dict[str, str] = {}  # by query, so one position written in three records counts once
+    for v in variants:
+        for q in queries_for(v):
+            a = answers.get(query_key(q)) or {}
+            if q["kind"] == "genomic" and a.get("build_inferred") in ("GRCh37", "GRCh38"):
+                seen[query_key(q)] = a["build_inferred"]
+    builds = set(seen.values())
+    return builds.pop() if len(seen) >= PAPER_BUILD_MIN and len(builds) == 1 else None
+
+
+def queries_for(v: dict, build: str | None = None) -> list[dict]:
     """Every request that could normalize a record, most precise first.
 
     A coding change, then genomic coordinates (which fix the nucleotide change
     a protein change cannot), then a protein change. `link` keys the record on
     the first that resolves, so coordinates on an ambiguous build fall back to
     the protein change the paper also gives.
+
+    `build` is the paper's (`paper_build`). With it the coordinates are asked a
+    second time on that build, after the plain query, so it is reached only
+    when the reference base alone could not place them. The plain query's
+    dictionary is unchanged, since stored answers are keyed by it.
     """
     ref = REFERENCE.get(v.get("gene", ""))
     if ref is None:
@@ -234,6 +265,8 @@ def queries_for(v: dict) -> list[dict]:
         out.append({"kind": "genomic", "gene": v["gene"],
                     "notation": f"{chrom}:{pos.replace(',', '')}:{r.upper()}:{a.upper()}",
                     "transcript_id": ref.transcript})
+        if build:
+            out.append({**out[-1], "assembly": build})
     p = clean_p(v.get("hgvs_p"))
     if p and _SUBSTITUTION.match(p):
         out.append({"kind": "hgvs_p", "gene": v["gene"], "notation": f"{ref.protein}:{p}",
@@ -257,7 +290,22 @@ def ask(client, q: dict, release: int | None, *, ttl: float | None = None) -> di
     `ttl=0` bypasses the HTTP cache, for a refresh.
     """
     build = None
-    if q["kind"] == "genomic":
+    if q["kind"] == "genomic" and q.get("assembly"):
+        # The paper's build, taken from its other records: the base must still be that build's.
+        chrom, pos, r, a = q["notation"].split(":")
+        base = ensembl.reference_base(client, chrom, int(pos), q["assembly"], ttl=ttl)
+        if base is None:
+            return None
+        if base != r:
+            build = "neither"
+            ans = ensembl.VepAnswer(status="rejected", error=f"reference {r} does not match {q['assembly']} ({base})")
+        else:
+            pos38 = (int(pos) if q["assembly"] == "GRCh38"
+                     else ensembl.grch37_to_grch38(client, chrom, int(pos), ttl=ttl))
+            if pos38 is None:
+                return None
+            ans = ensembl.vep_region(client, chrom, pos38, a, q["transcript_id"], ttl=ttl)
+    elif q["kind"] == "genomic":
         chrom, pos, r, a = q["notation"].split(":")
         bases = {asm: ensembl.reference_base(client, chrom, int(pos), asm, ttl=ttl) for asm in ("GRCh38", "GRCh37")}
         if None in bases.values():
@@ -284,7 +332,24 @@ def ask(client, q: dict, release: int | None, *, ttl: float | None = None) -> di
             "written_at": dt.datetime.now(dt.UTC).isoformat()}
 
 
-def normalize_records(records: list[dict], answers: dict[str, dict], ask_one) -> tuple[int, int]:
+def normalize_papers(papers: list[list[dict]], answers: dict[str, dict], ask_one) -> tuple[int, int]:
+    """`normalize_records` paper by paper, then once more for a paper whose build its records show.
+
+    The second pass asks only the coordinates the first could not place.
+    """
+    asked = got = 0
+    for variants in papers:
+        n, g = normalize_records(variants, answers, ask_one)
+        asked, got = asked + n, got + g
+        build = paper_build(variants, answers)
+        if build:
+            n, g = normalize_records(variants, answers, ask_one, build=build)
+            asked, got = asked + n, got + g
+    return asked, got
+
+
+def normalize_records(records: list[dict], answers: dict[str, dict], ask_one, *,
+                      build: str | None = None) -> tuple[int, int]:
     """Ask, per record, only what its earlier candidates leave unresolved.
 
     `ask_one(q)` returns the stored row or None when Ensembl was unavailable;
@@ -294,7 +359,7 @@ def normalize_records(records: list[dict], answers: dict[str, dict], ask_one) ->
     """
     asked: dict[str, dict | None] = {}
     for v in records:
-        for q in queries_for(v):
+        for q in queries_for(v, build):
             k = query_key(q)
             if k not in answers and k not in asked:
                 asked[k] = ask_one(q)
@@ -343,14 +408,17 @@ def resolve(v: dict, q: dict, a: dict | None) -> tuple[dict | None, list[str]]:
             flags.append("c-p-mismatch")
     if a.get("build_inferred") == "GRCh37":
         flags.append("build-inferred-grch37")
+    if q.get("assembly"):
+        flags.append(f"build-from-paper-{q['assembly'].lower()}")
     return cols, flags
 
 
-def link(v: dict, answers: dict[str, dict]) -> dict:
+def link(v: dict, answers: dict[str, dict], build: str | None = None) -> dict:
     """A record's published normalization columns, from the first candidate query that resolves.
 
     Flags from candidates tried before it are kept: coordinates on an ambiguous
-    build still say so when the protein change supplied the key.
+    build still say so when the protein change supplied the key, or when the
+    paper's build (`build`, from `paper_build`) placed them.
     """
     out = {"variant_key": "", "key_level": "none", "protein_key": "", "grch38": "", "normalization_flags": ""}
     flags: list[str] = []
@@ -359,8 +427,10 @@ def link(v: dict, answers: dict[str, dict]) -> dict:
     if ref and (v.get("transcript_if_stated") or "").strip() and (
             not stated or (stated.group(1) != ref.transcript.split(".")[0] and stated.group(1) not in ref.same_numbering)):
         flags.append("transcript-other")
-    for q in queries_for(v):
+    for q in queries_for(v, build):
         cols, raised = resolve(v, q, answers.get(query_key(q)))
+        if q.get("assembly") and cols is None and raised == ["not-normalized"]:
+            continue  # the paper's build is known but not yet asked: the record is as it was
         flags += [f for f in raised if f not in flags]
         if cols:
             out.update(cols)

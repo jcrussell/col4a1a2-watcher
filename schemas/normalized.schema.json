@@ -6,6 +6,22 @@
       "title": "Allele String",
       "type": "string"
     },
+    "assembly": {
+      "anyOf": [
+        {
+          "enum": [
+            "GRCh37",
+            "GRCh38"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Assembly"
+    },
     "build_inferred": {
       "anyOf": [
         {

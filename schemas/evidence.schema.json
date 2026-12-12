@@ -135,7 +135,7 @@
       "title": "N Total Carriers"
     },
     "normalization_flags": {
-      "description": "Why normalization disagrees with the paper, comma-separated (c-p-mismatch: VEP's translation of the coding change or coordinates is not the paper's protein change): reference-mismatch, c-p-mismatch, vep-rejected, transcript-other, build-inferred-grch37, build-ambiguous (bare coordinates whose reference base matches both builds), not-normalized; empty if none",
+      "description": "Why normalization disagrees with the paper, comma-separated (c-p-mismatch: VEP's translation of the coding change or coordinates is not the paper's protein change): reference-mismatch, c-p-mismatch, vep-rejected, transcript-other, build-inferred-grch37, build-ambiguous (bare coordinates whose reference base matches both builds), build-from-paper-grch37 or -grch38 (such coordinates placed on the build the paper's other coordinates show), not-normalized; empty if none",
       "title": "Normalization Flags",
       "type": "string"
     },
