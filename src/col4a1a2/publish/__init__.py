@@ -149,8 +149,8 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
             if not include_all and not rows_mod.is_confident(verdict, flags):
                 continue
             row = {f: v.get(f) for f in EVIDENCE_COLUMNS if f in v}
-            if "phenotype_systems" in row:  # one written form, the variants table's, whichever the model used
-                row["phenotype_systems"] = ", ".join(phenotype_tokens(row["phenotype_systems"]))
+            if "phenotype_systems" in row:  # one written form, the variants table's: sorted, ", " between
+                row["phenotype_systems"] = ", ".join(sorted(set(phenotype_tokens(row["phenotype_systems"]))))
             row.update({
                 "record_key": key, "pmid": r["pmid"], "pmcid": r.get("pmcid"), "doi": meta.get("doi"),
                 "paper_type": r["extraction"].get("paper_type"),

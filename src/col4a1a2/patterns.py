@@ -42,12 +42,14 @@ CLINICAL_RE = re.compile(
 # "g.chr13:110838828C>A". `variants normalize` infers the build from the
 # reference base. Anchored at the start only: a biobank table writes
 # "13:110831671 C>T missense_variant (sample 10799, GDX)", and what follows the
-# alternate base is annotation. The bases are capitals and the alternate may
-# not run on into a letter, digit or further allele, so an indel
-# ("chr13_110150367_GTTC_G"), a range ("chr13:110449679-110462186"), a third
-# allele ("G/A/T") and a word ("G a") all stay unmatched: `normalize.ask`
-# places single-base substitutions only.
-GENOMIC_AS_WRITTEN = re.compile(r"^(?:g\.)?(?i:chr)?(13)[\s:_|-]+(\d[\d,]*)[\s:_|-]*([ACGT])[\s:>/_|-]+([ACGT])(?![A-Za-z0-9>/])")
+# alternate base is annotation. The position has at least six digits, the bases
+# are capitals, and the alternate may not run on into a letter, a digit or a
+# further allele, so "13-14 G>A", an indel ("chr13_110150367_GTTC_G"), a range
+# ("chr13:110449679-110462186"), a multi-allelic site ("G/A/T", "G>A,T") and a
+# word ("G a") all stay unmatched: `normalize.ask` places single-base
+# substitutions only.
+GENOMIC_AS_WRITTEN = re.compile(r"^(?:g\.)?(?i:chr)?(13)[\s:_|-]+(\d[\d,]{5,})[\s:_|-]*([ACGT])[\s:>/_|-]+([ACGT])"
+                                r"(?![A-Za-z0-9>/]|\s*[,;]\s*[ACGT]\b)")
 
 # A RefSeq or Ensembl accession with an optional version, as papers state them.
 ACCESSION = re.compile(r"(N[MPRC]_\d+|ENS[TP]\d+)(?:\.(\d+))?")

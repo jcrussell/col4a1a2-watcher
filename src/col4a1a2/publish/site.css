@@ -310,7 +310,7 @@ footer .version { overflow-wrap: anywhere; }
 .stack span { position: absolute; left: 0; top: 0; bottom: 0; }
 .s-read { background: var(--bin3); } .s-in { background: var(--bin5); } .s-found { background: var(--bin1); }
 .yearbar { display: flex; gap: 2px; height: 12px; min-width: 7rem; }
-.yearbar span { flex: none; border-radius: 2px; }
+.yearbar span { flex: 0 1 auto; min-width: 0; border-radius: 2px; }
 .yb-full { background: var(--bin5); } .yb-abstract { background: var(--bin3); } .yb-title { background: var(--bin1); }
 .years th, .years td { padding: 4px 10px; vertical-align: middle; cursor: default; }
 .years td.bar { width: 36%; }

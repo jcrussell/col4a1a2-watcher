@@ -281,10 +281,12 @@ def by_year(fold: dict[str, dict], rel, sets: dict[str, set[str]]) -> list[dict]
     """Papers and records by year of first publication, every year from the first to the last.
 
     Over the funnel's own sets, so the columns sum to its steps. A paper with
-    no publication date is counted in a last row whose year is empty, never dropped.
+    no usable publication date, or one read that the ledger does not know, is
+    counted in a last row whose year is empty, never dropped.
     """
     def year(ident: str) -> str:
-        return (fold.get(ident, {}).get("first_pub_date") or "")[:4]
+        y = (fold.get(ident, {}).get("first_pub_date") or "")[:4]
+        return y if len(y) == 4 and y.isdigit() else ""  # an odd date, or a paper the ledger lacks, is undated
     found = Counter(year(i) for i in fold)
     read = Counter((year(p), k) for p, k in rel.reads.items())
     published = Counter(year(p) for p in sets["published"] & set(rel.reads))
@@ -296,7 +298,7 @@ def by_year(fold: dict[str, dict], rel, sets: dict[str, set[str]]) -> list[dict]
              "read_full": read[(y, "full")], "read_abstract": read[(y, "abstract")],
              "read_title": read[(y, "title")], "papers_published": published[y],
              "records": records[y], "records_published": ok[y]}
-            for y in (*years, *([""] if found[""] else []))]
+            for y in (*years, *([""] if found[""] or records[""] or any(yy == "" for yy, _k in read) else []))]
 
 
 def held_back(reviews: list[dict]) -> list[tuple[str, int, int]]:

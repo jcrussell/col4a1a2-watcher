@@ -11,7 +11,7 @@ PMC's open-access set add? What it found is in docs/measurements.md.
 
 Network only, through the rate-limited client: one request per 50 papers,
 cached for a week. It follows no link and downloads no article. No model
-calls, and it writes nothing.
+calls, and it writes no file of ours: only the HTTP cache.
 """
 
 from __future__ import annotations
@@ -21,10 +21,10 @@ from collections import Counter
 
 # Most accessible first: a paper is counted once, in the first class any of its links fits.
 CLASSES = (
-    ("epmc_open", "Open licence in Europe PMC"),
-    ("epmc_free", "Free to read in Europe PMC or PubMed Central, no open licence"),
-    ("unpaywall_open", "Copy found by Unpaywall, open licence"),
-    ("unpaywall_free", "Copy found by Unpaywall, no licence stated"),
+    ("epmc_open", "Open license in Europe PMC"),
+    ("epmc_free", "Free to read in Europe PMC or PubMed Central, no open license"),
+    ("unpaywall_open", "Copy found by Unpaywall, open license"),
+    ("unpaywall_free", "Copy found by Unpaywall, no license stated"),
     ("other_free", "Other free link"),
     ("subscription", "Subscription link only"),
     ("no_link", "No link listed"),
@@ -34,7 +34,11 @@ _ARCHIVES = {"Europe_PMC", "PubMedCentral"}
 
 
 def classify(links: list[dict] | None) -> str:
-    """One paper's class, from the links `europepmc.full_text_links` returned; None if it returned nothing."""
+    """One paper's class, from the links `europepmc.full_text_links` returned for it.
+
+    Pass None for a paper Europe PMC did not return. A code other than `OA` or
+    `F` (the rare `F12`, an embargoed copy) is not counted as free.
+    """
     if links is None:
         return "not_found"
     have = {(u["site"], u["availability"]) for u in links}

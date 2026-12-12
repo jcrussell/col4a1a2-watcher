@@ -68,7 +68,7 @@
       "type": "string"
     },
     "grch38": {
-      "description": "GRCh38 chromosome:position:reference/alternate, as VEP places it",
+      "description": "GRCh38 chromosome:position:reference/alternate on the forward strand, as VEP places it",
       "title": "Grch38",
       "type": "string"
     },

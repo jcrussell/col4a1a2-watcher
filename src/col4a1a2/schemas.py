@@ -883,7 +883,7 @@ class EvidenceRow(Row):
     key_level: str = Field(description="coding, protein (the paper gives only a protein change; its reference "
                                        "residue is verified), or none")
     protein_key: str = Field(description="Protein HGVS on the reference protein, as VEP translates it")
-    grch38: str = Field(description="GRCh38 chromosome:position:reference/alternate, as VEP places it")
+    grch38: str = Field(description="GRCh38 chromosome:position:reference/alternate on the forward strand, as VEP places it")
     normalization_flags: str = Field(description="Why normalization disagrees with the paper, comma-separated "
                                                  "(c-p-mismatch: VEP's translation of the coding change or "
                                                  "coordinates is not the paper's protein change): "
@@ -941,7 +941,7 @@ class VariantRow(Row):
                                                      "order")
     coding_keys: list[str] = Field(description="Every coding-DNA change in the group; several mean different "
                                                "nucleotide changes with the same protein consequence")
-    grch38: list[str] = Field(description="GRCh38 positions of the coding changes, as Ensembl VEP places them")
+    grch38: list[str] = Field(description="GRCh38 positions of the coding changes, forward strand, as Ensembl VEP places them")
     variant_types: list[str] = Field(description="Variant classes assigned at extraction")
     n_records: int = Field(description="Evidence records in the group")
     n_papers: int = Field(description="Papers reporting the variant, reviews included")

@@ -113,9 +113,10 @@ def _yields(rows: list[dict], first: str) -> str:
             f"<tbody>{body}</tbody></table></div>")
 
 
-YEARS_CAPTION = ("Papers and records by the year each paper was first published. The bar is the papers Claude read "
-                 "that year, by what there was to read, drawn to the same scale in every row. The rise mostly shows "
-                 "when open access became common and how the search was drawn, not when variants were discovered.")
+YEARS_CAPTION = ("Papers and records by the year each paper was first published. Each bar is the papers published "
+                 "that year that Claude read, by what there was to read, drawn to the same scale in every row. The "
+                 "counts reflect what the searches found and what was open to read as well as what was published: "
+                 "older papers were mostly read from an abstract.")
 # What was read, deepest first, with each part's shade in the year bars.
 YEAR_PARTS = (("read_full", "Read in full", "yb-full"), ("read_abstract", "Abstract only", "yb-abstract"),
               ("read_title", "Title only", "yb-title"))
@@ -123,7 +124,7 @@ YEAR_COUNTS = ("found", "read_full", "read_abstract", "read_title", "records", "
 
 
 def _year_rows(rows: list[dict]) -> list[dict]:
-    """The page's rows: the years before the first record are one row, since nearly nothing was read in them.
+    """The page's rows: the years before the first record are one row, since none of them holds a record.
 
     `funnel.json` keeps every year.
     """
@@ -147,7 +148,7 @@ def _years(rows: list[dict]) -> str:
     body = []
     for r in shown:
         said = f'{r["name"]}: ' + ", ".join(f'{r[f]:,} {label.lower()}' for f, label, _c in YEAR_PARTS)
-        bar = "" if "span" in r else (
+        bar = '<span class="nd-note">several years; not drawn</span>' if "span" in r else (
             f'<span class="yearbar" role="img" aria-label="{escape(said)}" title="{escape(said)}">'
             + "".join(f'<span class="{cls}" style="width:{_pct(r[f], top)}%"></span>'
                       for f, _l, cls in YEAR_PARTS if r[f]) + "</span>")

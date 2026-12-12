@@ -197,7 +197,7 @@ def test_normalization_columns_come_from_the_tracked_answers(world):
         "written_at": "2999-01-01T00:00:00+00:00"})
     rel = publish.gather(st, include_all=True)
     row = next(e for e in rel.evidence if e["record_key"] == v["record_key"])
-    assert row["variant_key"] == q["notation"] and row["grch38"] == "13:5:G/A" and row["key_level"] == "coding"
+    assert row["variant_key"] == q["notation"] and row["grch38"] == "13:5:C/T" and row["key_level"] == "coding"
     assert rel.data_as_of == "2999-01-01", "a new answer dates the release"
 
 
@@ -614,15 +614,15 @@ def test_map_bins_are_round_and_increasing():
 
 
 def test_phenotype_systems_publish_in_one_written_form(tmp_path):
-    """The model writes the list as "a,b" and as "a, b"; the tables carry one form."""
+    """The model writes the list as "a,b" and as "a, b", in either order; the tables carry one form."""
     st = make_settings(tmp_path)
     variants = [make_variant(as_written="c.1G>A", phenotype_systems="ocular,cerebrovascular"),
-                make_variant(as_written="c.2G>A", phenotype_systems="ocular, cerebrovascular"),
+                make_variant(as_written="c.2G>A", phenotype_systems="cerebrovascular, ocular"),
                 make_variant(as_written="c.3G>A", phenotype_systems="")]
     jsonl.write(st.extractions, [make_extraction_row("1", variants=variants)])
     rel = publish.gather(st, include_all=True)
     by = {e["as_written"]: e["phenotype_systems"] for e in rel.evidence}
-    assert by == {"c.1G>A": "ocular, cerebrovascular", "c.2G>A": "ocular, cerebrovascular", "c.3G>A": ""}
+    assert by == {"c.1G>A": "cerebrovascular, ocular", "c.2G>A": "cerebrovascular, ocular", "c.3G>A": ""}
 
 
 def test_coverage_by_year_sums_to_the_funnel_and_keeps_undated_papers(world, tmp_path):
@@ -645,6 +645,6 @@ def test_coverage_by_year_sums_to_the_funnel_and_keeps_undated_papers(world, tmp
     publish.write(rel, tmp_path / "s")
     html = (tmp_path / "s" / "pipeline.html").read_text()
     assert "<h3>Coverage by year</h3>" in html and '<th scope="row">Not dated</th>' in html
-    assert '<th scope="row">2023–2025</th><td class="bar"></td>' in html, \
+    assert '<th scope="row">2023–2025</th><td class="bar"><span class="nd-note">several years' in html, \
         "the years before the first record are one row, with no bar on a one-year scale"
     assert html.count('class="yearbar"') == 2

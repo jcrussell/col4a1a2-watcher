@@ -141,7 +141,6 @@ def test_full_text_links_are_keyed_by_pmid_and_a_miss_is_absent():
     ])
     got = full_text_links(client, ["1", "2", "3"])
     assert set(got) == {"1", "2"}, "a paper Europe PMC does not return is absent, never filled in"
-    assert got["1"] == [{"site": "DOI", "availability": "S", "style": "pdf"},
-                        {"site": "Unpaywall", "availability": "OA", "style": "pdf"}]
+    assert got["1"] == [{"site": "DOI", "availability": "S"}, {"site": "Unpaywall", "availability": "OA"}]
     assert got["2"] == []
     assert client.queries == ["EXT_ID:1 OR EXT_ID:2 OR EXT_ID:3"]

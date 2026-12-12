@@ -941,28 +941,31 @@ Counted on the release built with `--all`: 527 records, 220 published, 307 held 
 
 **The held-back work is clustered.** All 54 figure-sourced records are in two papers (42099677 with 38, 31719132 with 16). 45 records are upheld and held back only for low confidence, in 11 papers, and 30 of those are one biobank screen (33057194).
 
-**Coordinates with trailing annotation.** `patterns.GENOMIC_AS_WRITTEN` was anchored at both ends, so the biobank table's "13:110831671 C>T missense_variant (sample 10799, GDX)" asked Ensembl nothing. Anchored at the start only, and accepting `_`, `-` and `|` between the parts, it matches 37 more records and loses none; the bases must now be capitals, which no stored record lacked. `variants normalize` asked 36 new queries in 117 requests:
+**Coordinates with trailing annotation.** `patterns.GENOMIC_AS_WRITTEN` was anchored at both ends, so the biobank table's "13:110831671 C>T missense_variant (sample 10799, GDX)" asked Ensembl nothing. Anchored at the start only, and accepting `_`, `-` and `|` between the parts, it matches 37 more records and loses none. It is stricter elsewhere, in ways no stored record needed: the bases must be capitals, the position at least six digits, and a further allele after the alternate ("G>A,T") stops the match. `variants normalize` asked 36 new queries in 117 requests. The 30 biobank records and the 8 others the change touches:
 
 | | records |
 |---|---|
 | 33057194, gained a coding key (all 19 placed on GRCh37) | 19 |
 | 33057194, reference base the same on both builds, no key | 10 |
-| 33057194, an insertion, not matched | 1 |
+| 33057194, an insertion, still not matched | 1 |
 | Other papers, protein key replaced by a coding key | 5 |
 | Other papers, base the same on both builds; key unchanged | 3 |
+| Total | 38 |
 
 All 37 are held back, so the published tables are unchanged: 220 records, 183 variants. Variants that exist only in held-back records rose from 179 to 192. The ten ambiguous biobank records are almost certainly GRCh37 as well, since every one of that paper's coordinates that can be told apart is; inferring a build from a paper's other records is not implemented.
 
-**Phenotype systems.** 19 current records write the list as "a, b" and 186 as "a,b". Every reader trimmed the tokens, the site's filter included, so nothing split wrongly. The evidence table now writes ", " throughout.
+**Alleles on the forward strand.** The peer review of this work found that `grch38` was on two strands. VEP answers an HGVS query on the transcript's strand, and COL4A1 is read from the minus strand, so a COL4A1 record keyed from its coding change published the coding strand's alleles (`c.3715G>A` as `13:110170574:G/A`) and one keyed from coordinates the forward strand's (`C/T`). The column is described as reference/alternate, and the forward reference base there is C. `normalize.forward_alleles` now complements the HGVS route's alleles for COL4A1 when the column is built; stored answers are as Ensembl gave them. 130 of the 220 published rows change, all COL4A1, positions unchanged; COL4A2 is on the forward strand and does not. This predates v0.3.0, so the alleles in the v0.3.0 evidence and variants tables for COL4A1 are the coding strand's.
+
+**Phenotype systems.** 19 current records write the list as "a, b" and 186 as "a,b", and six sets of systems appear in more than one order. Every reader trimmed the tokens, the site's filter included, so nothing split wrongly. The evidence table now writes the systems sorted, with ", " between, as the variants table does.
 
 **Open copies of the papers not read in full.** `col4a1a2-dev opencopies` asks Europe PMC which full-text links it lists for the 332 of 676 papers read from an abstract or a title alone (7 requests; it follows no link):
 
 | What Europe PMC lists | Papers | With records | Records |
 |---|---|---|---|
-| Open licence in Europe PMC | 1 | 1 | 1 |
-| Free to read in Europe PMC or PubMed Central, no open licence | 53 | 9 | 12 |
-| Copy found by Unpaywall, open licence | 8 | 2 | 2 |
-| Copy found by Unpaywall, no licence stated | 22 | 3 | 4 |
+| Open license in Europe PMC | 1 | 1 | 1 |
+| Free to read in Europe PMC or PubMed Central, no open license | 53 | 9 | 12 |
+| Copy found by Unpaywall, open license | 8 | 2 | 2 |
+| Copy found by Unpaywall, no license stated | 22 | 3 | 4 |
 | Other free link | 5 | 1 | 2 |
 | Subscription link only | 234 | 58 | 68 |
 | No link listed | 3 | 1 | 1 |

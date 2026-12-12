@@ -49,12 +49,31 @@ class Reference:
     # accession, and the Ensembl transcript VEP maps onto it. Verified on
     # release 116 (`docs/measurements.md`).
     same_numbering: frozenset[str]
+    # The genome strand the transcript is read from. VEP answers an HGVS query
+    # on the transcript's strand (`"strand": -1` for COL4A1, with the alleles as
+    # the coding change writes them) and a genomic one on the forward strand.
+    strand: int
 
 
 REFERENCE = {
-    "COL4A1": Reference("NM_001845.6", "NP_001836.3", frozenset({"NM_001845", "ENST00000375820"})),
-    "COL4A2": Reference("NM_001846.4", "NP_001837.2", frozenset({"NM_001846", "ENST00000360467"})),
+    "COL4A1": Reference("NM_001845.6", "NP_001836.3", frozenset({"NM_001845", "ENST00000375820"}), -1),
+    "COL4A2": Reference("NM_001846.4", "NP_001837.2", frozenset({"NM_001846", "ENST00000360467"}), 1),
 }
+_COMPLEMENT = str.maketrans("ACGT", "TGCA")
+
+
+def forward_alleles(q: dict, allele_string: str) -> str:
+    """VEP's `reference/alternate` on the forward strand, whichever route asked.
+
+    An answer to an HGVS query on a minus-strand transcript carries the
+    alleles of the coding strand, so one variant reached from its coding change
+    and from its coordinates would otherwise publish two allele strings at one
+    position. Stored answers stay as Ensembl gave them; this is applied on read.
+    """
+    ref = REFERENCE.get(q.get("gene", ""))
+    if q["kind"] == "genomic" or ref is None or ref.strand == 1:
+        return allele_string
+    return "/".join(a.translate(_COMPLEMENT)[::-1] for a in allele_string.split("/"))
 
 AA3 = {"A": "Ala", "R": "Arg", "N": "Asn", "D": "Asp", "C": "Cys", "Q": "Gln", "E": "Glu", "G": "Gly",
        "H": "His", "I": "Ile", "L": "Leu", "K": "Lys", "M": "Met", "F": "Phe", "P": "Pro", "S": "Ser",
@@ -210,7 +229,7 @@ def queries_for(v: dict) -> list[dict]:
         out.append({"kind": "hgvs_c", "gene": v["gene"], "notation": f"{ref.transcript}:{c}",
                     "transcript_id": ref.transcript})
     m = GENOMIC_AS_WRITTEN.match((v.get("as_written") or "").strip())
-    if m:
+    if m and m.group(3) != m.group(4):  # "A/A" is a genotype, not a change
         chrom, pos, r, a = m.groups()
         out.append({"kind": "genomic", "gene": v["gene"],
                     "notation": f"{chrom}:{pos.replace(',', '')}:{r.upper()}:{a.upper()}",
@@ -313,8 +332,8 @@ def resolve(v: dict, q: dict, a: dict | None) -> tuple[dict | None, list[str]]:
     flags = []
     protein = a["hgvs_p"] or ""
     start, end = a["start"], a["end"]
-    grch38 = f"{a['chrom']}:{start}:{a['allele_string']}" if start == end else \
-        f"{a['chrom']}:{start}-{end}:{a['allele_string']}"
+    alleles = forward_alleles(q, a["allele_string"])
+    grch38 = f"{a['chrom']}:{start}:{alleles}" if start == end else f"{a['chrom']}:{start}-{end}:{alleles}"
     if q["kind"] == "hgvs_p":
         cols = {"variant_key": q["notation"], "key_level": "protein", "protein_key": q["notation"], "grch38": grch38}
     else:

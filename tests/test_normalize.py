@@ -125,7 +125,7 @@ def test_a_substitution_keys_on_vep_and_stores_nothing_third_party():
     assert row["ensembl_release"] == 116
     out = normalize.link(v, answers)
     assert out == {"variant_key": "NM_001845.6:c.1420G>A", "key_level": "coding",
-                   "protein_key": "NP_001836.3:p.Gly474Arg", "grch38": "13:110192875:G/A",
+                   "protein_key": "NP_001836.3:p.Gly474Arg", "grch38": "13:110192875:C/T",
                    "normalization_flags": ""}
 
 
@@ -133,7 +133,7 @@ def test_two_spellings_of_one_insertion_share_a_key():
     a = _rec(hgvs_c="c.4611_4612insG", hgvs_p="p.T1537fs")
     out = normalize.link(a, _answers(a))
     assert out["variant_key"] == "NM_001845.6:c.4615dup"
-    assert out["grch38"] == "13:110161221-110161220:-/G"
+    assert out["grch38"] == "13:110161221-110161220:-/C", "on the forward strand; COL4A1 is read from the other"
     assert out["normalization_flags"] == ""  # a frameshift's protein is not compared
 
 
@@ -280,5 +280,23 @@ def test_only_a_single_base_substitution_is_read_as_coordinates():
     """`ask` places one base; anything longer, or a word that starts like a base, must not reach it."""
     for written in ("chr13_110150367_GTTC_G", "13:110853816 A>AG frameshift_variant", "13:111109231 C/-",
                     "chr13:110449679-110462186", "13:110866346 G/A/T", "13:110866346 G a variant",
-                    "13:110866346 c>t", "p. Gly586Asp, chr13: 11018625", "12:110866346 G>A"):
+                    "13:110866346 c>t", "p. Gly586Asp, chr13: 11018625", "12:110866346 G>A",
+                    "13-14 G>A", "13: 5 A>G transitions", "13:110866346 G>A,T", "13:110866346 G>A; T",
+                    "13:110866346 A/A"):
         assert normalize.query_for(_rec(as_written=written)) is None, written
+
+
+def test_one_variant_reached_by_its_coding_change_and_by_coordinates_has_one_grch38():
+    """VEP answers an HGVS query on the transcript's strand, and COL4A1 is on the minus strand."""
+    by_c = _rec(hgvs_c="c.4756-29G>A")
+    by_pos = _rec(as_written="13: 110804862: C: T")
+    answers = {**ANSWERS, "vep/human/hgvs/NM_001845.6%3Ac.4756-29G%3EA": _vep(
+        "13", 110152515, 110152515, "G/A", "NM_001845.6:c.4756-29G>A", "", ["intron_variant"])}
+    client = FakeClient(answers)
+    a = normalize.link(by_c, _answers(by_c, client=client))
+    b = normalize.link(by_pos, _answers(by_pos, client=client))
+    assert a["variant_key"] == b["variant_key"] == "NM_001845.6:c.4756-29G>A"
+    assert a["grch38"] == b["grch38"] == "13:110152515:C/T"
+    plus = {"kind": "hgvs_c", "gene": "COL4A2"}
+    assert normalize.forward_alleles(plus, "G/A") == "G/A", "COL4A2 is on the forward strand already"
+    assert normalize.forward_alleles({"kind": "hgvs_c", "gene": "COL4A1"}, "-/GT") == "-/AC"

@@ -31,7 +31,7 @@
       "type": "string"
     },
     "grch38": {
-      "description": "GRCh38 positions of the coding changes, as Ensembl VEP places them",
+      "description": "GRCh38 positions of the coding changes, forward strand, as Ensembl VEP places them",
       "items": {
         "type": "string"
       },

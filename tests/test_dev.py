@@ -41,7 +41,7 @@ def test_opencopies_puts_each_paper_in_its_most_accessible_class_and_counts_ever
     from col4a1a2.dev.opencopies import CLASSES, classify, tally
 
     def links(*pairs):
-        return [{"site": s, "availability": a, "style": "pdf"} for s, a in pairs]
+        return [{"site": s, "availability": a} for s, a in pairs]
 
     assert classify(links(("DOI", "S"), ("Unpaywall", "OA"), ("PubMedCentral", "F"))) == "epmc_free"
     assert classify(links(("Europe_PMC", "OA"), ("Europe_PMC", "F"))) == "epmc_open"
