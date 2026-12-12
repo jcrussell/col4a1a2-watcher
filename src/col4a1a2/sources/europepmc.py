@@ -153,6 +153,33 @@ def lookup_pmids(client: PoliteClient, pmids: list[str], *, chunk: int = 50,
     return out
 
 
+def full_text_links(client: PoliteClient, pmids: list[str], *, chunk: int = 50,
+                    ttl: float | None = 7 * 86400) -> dict[str, list[dict]]:
+    """The full-text links Europe PMC lists for each PMID: `site`, `availability` and `style` per link.
+
+    `availability` is Europe PMC's code: `OA` (open licence), `F` (free to
+    read, no licence stated) or `S` (subscription). `site` says whose copy it
+    is: `Europe_PMC`, `PubMedCentral`, `Unpaywall` (a repository or publisher
+    copy Unpaywall found), `DOI` and a few publishers. A PMID Europe PMC does
+    not return is absent from the result, so a caller can count asked against
+    answered. `EXT_ID`, never `PMID`, as in `lookup_pmids`.
+    """
+    out: dict[str, list[dict]] = {}
+    for i in range(0, len(pmids), chunk):
+        batch = pmids[i : i + chunk]
+        resp = client.get(f"{BASE}/search", params={
+            "query": " OR ".join(f"EXT_ID:{p}" for p in batch), "format": "json", "resultType": "core",
+            "pageSize": "100"}, ttl=ttl)
+        for r in resp.require_ok("Europe PMC full-text links").json().get("resultList", {}).get("result", []):
+            if not r.get("pmid") or r["pmid"] not in batch:
+                continue  # a PMC-keyed duplicate, or another source's record sharing the number
+            links = (r.get("fullTextUrlList") or {}).get("fullTextUrl") or []
+            out.setdefault(r["pmid"], [{"site": u.get("site") or "", "availability": u.get("availabilityCode") or "",
+                                        "style": u.get("documentStyle") or ""} for u in links])
+    log.info("Europe PMC full-text links: %d of %d resolved", len(out), len(pmids))
+    return out
+
+
 def hit_count(client: PoliteClient, query: str, ttl: float | None = 86400) -> int:
     resp = client.get(
         f"{BASE}/search",

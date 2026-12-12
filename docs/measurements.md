@@ -932,3 +932,44 @@ Over the 1,654 papers with a cached snippet (1,875 snippets), the rule flags 189
 Also in this review, with no effect on stored data: `--limit` on `extractions run` and `challenges run` now counts papers that still need a call (it used to pick the first N and find them done); `papers fetch` writes a snapshot's rows before the ledger events that point at them; and the geography resolver reads "Republic of Georgia" as the country and no longer takes a degree before the first comma for a state. All 3,551 stored affiliations resolve as they did, so `GEO_RESOLVER_VERSION` stays at 1.
 
 Machine-triaged; the seven papers were not re-read by a person. For research use; not clinical advice.
+
+## After v0.3.0: what holds records back, and what open copies would add (2026-12-12)
+
+Counted on the release built with `--all`: 527 records, 220 published, 307 held back.
+
+**"Could not verify" is mostly not a text-access problem.** 247 records carry that verdict, and 176 of them come from papers read in full. The reviewer holds a whole record back when the text does not settle a count or an inheritance field (which carrier is the proband, whether carriers are unrelated); the variant's identity is rarely what it questions. Getting more full texts would not release most of them.
+
+**The held-back work is clustered.** All 54 figure-sourced records are in two papers (42099677 with 38, 31719132 with 16). 45 records are upheld and held back only for low confidence, in 11 papers, and 30 of those are one biobank screen (33057194).
+
+**Coordinates with trailing annotation.** `patterns.GENOMIC_AS_WRITTEN` was anchored at both ends, so the biobank table's "13:110831671 C>T missense_variant (sample 10799, GDX)" asked Ensembl nothing. Anchored at the start only, and accepting `_`, `-` and `|` between the parts, it matches 37 more records and loses none; the bases must now be capitals, which no stored record lacked. `variants normalize` asked 36 new queries in 117 requests:
+
+| | records |
+|---|---|
+| 33057194, gained a coding key (all 19 placed on GRCh37) | 19 |
+| 33057194, reference base the same on both builds, no key | 10 |
+| 33057194, an insertion, not matched | 1 |
+| Other papers, protein key replaced by a coding key | 5 |
+| Other papers, base the same on both builds; key unchanged | 3 |
+
+All 37 are held back, so the published tables are unchanged: 220 records, 183 variants. Variants that exist only in held-back records rose from 179 to 192. The ten ambiguous biobank records are almost certainly GRCh37 as well, since every one of that paper's coordinates that can be told apart is; inferring a build from a paper's other records is not implemented.
+
+**Phenotype systems.** 19 current records write the list as "a, b" and 186 as "a,b". Every reader trimmed the tokens, the site's filter included, so nothing split wrongly. The evidence table now writes ", " throughout.
+
+**Open copies of the papers not read in full.** `col4a1a2-dev opencopies` asks Europe PMC which full-text links it lists for the 332 of 676 papers read from an abstract or a title alone (7 requests; it follows no link):
+
+| What Europe PMC lists | Papers | With records | Records |
+|---|---|---|---|
+| Open licence in Europe PMC | 1 | 1 | 1 |
+| Free to read in Europe PMC or PubMed Central, no open licence | 53 | 9 | 12 |
+| Copy found by Unpaywall, open licence | 8 | 2 | 2 |
+| Copy found by Unpaywall, no licence stated | 22 | 3 | 4 |
+| Other free link | 5 | 1 | 2 |
+| Subscription link only | 234 | 58 | 68 |
+| No link listed | 3 | 1 | 1 |
+| Not returned by Europe PMC | 6 | 0 | 0 |
+
+The first two rows are copies the pipeline's own routes already ask for. Asked again today, Europe PMC `fullTextXML` and NCBI `efetch` give full text for 4 of the 54 (43146338, which has become open access, and 20031579, 32183562 and 37963192 through NCBI); for 43 the publisher lets PubMed Central serve front matter only; 7 have no PMCID, five of them GeneReviews chapters. The next `papers fetch` that covers those four would read them in full.
+
+That leaves 35 papers whose only open copy is outside Europe PMC and PubMed Central, 6 of them with records (8 records). Reading them would mean fetching repository and publisher PDFs, a new source class with its own terms per host and PDF parsing on the critical path, for 35 papers. Not built; `docs/sources.md` records the decision.
+
+Machine-counted from tracked files and Europe PMC's link lists; no paper was re-read by a person. For research use; not clinical advice.

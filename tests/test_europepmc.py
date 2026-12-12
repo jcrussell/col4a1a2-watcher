@@ -125,3 +125,23 @@ def test_to_meta_keeps_per_author_affiliations():
     assert m.author_affiliations == [["Dept A, Univ X, Testland.", "Inst B, Testland."], [], []]
     assert m.affiliation == m.author_affiliations[0][0]
     assert _to_meta(_med("8")).author_affiliations == []
+
+
+def _links(*pairs):
+    return {"fullTextUrl": [{"site": s, "availabilityCode": a, "documentStyle": "pdf"} for s, a in pairs]}
+
+
+def test_full_text_links_are_keyed_by_pmid_and_a_miss_is_absent():
+    from col4a1a2.sources.europepmc import full_text_links
+
+    client = FakeClient([
+        {"id": "1", "pmid": "1", "fullTextUrlList": _links(("DOI", "S"), ("Unpaywall", "OA"))},
+        {"id": "2", "pmid": "2"},
+        {"id": "PMC9", "pmid": None, "fullTextUrlList": _links(("Europe_PMC", "OA"))},
+    ])
+    got = full_text_links(client, ["1", "2", "3"])
+    assert set(got) == {"1", "2"}, "a paper Europe PMC does not return is absent, never filled in"
+    assert got["1"] == [{"site": "DOI", "availability": "S", "style": "pdf"},
+                        {"site": "Unpaywall", "availability": "OA", "style": "pdf"}]
+    assert got["2"] == []
+    assert client.queries == ["EXT_ID:1 OR EXT_ID:2 OR EXT_ID:3"]

@@ -20,8 +20,8 @@ from __future__ import annotations
 import importlib
 import sys
 
-VERBS = ("labels", "subagents", "survey", "triage", "probe", "citations", "schemas", "fixtures",
-         "worldmap")
+VERBS = ("labels", "subagents", "survey", "triage", "probe", "citations", "opencopies", "schemas",
+         "fixtures", "worldmap")
 
 
 def _summary(verb: str) -> str:

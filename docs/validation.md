@@ -12,6 +12,7 @@ The tools live in `col4a1a2-dev`, not in the pipeline's CLI, because they measur
 | 4. The c2 rubric and its gate | two subagent runs per round | `subagents gate` | 2026-11-05, 2026-12-03, 2026-12-04 |
 | 5. Survey coverage | three published surveys' variant tables | `survey` | 2026-12-03 |
 | 6. A person's labels | one non-specialist reader | `labels` and the review page | 2026-12-05, 2026-12-08 |
+| 7. Open copies of papers not read in full | Europe PMC's full-text link lists | `opencopies` | 2026-12-12 |
 
 ## 1. What the API approach misses (2026-11-04)
 
@@ -35,7 +36,7 @@ The tools live in `col4a1a2-dev`, not in the pipeline's CLI, because they measur
 
 **Limits.** Both sides are the same model reading the same input, so this measures reproducibility, not accuracy.
 
-**Decision.** Subagent answers are comparison data and never count (section 7). The 49 extraction rows they produced were dropped on 2026-12-08.
+**Decision.** Subagent answers are comparison data and never count (section 8). The 49 extraction rows they produced were dropped on 2026-12-08.
 
 ## 3. The subagent reviewer against the API reviewer (2026-11-05)
 
@@ -97,7 +98,19 @@ uv run col4a1a2-dev survey        # data/validation/survey/survey-audit.json
 
 **Decision.** Record labeling stopped at 50: a credible precision needs a reader of the shorthand. Recall reading, which a non-specialist can do, continues. The release's stated count of records read by a person comes only from the person's labels, and only from those judged `ok`; a record the person rejected is held back (measurements, 2026-12-11).
 
-## 7. The rule on subagents
+## 7. Open copies of the papers not read in full (2026-12-12)
+
+**Question.** The survey audit (section 5) found that every missed variant is a missing text. How many of the papers read from an abstract or a title alone have a legitimate open copy, and whose copy is it?
+
+**Method.** `col4a1a2-dev opencopies` asks Europe PMC which full-text links it lists for each such paper, including the repository and publisher copies Unpaywall found, and puts each paper in its most accessible class. Seven requests; no link is followed. The papers with a copy in Europe PMC or PubMed Central were then asked for again through the pipeline's own two full-text routes.
+
+**Result.** Of 332 papers, 54 have a copy in Europe PMC or PubMed Central, 35 only elsewhere, and 243 none that Europe PMC lists. Of the 54, four give full text today; for 43 the publisher lets PubMed Central serve front matter only, and 7 have no PMCID. The 35 copies elsewhere belong to papers holding 8 records between them.
+
+**Limits.** Europe PMC's Unpaywall links can lag Unpaywall itself, and Unpaywall misses copies. Records in a paper read from its abstract undercount what its full text would yield, so 8 records is a floor on what the 35 hold, not an estimate.
+
+**Decision.** Repository and publisher PDFs are not read (`docs/sources.md`). The four papers the existing routes now serve are picked up by an ordinary `papers fetch`.
+
+## 8. The rule on subagents
 
 The API produces every row that counts. Claude Code subagents audit and calibrate it: they answered the same prompts to measure reproducibility (section 2), reviewed the same records to find where the reviewer's policy was unstated (section 3), and set the gate the API's review had to pass (section 4). Their answers are imported, if at all, under their own label into the gitignored `data/validation/`, never into the curated logs, so they never reach the ledger, a confident record or the release. `col4a1a2-dev subagents import` refuses the configured model's name, and a refutation whose quote does not ground is counted as fabricated whoever wrote it.
 

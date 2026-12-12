@@ -33,3 +33,33 @@ def test_every_verb_exposes_main_taking_argv():
 def test_probe_with_bad_arguments_prints_usage_without_calling_the_api(capsys):
     assert main(["probe"]) == 2
     assert "probe" in capsys.readouterr().out
+
+
+def test_opencopies_puts_each_paper_in_its_most_accessible_class_and_counts_every_one():
+    from collections import Counter
+
+    from col4a1a2.dev.opencopies import CLASSES, classify, tally
+
+    def links(*pairs):
+        return [{"site": s, "availability": a, "style": "pdf"} for s, a in pairs]
+
+    assert classify(links(("DOI", "S"), ("Unpaywall", "OA"), ("PubMedCentral", "F"))) == "epmc_free"
+    assert classify(links(("Europe_PMC", "OA"), ("Europe_PMC", "F"))) == "epmc_open"
+    assert classify(links(("DOI", "S"), ("Unpaywall", "F"))) == "unpaywall_free"
+    assert classify(links(("DOI", "F"))) == "other_free"
+    assert classify(links(("DOI", "S"))) == "subscription"
+    assert classify([]) == "no_link" and classify(None) == "not_found"
+
+    rows = tally(["1", "2", "3", "4"], {"1": links(("Unpaywall", "OA")), "2": links(("DOI", "S")), "3": []},
+                 Counter({"1": 2, "4": 1}))
+    by = {r["class"]: r for r in rows}
+    assert [r["class"] for r in rows] == [k for k, _ in CLASSES]
+    assert sum(r["papers"] for r in rows) == 4, "asked against answered: the paper not returned is counted"
+    assert by["unpaywall_open"] == {"class": "unpaywall_open", "label": by["unpaywall_open"]["label"],
+                                    "papers": 1, "with_records": 1, "records": 2}
+    assert by["not_found"]["papers"] == 1 and by["not_found"]["records"] == 1
+
+
+def test_opencopies_help_makes_no_request(capsys):
+    assert main(["opencopies", "--help"]) == 0
+    assert "open copy" in capsys.readouterr().out
