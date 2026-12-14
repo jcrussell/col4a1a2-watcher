@@ -103,8 +103,8 @@ class ReviewedField(str, Enum):
     inheritance = "inheritance"
 
 
-# A record whose fields at issue all lie here still attests that the paper
-# reports this variant in its own carriers (`rows.is_attested`).
+# A record whose fields at issue all lie here is still released, as partial:
+# the paper plainly reports this variant in its own carriers (`rows.completeness`).
 COUNT_FIELDS = frozenset({ReviewedField.n_probands, ReviewedField.n_families, ReviewedField.n_tested,
                           ReviewedField.inheritance})
 

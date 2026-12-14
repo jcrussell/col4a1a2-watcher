@@ -16,7 +16,7 @@ In place:
 - Every raw Claude response archived; schema-validated files throughout; the ledger as denominator; `col4a1a2 check` in the pre-commit hook. Tests run offline.
 - The open-access corpus triaged, extracted and challenged; closed-access candidates triaged on title and abstract. Numbers in `docs/measurements.md`.
 
-- `release build`: confident evidence, attested variants (plainly stated, counts unsettled) and the literature table as CSV, JSON Lines and a datapackage, plus a static site, built and deployed by CI from tracked files.
+- `release build`: complete and partial evidence (partial: the variant plainly stated, a count unsettled and left empty), variants with a completeness pill, and the literature table as CSV, JSON Lines and a datapackage, plus a static site, built and deployed by CI from tracked files.
 
 - The Pipeline page: every filter with this release's counts, yields per triage branch and per read type (`data/funnel.json`, which also carries examples chosen by rule); and where the papers come from, by first author's country (`data/geography.json`).
 

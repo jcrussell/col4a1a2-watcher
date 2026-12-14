@@ -9,6 +9,7 @@
     <div class="controls">
       <input id="va-q" type="search" placeholder="Search variant, phenotype or PMID…" aria-label="Search variants">
       <select id="va-gene" aria-label="Gene"><option value="">Both genes</option><option>COL4A1</option><option>COL4A2</option></select>
+      <select id="va-complete" aria-label="Completeness"><option value="">Complete or partial</option><option value="complete">Complete only</option><option value="partial">Partial</option><option value="variant_only">Variant only</option></select>
     </div>
     <div class="filters" id="va-filters" hidden></div>
     <div class="wrap"><table id="va-table"><thead></thead><tbody></tbody></table></div>
@@ -21,6 +22,7 @@
     <div class="controls">
       <input id="ev-q" type="search" placeholder="Search variant, phenotype, paper or PMID…" aria-label="Search evidence">
       <select id="ev-gene" aria-label="Gene"><option value="">Both genes</option><option>COL4A1</option><option>COL4A2</option></select>
+      <select id="ev-complete" aria-label="Completeness"><option value="">Complete or partial</option><option value="complete">Complete only</option><option value="partial">Partial</option></select>
       <select id="ev-verdict" aria-label="Review outcome" hidden><option value="">Any review outcome</option></select>
     </div>
     <div class="filters" id="ev-filters" hidden></div>

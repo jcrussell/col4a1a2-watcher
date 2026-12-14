@@ -24,6 +24,11 @@
       "title": "Citation",
       "type": "string"
     },
+    "completeness": {
+      "description": "complete (upheld by the review, nothing flagged), partial (the variant is plainly reported in the paper's own carriers, but the review could not settle the fields in unsettled, or the extractor rated its own reading low-confidence), or held_back (only under --all)",
+      "title": "Completeness",
+      "type": "string"
+    },
     "confidence": {
       "description": "high, medium or low, as assigned at extraction",
       "title": "Confidence",
@@ -83,24 +88,52 @@
       "type": "string"
     },
     "inh_de_novo_assumed": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
       "description": "Probands called de novo without parental testing described",
-      "title": "Inh De Novo Assumed",
-      "type": "integer"
+      "title": "Inh De Novo Assumed"
     },
     "inh_de_novo_confirmed": {
-      "description": "Probands whose variant is de novo with both parents tested",
-      "title": "Inh De Novo Confirmed",
-      "type": "integer"
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Probands whose variant is de novo with both parents tested; empty, like every inh_ column, if the review could not settle the inheritance",
+      "title": "Inh De Novo Confirmed"
     },
     "inh_inherited": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
       "description": "Probands who inherited the variant from a parent",
-      "title": "Inh Inherited",
-      "type": "integer"
+      "title": "Inh Inherited"
     },
     "inh_unknown": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
       "description": "Probands whose inheritance is not reported",
-      "title": "Inh Unknown",
-      "type": "integer"
+      "title": "Inh Unknown"
     },
     "key_level": {
       "description": "coding, protein (the paper gives only a protein change; its reference residue is verified), or none",
@@ -108,19 +141,40 @@
       "type": "string"
     },
     "n_families": {
-      "description": "Kindreds with the variant in this paper; 0 when carriers came from screening a cohort and no family was studied",
-      "title": "N Families",
-      "type": "integer"
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Kindreds with the variant in this paper; 0 when carriers came from screening a cohort and no family was studied; empty if the review could not settle it",
+      "title": "N Families"
     },
     "n_probands": {
-      "description": "Unrelated index cases carrying the variant in this paper (one per family)",
-      "title": "N Probands",
-      "type": "integer"
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Unrelated index cases carrying the variant in this paper (one per family); empty if the review could not settle it",
+      "title": "N Probands"
     },
     "n_tested": {
-      "description": "Everyone the study screened or sequenced; 0 means not stated",
-      "title": "N Tested",
-      "type": "integer"
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Everyone the study screened or sequenced; 0 means not stated; empty if the review could not settle it",
+      "title": "N Tested"
     },
     "n_total_carriers": {
       "anyOf": [
@@ -131,7 +185,7 @@
           "type": "null"
         }
       ],
-      "description": "All reported carriers including relatives; empty if not stated",
+      "description": "All reported carriers including relatives; empty if not stated, or if the review could not settle n_probands",
       "title": "N Total Carriers"
     },
     "normalization_flags": {
@@ -195,7 +249,7 @@
       "type": "string"
     },
     "review_flags": {
-      "description": "What holds the record back, comma-separated: low-confidence, figure-sourced, ungrounded-quote, disputed, duplicate, title_only or person-rejected; empty for every record in the default release",
+      "description": "What holds the record back from complete, comma-separated: low-confidence, figure-sourced, ungrounded-quote, disputed, duplicate, title_only or person-rejected; in the default release only low-confidence, on partial records",
       "title": "Review Flags",
       "type": "string"
     },
@@ -217,6 +271,11 @@
     "transcript_if_stated": {
       "description": "Reference transcript the paper names; empty if none",
       "title": "Transcript If Stated",
+      "type": "string"
+    },
+    "unsettled": {
+      "description": "Fields the review could not settle, comma-separated (n_probands, n_families, n_tested, inheritance); they are published empty, never 0. Empty for a complete record",
+      "title": "Unsettled",
       "type": "string"
     },
     "variant_key": {
@@ -275,6 +334,8 @@
     "abstract_only",
     "reviewer_verdict",
     "reviewer_problem",
+    "completeness",
+    "unsettled",
     "review_flags",
     "extracted_by",
     "prompt_version",

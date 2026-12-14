@@ -882,15 +882,21 @@ class EvidenceRow(Row):
     variant_type: str = Field(description="missense_glycine, missense_other, splice, nonsense, frameshift, "
                                           "inframe_indel, intronic, utr, deletion_cnv or other; deletion_cnv "
                                           "holds every copy-number change, duplications and other gains included")
-    n_probands: int = Field(description="Unrelated index cases carrying the variant in this paper (one per family)")
-    n_families: int = Field(description="Kindreds with the variant in this paper; 0 when carriers came from screening "
-                                        "a cohort and no family was studied")
-    n_total_carriers: int | None = Field(description="All reported carriers including relatives; empty if not stated")
-    n_tested: int = Field(description="Everyone the study screened or sequenced; 0 means not stated")
-    inh_de_novo_confirmed: int = Field(description="Probands whose variant is de novo with both parents tested")
-    inh_de_novo_assumed: int = Field(description="Probands called de novo without parental testing described")
-    inh_inherited: int = Field(description="Probands who inherited the variant from a parent")
-    inh_unknown: int = Field(description="Probands whose inheritance is not reported")
+    n_probands: int | None = Field(description="Unrelated index cases carrying the variant in this paper (one per "
+                                               "family); empty if the review could not settle it")
+    n_families: int | None = Field(description="Kindreds with the variant in this paper; 0 when carriers came from "
+                                               "screening a cohort and no family was studied; empty if the review "
+                                               "could not settle it")
+    n_total_carriers: int | None = Field(description="All reported carriers including relatives; empty if not stated, "
+                                                     "or if the review could not settle n_probands")
+    n_tested: int | None = Field(description="Everyone the study screened or sequenced; 0 means not stated; empty "
+                                             "if the review could not settle it")
+    inh_de_novo_confirmed: int | None = Field(description="Probands whose variant is de novo with both parents "
+                                                          "tested; empty, like every inh_ column, if the review "
+                                                          "could not settle the inheritance")
+    inh_de_novo_assumed: int | None = Field(description="Probands called de novo without parental testing described")
+    inh_inherited: int | None = Field(description="Probands who inherited the variant from a parent")
+    inh_unknown: int | None = Field(description="Probands whose inheritance is not reported")
     variant_key: str = Field(description="One spelling per variant, from Ensembl VEP: coding-DNA HGVS on the "
                                          "reference transcript (NM_001845.6, NM_001846.4), else the verified "
                                          "protein change; empty if it could not be resolved")
@@ -928,47 +934,17 @@ class EvidenceRow(Row):
                                               "disputed, unverifiable (the Pipeline page's \"could not verify\"), "
                                               "dispute not grounded, or not reviewed")
     reviewer_problem: str = Field(description="The reviewer's stated problem, if it disputed the record")
-    review_flags: str = Field(description="What holds the record back, comma-separated: low-confidence, "
-                                          "figure-sourced, ungrounded-quote, disputed, duplicate, title_only or "
-                                          "person-rejected; empty for every record in the default release")
-    extracted_by: str = Field(description="The model that extracted the record")
-    prompt_version: str = Field(description="Version of the extraction prompt")
-    extracted_at: str = Field(description="When the record was extracted (UTC)")
-
-
-class AttestationRow(Row):
-    """A variant a paper reports in its own carriers, where the review found the variant plainly stated but
-    could not settle a count or the inheritance; it carries no counts, so nothing here enters the variants
-    table's proband ranges."""
-
-    record_key: str = Field(description="Stable key: PMID, position in the paper's records, and a short content hash")
-    pmid: str = Field(description="PubMed ID of the paper the record comes from")
-    pmcid: str = Field(description="PubMed Central ID of the paper, if it has one")
-    doi: str = Field(description="DOI of the paper, if known")
-    citation: str = Field(description="Short citation: first author, journal, year, PMID, DOI")
-    year: str = Field(description="Year of first publication")
-    paper_type: str = Field(description="case_report, case_series, cohort, review, functional or other, as "
-                                        "assigned at extraction")
-    gene: str = Field(description="COL4A1 or COL4A2")
-    as_written: str = Field(description="The variant exactly as the paper writes it")
-    hgvs_c: str = Field(description="Coding-DNA HGVS if the paper gives it or it is unambiguous; empty if not")
-    hgvs_p: str = Field(description="Protein HGVS if the paper gives it; empty if not")
-    variant_type: str = Field(description="As in the evidence table")
-    variant_key: str = Field(description="As in the evidence table: one spelling per variant, from Ensembl VEP")
-    key_level: str = Field(description="coding, protein or none, as in the evidence table")
-    protein_key: str = Field(description="Protein HGVS on the reference protein, as VEP translates it")
-    grch38: str = Field(description="GRCh38 chromosome:position:reference/alternate on the forward strand")
-    normalization_flags: str = Field(description="As in the evidence table")
-    evidence_quotes: list[str] = Field(description="Verbatim sentences from the paper supporting the record; "
-                                                   "joined with ' | ' in the CSV. Excerpts under the article's "
-                                                   "copyright, not CC BY")
-    abstract_only: bool | None = Field(description="The record was read from the paper's title and abstract alone; "
-                                                   "empty if not recorded")
-    reviewer_verdict: str = Field(description="upheld (only low confidence at extraction held it back) or "
-                                              "unverifiable")
-    unsettled: str = Field(description="The fields the review could not settle from the text, comma-separated: "
-                                       "n_probands, n_families, n_tested, inheritance; why counts are not given")
-    review_flags: str = Field(description="low-confidence, or empty")
+    completeness: str = Field(description="complete (upheld by the review, nothing flagged), partial (the variant "
+                                          "is plainly reported in the paper's own carriers, but the review could "
+                                          "not settle the fields in unsettled, or the extractor rated its own "
+                                          "reading low-confidence), or held_back (only under --all)")
+    unsettled: str = Field(description="Fields the review could not settle, comma-separated (n_probands, "
+                                       "n_families, n_tested, inheritance); they are published empty, never 0. "
+                                       "Empty for a complete record")
+    review_flags: str = Field(description="What holds the record back from complete, comma-separated: "
+                                          "low-confidence, figure-sourced, ungrounded-quote, disputed, duplicate, "
+                                          "title_only or person-rejected; in the default release only "
+                                          "low-confidence, on partial records")
     extracted_by: str = Field(description="The model that extracted the record")
     prompt_version: str = Field(description="Version of the extraction prompt")
     extracted_at: str = Field(description="When the record was extracted (UTC)")
@@ -1000,14 +976,27 @@ class VariantRow(Row):
     n_records: int = Field(description="Evidence records in the group")
     n_papers: int = Field(description="Papers reporting the variant, reviews included")
     n_primary_papers: int = Field(description="Papers reporting the variant that are not reviews")
-    probands_min: int = Field(description="Fewest distinct probands in clinical reports: the largest single "
-                                          "paper's count, as if every other report re-described its patients")
-    probands_max: int = Field(description="Most distinct probands in clinical reports: every paper independent, "
-                                          "except records a paper says were reported before")
-    families_min: int = Field(description="As probands_min, for families")
-    families_max: int = Field(description="As probands_max, for families")
-    screened_carriers: int = Field(description=f"Carriers found by screening at least {SCREEN_MIN:,} people "
-                                               "(cohorts and biobanks), counted apart from clinical probands")
+    completeness: str = Field(description="complete (every record complete), variant_only (no paper's proband "
+                                          "count could be settled, so the counts below are empty of evidence), "
+                                          "or partial")
+    n_papers_uncounted: int = Field(description="Papers, not reviews, left out of the proband range: the review "
+                                                "could not settle the count, or could not settle n_tested where "
+                                                "the paper may be a screen. Read the range as at least")
+    n_papers_uncounted_families: int = Field(description="As n_papers_uncounted, for the family range")
+    probands_min: int | None = Field(description="Fewest distinct probands in clinical reports: the largest single "
+                                                 "paper's count, as if every other report re-described its "
+                                                 "patients. Empty when no clinical paper's count was settled")
+    probands_max: int | None = Field(description="Most distinct probands in clinical reports: every paper "
+                                                 "independent, except records a paper says were reported before. "
+                                                 "Empty when no clinical paper's count was settled")
+    families_min: int | None = Field(description="As probands_min, for families")
+    families_max: int | None = Field(description="As probands_max, for families")
+    screened_carriers: int | None = Field(description=f"Carriers found by screening at least {SCREEN_MIN:,} people "
+                                                      "(cohorts and biobanks), counted apart from clinical probands; "
+                                                      "0 when no screen reports the variant, empty when screens do "
+                                                      "and none of their counts was settled")
+    n_screens_uncounted: int = Field(description="Screens reporting the variant whose carrier count the review "
+                                                 "could not settle, left out of screened_carriers")
     papers_de_novo_confirmed: int = Field(description="Papers reporting at least one de novo case with both "
                                                       "parents tested")
     papers_de_novo_assumed: int = Field(description="Papers calling at least one case de novo without parental "
@@ -1243,7 +1232,6 @@ MODELS: dict[str, type[BaseModel]] = {
     "manifest.json": ManifestRow,
     "normalized.jsonl": NormalizedRow,
     "evidence.jsonl": EvidenceRow,
-    "attestations.jsonl": AttestationRow,
     "variants.jsonl": VariantRow,
     "literature.jsonl": LiteratureRow,
     "datapackage.json": DataPackage,

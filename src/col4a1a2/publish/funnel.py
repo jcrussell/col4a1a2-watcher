@@ -66,8 +66,13 @@ def paper_sets(fold: dict[str, dict], rel) -> dict[str, set[str]]:
         "kept": {s["pmid"] for s in fold.values() if s.get("pmid") and (s.get("triage") or {}).get("keep")},
         "extracted": set(rel.reads),
         "with_records": {r["pmid"] for r in rel.reviews},
-        "published": {r["pmid"] for r in rel.reviews if rows_mod.is_confident(r["verdict"], r["flags"])},
+        "published": {r["pmid"] for r in rel.reviews if released(r)},
     }
+
+
+def released(review: dict) -> bool:
+    """A record in the default release, complete or partial: the one rule every count here uses."""
+    return review.get("completeness") is not None
 
 
 def _part(id_: str, label: str, n: int, note: str = "") -> dict:
@@ -120,7 +125,7 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
         rs = by_pmid.get(pmid, [])
         if not rs:
             return f"{how}; no carrier records."
-        ok = sum(1 for r in rs if rows_mod.is_confident(r["verdict"], r["flags"]))
+        ok = sum(1 for r in rs if released(r))
         recs = _plural(len(rs), "record", "records")
         return f"{how}; {recs}, {ok} published." if ok else f"{how}; {recs}, none published (held back)."
 
@@ -152,15 +157,15 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
 
     reviews = rel.reviews
     n_records = len(reviews)
-    is_ok = [rows_mod.is_confident(r["verdict"], r["flags"]) for r in reviews]
+    is_ok = [released(r) for r in reviews]
     n_confident = sum(is_ok)
+    n_partial = sum(1 for r in reviews if r.get("completeness") == "partial")
     verdicts = Counter(r["verdict"] for r in reviews)
-    upheld_flagged = sum(1 for r in reviews if r["verdict"] == "upheld" and r["flags"])
+    upheld_flagged = sum(1 for r in reviews if r["verdict"] == "upheld" and not released(r))
     conf_reads = Counter(kind.get(r["pmid"], "unknown") for r, ok in zip(reviews, is_ok) if ok)
-    # The published step counts confident records whatever the release shows: under `--all`, `rel.evidence`
-    # holds every record, so the variants this step names are rolled up from the confident ones alone.
-    shown = [e for e in rel.evidence
-             if rows_mod.is_confident(e["reviewer_verdict"], [x for x in e["review_flags"].split(", ") if x])]
+    # The published step counts released records whatever the release shows: under `--all`, `rel.evidence`
+    # holds every record, so the variants this step names are rolled up from the released ones alone.
+    shown = [e for e in rel.evidence if e["completeness"] != "held_back"]
     shown_variants = rel.variants if not rel.include_all else variants_mod.roll_up(shown)
     genes = Counter(v["gene"] for v in shown_variants)
     papers = len(candidates)
@@ -195,13 +200,16 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
                    f"{kept_by['model']:,} on the model's judgment{keyword}{rescues}. {read_now:,} of those {'has' if read_now == 1 else 'have'} been read{waiting}{earlier}.")]},
         {"id": "published", "label": "In the dataset", "unit": "papers", "n": len(confident), "base": papers,
          "what": f"Papers with at least one record that survived review: {_plural(n_confident, 'record', 'records')} "
-                 "in all.",
+                 f"in all, {n_partial:,} of them partial.",
          "parts": [],
          "notes": [(f"{_plural(len(with_records), 'paper', 'papers')} reported a carrier "
                    f"({_plural(n_records, 'record', 'records')}). A second Claude pass then tried to refute each "
                    "record against the same text, and review or a flag held back "
                    f"{_plural(n_records - n_confident, 'record', 'records')}, leaving "
-                   f"{_plural(len(with_records - confident), 'paper', 'papers')} with nothing in the dataset."),
+                   f"{_plural(len(with_records - confident), 'paper', 'papers')} with nothing in the dataset. "
+                   "A record is partial when the paper plainly reports the variant in its own carriers but the "
+                   "review could not settle a count or the inheritance, left empty rather than given as 0, or the "
+                   "extractor rated its own reading low-confidence."),
                    " ".join(x for x in (
                        f"Ensembl VEP puts each variant into one standard notation, and the records are grouped "
                        f"into {_plural(len(shown_variants), 'distinct variant', 'distinct variants')}"
@@ -292,7 +300,7 @@ def by_year(fold: dict[str, dict], rel, sets: dict[str, set[str]]) -> list[dict]
     read = Counter((year(p), k) for p, k in rel.reads.items())
     published = Counter(year(p) for p in sets["published"] & set(rel.reads))
     records = Counter(year(r["pmid"]) for r in rel.reviews)
-    ok = Counter(year(r["pmid"]) for r in rel.reviews if rows_mod.is_confident(r["verdict"], r["flags"]))
+    ok = Counter(year(r["pmid"]) for r in rel.reviews if released(r))
     dated = sorted(y for y in found if y)
     years = [str(y) for y in range(int(dated[0]), int(dated[-1]) + 1)] if dated else []
     return [{"year": y, "found": found[y], "read": sum(n for (yy, _k), n in read.items() if yy == y),
@@ -303,12 +311,13 @@ def by_year(fold: dict[str, dict], rel, sets: dict[str, set[str]]) -> list[dict]
 
 
 def held_back(reviews: list[dict]) -> list[tuple[str, int, int]]:
-    """Why records are out of the confident set: (reason, records, sole reason).
+    """Why records are out of the release: (reason, records, sole reason).
 
     A record can be held back for several reasons at once; "sole reason" is
-    how many records clearing that one reason would release.
+    how many records clearing that one reason would release. Partial records
+    are released, so they are not counted here.
     """
-    held = [b for r in reviews if (b := rows_mod.blockers(r["verdict"], r["flags"]))]
+    held = [b for r in reviews if not released(r) and (b := rows_mod.blockers(r["verdict"], r["flags"]))]
     reasons = sorted({x for b in held for x in b})
     return sorted(((x, sum(1 for b in held if x in b), sum(1 for b in held if b == {x})) for x in reasons),
                   key=lambda t: (-t[1], t[0]))

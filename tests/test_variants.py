@@ -50,6 +50,43 @@ def test_population_screens_are_counted_apart_from_patients():
     assert v["screened_carriers"] == 174
 
 
+def test_a_count_unsettled_in_every_paper_is_empty_never_zero():
+    [v] = roll_up([_e("1", 2, None), _e("2", 1, None)])
+    assert (v["families_min"], v["families_max"]) == (None, None)
+    assert v["n_papers_uncounted_families"] == 2 and v["n_papers_uncounted"] == 0
+    assert (v["probands_min"], v["probands_max"]) == (2, 3)
+
+
+def test_a_family_count_left_out_is_counted_as_left_out():
+    [v] = roll_up([_e("1", 2, 1), _e("2", 1, None)])
+    assert (v["families_min"], v["families_max"]) == (1, 1) and v["n_papers_uncounted_families"] == 1
+
+
+def test_zero_families_beside_a_proband_means_not_stated():
+    [v] = roll_up([_e("1", 3, 0, paper_type="cohort"), _e("2", 1, 1)])
+    assert (v["families_min"], v["families_max"]) == (1, 1) and v["n_papers_uncounted_families"] == 1
+    [v] = roll_up([_e("1", 3, 0, paper_type="cohort")])
+    assert (v["families_min"], v["families_max"]) == (None, None)
+
+
+def test_a_screen_whose_carriers_are_unsettled_is_not_summed_as_zero():
+    [v] = roll_up([_e("1", 1), _e("2", None, None, n_tested=SCREEN_MIN * 400)])
+    assert v["screened_carriers"] is None and v["n_screens_uncounted"] == 1
+    assert v["n_papers_uncounted"] == 0, "a screen is not a clinical paper the proband range left out"
+    [v] = roll_up([_e("1", 1), _e("2", None, None, n_tested=SCREEN_MIN * 400), _e("3", 5, n_tested=SCREEN_MIN * 2)])
+    assert v["screened_carriers"] == 5 and v["n_screens_uncounted"] == 1
+    [v] = roll_up([_e("1", 1)])
+    assert v["screened_carriers"] == 0 and v["n_screens_uncounted"] == 0
+
+
+def test_an_unsettled_n_tested_keeps_a_possible_screen_out_of_the_clinical_range():
+    [v] = roll_up([_e("1", 1), _e("2", 40, paper_type="cohort", n_tested=None)])
+    assert (v["probands_min"], v["probands_max"]) == (1, 1), "40 carriers that may be a biobank's are not probands"
+    assert v["n_papers_uncounted"] == 1 and v["n_papers_uncounted_families"] == 1
+    [v] = roll_up([_e("1", 1), _e("2", 1, paper_type="case_report", n_tested=None)])
+    assert (v["probands_min"], v["probands_max"]) == (1, 2), "a case report is never a screen"
+
+
 def test_inheritance_counts_papers_not_probands():
     [v] = roll_up([_e("1", 3, inh_de_novo_confirmed=3), _e("2", 1, inh_de_novo_assumed=1),
                    _e("3", 2, inh_inherited=2)])

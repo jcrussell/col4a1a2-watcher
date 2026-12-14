@@ -68,20 +68,23 @@ def test_reviewer_verdict_agrees_with_challenge_check():
         assert reviewer_verdict(k, stored) == expected.get(k, "not reviewed"), k
 
 
-def test_attested_means_the_variant_is_plain_and_only_counts_are_at_issue():
-    from col4a1a2.extract.rows import is_attested
+def test_partial_means_the_variant_is_plain_and_only_counts_are_at_issue():
+    from col4a1a2.extract.rows import completeness, unsettled
 
-    assert not is_attested("upheld", [], []), "a confident record is not also attested"
-    assert is_attested("upheld", ["low-confidence"], [])
-    assert is_attested("unverifiable", [], ["n_probands", "inheritance"])
-    assert is_attested("unverifiable", ["low-confidence"], ["n_tested"])
-    assert not is_attested("unverifiable", [], []), "no field named fails closed"
+    assert completeness("upheld", [], []) == "complete"
+    assert completeness("upheld", ["low-confidence"], []) == "partial"
+    assert unsettled("upheld", ["low-confidence"], []) == [], "low confidence alone blanks nothing"
+    assert completeness("unverifiable", [], ["n_probands", "inheritance"]) == "partial"
+    assert unsettled("unverifiable", [], ["n_probands", "inheritance"]) == ["inheritance", "n_probands"]
+    assert completeness("unverifiable", ["low-confidence"], ["n_tested"]) == "partial"
+    assert completeness("unverifiable", [], []) is None, "no field named fails closed"
     for f in ("variant", "gene", "evidence_quote"):
-        assert not is_attested("unverifiable", [], ["n_probands", f]), f
+        assert completeness("unverifiable", [], ["n_probands", f]) is None, f
+        assert unsettled("unverifiable", [], ["n_probands", f]) == [], "a held-back record blanks nothing"
     for flag in ("figure-sourced", "ungrounded-quote", "duplicate", "title_only", "person-rejected"):
-        assert not is_attested("upheld", [flag], []), flag
+        assert completeness("upheld", [flag], []) is None, flag
     for verdict in ("disputed", "dispute not grounded", "not reviewed"):
-        assert not is_attested(verdict, [], ["n_probands"]), verdict
+        assert completeness(verdict, [], ["n_probands"]) is None, verdict
 
 
 def test_every_reviewed_field_is_in_the_prompt_and_counts_are_a_subset():

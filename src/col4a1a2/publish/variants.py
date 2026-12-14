@@ -109,13 +109,77 @@ def unkeyed_note(evidence: list[dict]) -> str:
             f"({', '.join(why)}); {'it is' if n == 1 else 'they are'} in the evidence table only.")
 
 
-def _range(records: list[dict], field: str) -> tuple[int, int]:
+def _range(records: list[dict], field: str) -> tuple[int | None, int | None]:
+    """The low and high count over `records`, leaving out counts the review left unsettled.
+
+    An unsettled count is None on a partial record and is never read as 0.
+    With no records the range is a true (0, 0); with records whose counts are
+    all unsettled it is (None, None), published empty.
+    """
+    settled = [r for r in records if r[field] is not None]
+    if records and not settled:
+        return None, None
     per_paper: dict[str, int] = defaultdict(int)
-    for r in records:
+    for r in settled:
         per_paper[r["pmid"]] += r[field]
     low = max(per_paper.values(), default=0)
-    independent = sum(r[field] for r in records if not r["same_family_as_prior_report"])
+    independent = sum(r[field] for r in settled if not r["same_family_as_prior_report"])
     return low, max(independent, low)
+
+
+# A case report or series is never a screen of SCREEN_MIN people, so an
+# unsettled n_tested there does not make its carriers' standing unknown.
+_NEVER_SCREENS = ("case_report", "case_series")
+
+
+def _screened(r: dict) -> bool:
+    return r["n_tested"] is not None and r["n_tested"] >= SCREEN_MIN
+
+
+def _screen_unknown(r: dict) -> bool:
+    """n_tested unsettled where it could be a screen: neither clinical nor screened, so counted in neither."""
+    return r["n_tested"] is None and r["paper_type"] not in _NEVER_SCREENS
+
+
+def _split(recs: list[dict]) -> tuple[list[dict], list[dict], list[dict]]:
+    """Primary records as (clinical, screened, unknown): see `_screen_unknown`."""
+    primary = [r for r in recs if r["paper_type"] != "review"]
+    unknown = [r for r in primary if _screen_unknown(r)]
+    screened = [r for r in primary if _screened(r)]
+    clinical = [r for r in primary if not _screened(r) and not _screen_unknown(r)]
+    return clinical, screened, unknown
+
+
+def _families_stated(r: dict) -> dict:
+    """The record with n_families None where the paper did not state it.
+
+    The extraction schema has no empty value for a count, so a cohort listing
+    carriers without kindreds comes back as 0 families beside 1 or more
+    probands. A proband is a family, so that 0 means "not stated" and is left
+    out of the family range like an unsettled count.
+    """
+    if r["n_families"] == 0 and (r["n_probands"] or 0) > 0:
+        return {**r, "n_families": None}
+    return r
+
+
+def _uncounted(records: list[dict], field: str, unknown: list[dict]) -> int:
+    """Papers a range leaves out: an unsettled count, or a record that may be a screen."""
+    return len({r["pmid"] for r in records if r[field] is None} | {r["pmid"] for r in unknown})
+
+
+def completeness(recs: list[dict]) -> str:
+    """A variant's pill.
+
+    complete: every record is. variant_only: no primary paper has a settled
+    proband count, so the ranges carry nothing. partial: anything between.
+    """
+    primary = [r for r in recs if r["paper_type"] != "review"]
+    if all(r.get("completeness", "complete") == "complete" for r in recs):
+        return "complete"
+    if primary and not any(r["n_probands"] is not None for r in primary):
+        return "variant_only"
+    return "partial"
 
 
 def _papers(records: list[dict], field: str) -> int:
@@ -131,8 +195,10 @@ def roll_up(evidence: list[dict]) -> list[dict]:
     out = []
     for (gene, key), recs in groups.items():
         primary = [r for r in recs if r["paper_type"] != "review"]
-        clinical = [r for r in primary if r["n_tested"] < SCREEN_MIN]
-        probands, families = _range(clinical, "n_probands"), _range(clinical, "n_families")
+        clinical, screens, unknown = _split(recs)
+        stated = [_families_stated(r) for r in clinical]
+        probands, families = _range(clinical, "n_probands"), _range(stated, "n_families")
+        carriers = [r["n_probands"] for r in screens if r["n_probands"] is not None]
         years = sorted(r["year"] for r in recs if r["year"])
         out.append({
             "variant_id": key, "gene": gene, "protein_position": protein_position(key),
@@ -142,9 +208,13 @@ def roll_up(evidence: list[dict]) -> list[dict]:
             "variant_types": sorted({r["variant_type"] for r in recs if r["variant_type"]}),
             "n_records": len(recs), "n_papers": len({r["pmid"] for r in recs}),
             "n_primary_papers": len({r["pmid"] for r in primary}),
+            "completeness": completeness(recs),
+            "n_papers_uncounted": _uncounted(clinical, "n_probands", unknown),
+            "n_papers_uncounted_families": _uncounted(stated, "n_families", unknown),
             "probands_min": probands[0], "probands_max": probands[1],
             "families_min": families[0], "families_max": families[1],
-            "screened_carriers": sum(r["n_probands"] for r in primary if r["n_tested"] >= SCREEN_MIN),
+            "screened_carriers": sum(carriers) if carriers or not screens else None,
+            "n_screens_uncounted": len({r["pmid"] for r in screens if r["n_probands"] is None}),
             "papers_de_novo_confirmed": _papers(primary, "inh_de_novo_confirmed"),
             "papers_de_novo_assumed": _papers(primary, "inh_de_novo_assumed"),
             "papers_inherited": _papers(primary, "inh_inherited"),

@@ -10,15 +10,34 @@
       "title": "Coding Keys",
       "type": "array"
     },
+    "completeness": {
+      "description": "complete (every record complete), variant_only (no paper's proband count could be settled, so the counts below are empty of evidence), or partial",
+      "title": "Completeness",
+      "type": "string"
+    },
     "families_max": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
       "description": "As probands_max, for families",
-      "title": "Families Max",
-      "type": "integer"
+      "title": "Families Max"
     },
     "families_min": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
       "description": "As probands_min, for families",
-      "title": "Families Min",
-      "type": "integer"
+      "title": "Families Min"
     },
     "first_year": {
       "description": "Year of the earliest report",
@@ -53,6 +72,16 @@
       "title": "N Papers",
       "type": "integer"
     },
+    "n_papers_uncounted": {
+      "description": "Papers, not reviews, left out of the proband range: the review could not settle the count, or could not settle n_tested where the paper may be a screen. Read the range as at least",
+      "title": "N Papers Uncounted",
+      "type": "integer"
+    },
+    "n_papers_uncounted_families": {
+      "description": "As n_papers_uncounted, for the family range",
+      "title": "N Papers Uncounted Families",
+      "type": "integer"
+    },
     "n_primary_papers": {
       "description": "Papers reporting the variant that are not reviews",
       "title": "N Primary Papers",
@@ -61,6 +90,11 @@
     "n_records": {
       "description": "Evidence records in the group",
       "title": "N Records",
+      "type": "integer"
+    },
+    "n_screens_uncounted": {
+      "description": "Screens reporting the variant whose carrier count the review could not settle, left out of screened_carriers",
+      "title": "N Screens Uncounted",
       "type": "integer"
     },
     "normalization_flags": {
@@ -110,14 +144,28 @@
       "type": "array"
     },
     "probands_max": {
-      "description": "Most distinct probands in clinical reports: every paper independent, except records a paper says were reported before",
-      "title": "Probands Max",
-      "type": "integer"
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Most distinct probands in clinical reports: every paper independent, except records a paper says were reported before. Empty when no clinical paper's count was settled",
+      "title": "Probands Max"
     },
     "probands_min": {
-      "description": "Fewest distinct probands in clinical reports: the largest single paper's count, as if every other report re-described its patients",
-      "title": "Probands Min",
-      "type": "integer"
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Fewest distinct probands in clinical reports: the largest single paper's count, as if every other report re-described its patients. Empty when no clinical paper's count was settled",
+      "title": "Probands Min"
     },
     "protein_position": {
       "anyOf": [
@@ -137,9 +185,16 @@
       "type": "integer"
     },
     "screened_carriers": {
-      "description": "Carriers found by screening at least 1,000 people (cohorts and biobanks), counted apart from clinical probands",
-      "title": "Screened Carriers",
-      "type": "integer"
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Carriers found by screening at least 1,000 people (cohorts and biobanks), counted apart from clinical probands; 0 when no screen reports the variant, empty when screens do and none of their counts was settled",
+      "title": "Screened Carriers"
     },
     "variant_id": {
       "description": "The grouping key: protein HGVS on the reference protein, or coding-DNA HGVS on the reference transcript when there is no protein change",
@@ -166,11 +221,15 @@
     "n_records",
     "n_papers",
     "n_primary_papers",
+    "completeness",
+    "n_papers_uncounted",
+    "n_papers_uncounted_families",
     "probands_min",
     "probands_max",
     "families_min",
     "families_max",
     "screened_carriers",
+    "n_screens_uncounted",
     "papers_de_novo_confirmed",
     "papers_de_novo_assumed",
     "papers_inherited",

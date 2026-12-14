@@ -1,4 +1,4 @@
-"""`release build`: built from tracked files alone, confident records by default, deterministic."""
+"""`release build`: built from tracked files alone, complete and partial records by default, deterministic."""
 
 import csv
 import json
@@ -58,33 +58,54 @@ def world(tmp_path):
     return st, keys
 
 
-def test_the_default_release_is_confident_records_only(world):
+def test_the_default_release_is_complete_and_partial_records(world):
     st, keys = world
     rel = publish.gather(st)
-    assert [e["record_key"] for e in rel.evidence] == [keys[0]], \
-        "disputed, low-confidence, unverifiable and stale-challenge records stay out"
+    assert [e["record_key"] for e in rel.evidence] == [keys[0], keys[2]], \
+        "disputed, unverifiable-naming-no-field and stale-challenge records stay out"
+    by = {e["record_key"]: e for e in rel.evidence}
+    assert by[keys[0]]["completeness"] == "complete" and by[keys[0]]["review_flags"] == ""
+    assert by[keys[2]]["completeness"] == "partial", "upheld but low confidence is partial"
+    assert by[keys[2]]["review_flags"] == "low-confidence" and by[keys[2]]["unsettled"] == ""
+    assert by[keys[2]]["n_probands"] == 1, "low confidence alone keeps the counts"
     assert rel.n_extracted == 5
-    assert "1 of 5 extracted records" in rel.selection()
+    assert "2 of 5 extracted records. 1 are complete" in rel.selection() and "1 are partial" in rel.selection()
 
 
-def test_attestations_hold_records_whose_variant_is_plain_and_only_counts_are_unsettled(world):
+def test_a_partial_record_publishes_its_unsettled_counts_empty_never_zero(world):
     st, keys = world
-    rel = publish.gather(st)
-    assert [a["record_key"] for a in rel.attestations] == [keys[2]], \
-        "upheld but low confidence is attested; unverifiable naming no field fails closed"
-    assert rel.attestations[0]["review_flags"] == "low-confidence" and rel.attestations[0]["unsettled"] == ""
-    assert not {"n_probands", "inh_unknown"} & set(rel.attestations[0]), "an attestation carries no counts"
-
     row = jsonl.read(st.extractions)[0]
     verdicts = {keys[0]: "upheld", keys[1]: "unverifiable", keys[2]: "upheld", keys[3]: "unverifiable"}
     jsonl.append(st.curated_dir / "challenges.jsonl", _challenge(
         row, verdicts, fields={keys[1]: ["n_families", "inheritance"], keys[3]: ["variant", "n_probands"]}))
     rel = publish.gather(st)
-    by = {a["record_key"]: a for a in rel.attestations}
-    assert set(by) == {keys[1], keys[2]}, "a variant at issue is never attested"
-    assert by[keys[1]]["unsettled"] == "inheritance, n_families"
-    assert [e["record_key"] for e in rel.evidence] == [keys[0]], "the confident set is unchanged"
-    assert "No person has read them" in rel.attestations_note()
+    by = {e["record_key"]: e for e in rel.evidence}
+    assert set(by) == {keys[0], keys[1], keys[2]}, "a variant at issue is never released"
+    p = by[keys[1]]
+    assert p["completeness"] == "partial" and p["unsettled"] == "inheritance, n_families"
+    assert p["n_families"] is None and p["inh_unknown"] is None and p["inh_inherited"] is None
+    assert p["n_probands"] == 1, "a settled count is kept"
+
+
+def test_a_variant_whose_every_proband_count_is_unsettled_is_variant_only():
+    from col4a1a2.publish.variants import roll_up
+
+    base = {"gene": "COL4A1", "protein_key": "NP_001836.3:p.Gly1Arg", "variant_key": "NM_001845.6:c.1G>A",
+            "key_level": "coding", "grch38": "", "variant_type": "missense_glycine", "paper_type": "case_report",
+            "n_families": None, "n_tested": None, "inh_de_novo_confirmed": None, "inh_de_novo_assumed": None,
+            "inh_inherited": None, "functional_evidence": "", "same_family_as_prior_report": False,
+            "phenotype_systems": "", "year": "2020", "normalization_flags": "", "completeness": "partial"}
+    [v] = roll_up([{**base, "pmid": "1", "n_probands": None}, {**base, "pmid": "2", "n_probands": None}])
+    assert v["completeness"] == "variant_only" and v["n_papers_uncounted"] == 2
+    assert (v["probands_min"], v["probands_max"], v["screened_carriers"]) == (None, None, 0), \
+        "no settled count is published empty, never 0; no screen is a true 0"
+    assert (v["families_min"], v["families_max"]) == (None, None)
+    [v] = roll_up([{**base, "pmid": "1", "n_probands": None}, {**base, "pmid": "2", "n_probands": 3}])
+    assert v["completeness"] == "partial" and v["n_papers_uncounted"] == 1 and v["probands_min"] == 3
+    [v] = roll_up([{**base, "pmid": "1", "n_probands": 2, "n_families": None, "completeness": "complete"},
+                   {**base, "pmid": "2", "n_probands": 3, "n_families": 1, "completeness": "complete"}])
+    assert v["completeness"] == "complete" and (v["families_min"], v["families_max"]) == (1, 1), \
+        "an unsettled count is left out of the range, not read as 0"
 
 
 def test_all_releases_everything_with_the_reasons(world):
@@ -107,7 +128,7 @@ def test_literature_status_for_each_class(world):
     assert Ledger(st.curated_dir / "ledger.jsonl").summary()["kept_not_extracted"] == 1, \
         "the ledger's backlog and the release's statuses come from one rule"
     n = {r["pmid"]: r["n_records"] for r in publish.gather(st).literature}
-    assert n["1"] == 1 and n["2"] == 0, "n_records counts this release's rows"
+    assert n["1"] == 2 and n["2"] == 0, "n_records counts this release's rows"
 
 
 def test_the_release_validates_round_trips_and_is_byte_identical(world, tmp_path):
@@ -171,13 +192,13 @@ def test_a_labels_file_without_a_schema_stops_the_release(world):
         publish.gather(st)
 
 
-def test_a_record_the_reviewer_calls_a_duplicate_is_not_confident(world):
+def test_a_record_the_reviewer_calls_a_duplicate_is_not_released(world):
     """It would count the same carriers twice."""
     st, keys = world
     rows = jsonl.read(st.curated_dir / "challenges.jsonl")
     rows[0]["report"]["duplicates"] = [keys[0]]
     jsonl.write(st.curated_dir / "challenges.jsonl", rows)
-    assert publish.gather(st).evidence == []
+    assert [e["record_key"] for e in publish.gather(st).evidence] == [keys[2]]
     flags = {e["record_key"]: e["review_flags"] for e in publish.gather(st, include_all=True).evidence}
     assert flags[keys[0]] == "duplicate"
 
@@ -245,6 +266,8 @@ def test_every_column_on_the_page_carries_its_published_description(world, tmp_p
                         ("literature", schemas.LiteratureRow)):
         assert payload["columns"][name] == {f: i.description for f, i in model.model_fields.items()}
     assert "renal_hanac" in payload["glossary"]["phenotype_systems"]
+    assert 'id="va-complete"' in html and 'id="ev-complete"' in html, "both tables filter by completeness"
+    assert {e["completeness"] for e in payload["evidence"]} == {"complete", "partial"}
     home = (tmp_path / "s" / "index.html").read_text()
     home_payload = json.loads(re.search(r'id="data-json">(.*?)</script>', home, re.DOTALL).group(1))
     assert set(home_payload["proteins"]) == {"COL4A1", "COL4A2"}, "the protein map draws both genes"
@@ -316,9 +339,9 @@ def test_status_agrees_with_the_release_and_counts_what_holds_records_back(world
     st, _keys = world
     ts = status.tables(st)
     genes = {r[0]: r for r in ts["genes"][1]}
-    assert genes["all"][2:4] == [5, len(publish.gather(st).evidence)]
+    assert genes["all"][2:4] == [5, sum(e["completeness"] == "complete" for e in publish.gather(st).evidence)]
     held = {r[0]: r[1:] for r in ts["held back"][1]}
-    assert held["low-confidence"] == [1, 1] and held["not reviewed"] == [1, 1]
+    assert "low-confidence" not in held and held["not reviewed"] == [1, 1]
     assert held["disputed"] == [1, 1] and held["unverifiable"] == [1, 1]
     assert {r[0]: r[1] for r in ts["verdicts"][1]} == {
         "upheld": 2, "disputed": 1, "unverifiable": 1, "not reviewed": 1}
@@ -354,7 +377,8 @@ def test_funnel_counts_match_the_release(world):
     assert triage["not_relevant"] == 1
     assert _stage(rel, "read")["n"] == 2 and _breakdown(rel, "extraction")["pending"] == 1
     assert _stage(rel, "published")["n"] == len({e["pmid"] for e in rel.evidence}) == 1
-    assert _stage(rel, "published")["what"] == "Papers with at least one record that survived review: 1 record in all."
+    assert _stage(rel, "published")["what"] == ("Papers with at least one record that survived review: 2 records "
+                                                "in all, 1 of them partial.")
     assert "reported a carrier (5 records)" in _stage(rel, "published")["notes"][0]
     assert f"grouped into {len(rel.variants)} distinct variant" in _stage(rel, "published")["notes"][1]
     assert {s["base"] for s in rel.funnel["stages"]} == {4}, "one base for papers"
@@ -362,7 +386,8 @@ def test_funnel_counts_match_the_release(world):
         if s["parts"]:
             assert sum(p["n"] for p in s["parts"]) == s["n"], f"{s['id']}: parts partition the stage"
     held = {h["reason"]: (h["records"], h["sole"]) for h in rel.funnel["held_back"]}
-    assert held == {"disputed": (1, 1), "low-confidence": (1, 1), "unverifiable": (1, 1), "not reviewed": (1, 1)}
+    assert held == {"disputed": (1, 1), "unverifiable": (1, 1), "not reviewed": (1, 1)}, \
+        "a partial record is released, so nothing holds it back"
     assert publish.gather(st, include_all=True).funnel["held_back"] == rel.funnel["held_back"], \
         "what holds records back does not depend on what the release shows"
 
@@ -662,7 +687,7 @@ def test_coverage_by_year_sums_to_the_funnel_and_keeps_undated_papers(world, tmp
         assert sum(r[field] for r in rows) == _stage(rel, step)["n"], step
     assert all(r["read"] >= r["read_full"] + r["read_abstract"] + r["read_title"] for r in rows)
     assert sum(r["records"] for r in rows) == rel.n_extracted
-    assert sum(r["records_published"] for r in rows) == len(rel.evidence) == 1
+    assert sum(r["records_published"] for r in rows) == len(rel.evidence) == 2
     publish.write(rel, tmp_path / "s")
     html = (tmp_path / "s" / "pipeline.html").read_text()
     assert "<h3>Coverage by year</h3>" in html and '<th scope="row">Not dated</th>' in html

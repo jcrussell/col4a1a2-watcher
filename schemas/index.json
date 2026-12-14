@@ -19,11 +19,6 @@
     "model": "AffiliationRow",
     "schema": "schemas/affiliations.schema.json"
   },
-  "attestations.jsonl": {
-    "format": "jsonl",
-    "model": "AttestationRow",
-    "schema": "schemas/attestations.schema.json"
-  },
   "challenges.jsonl": {
     "format": "jsonl",
     "model": "ChallengeRow",

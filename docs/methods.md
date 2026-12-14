@@ -169,9 +169,11 @@ recall.
 
 The review prompt and its version (`CHALLENGE_PROMPT_VERSION`) are in `extract/challenge.py`.
 
-A record is **confident**, and released by default, when the review upheld it, every quote grounded, and nothing flags it: not low confidence, not resting only on a figure transcription, not a duplicate, not read from a title alone, and not rejected by a person who read the paper (`extract.rows.is_confident`).
+The release holds two grades of record (`extract.rows.completeness`), both in the default release and marked in the `completeness` column.
 
-A record is **attested** when it is not confident but its variant is plainly stated: the review upheld it and only the extractor's low confidence holds it back, or the review could not verify it and every field it names as unsettled (`fields_at_issue`, review prompt c3) is a count or the inheritance. Attested records go to their own table, `attestations`, with no counts, so they say only that a paper reports the variant in carriers of its own and never enter the variants table's proband ranges (`extract.rows.is_attested`). A record whose unsettled fields include the gene, the variant or the evidence quote is neither, and so is an unverifiable verdict that names no field.
+A record is **complete** when the review upheld it, every quote grounded, and nothing flags it: not low confidence, not resting only on a figure transcription, not a duplicate, not read from a title alone, and not rejected by a person who read the paper (`extract.rows.is_confident`).
+
+A record is **partial** when its variant is plainly stated in the paper's own carriers but not everything about it is settled. Either the review upheld it and only the extractor's own low confidence holds it back, and its counts are published with the `low-confidence` flag; or the review could not verify it and every field it names as unsettled (`fields_at_issue`, review prompt c3) is a count or the inheritance. Those fields, named in `unsettled`, are published empty, never 0, and the variants table leaves them out of its ranges: a variant some of whose papers could not be counted is marked `partial` with `n_papers_uncounted`, read as "at least", and one with no settled proband count at all is `variant_only`. A record whose unsettled fields include the gene, the variant or the evidence quote is held back, and so is an unverifiable verdict that names no field. Which fields are unsettled is derived from the review, never asked of the extractor: the extraction schema stays at its grammar budget.
 
 Nothing the reviewer proposes is applied. Count corrections are named
 `proposed_*`, and `extractions.jsonl` is never rewritten. A person's check

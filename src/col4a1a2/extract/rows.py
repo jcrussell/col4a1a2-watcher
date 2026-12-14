@@ -167,19 +167,37 @@ def fields_at_issue(key: str, challenge: dict | None) -> list[str]:
 
 # Flags that leave a record's identity intact: the extractor's own low
 # confidence, when the reviewer found the variant itself plainly stated.
-ATTESTABLE_FLAGS = frozenset({"low-confidence"})
+PARTIAL_FLAGS = frozenset({"low-confidence"})
 
 
-def is_attested(verdict: str, flags: list[str], fields: list[str]) -> bool:
-    """Not confident, but the paper plainly reports this variant in its own carriers.
+def completeness(verdict: str, flags: list[str], fields: list[str]) -> str | None:
+    """How much of a record the release can stand behind: `complete`, `partial`, or None (held back).
 
-    Upheld records held back only by low confidence qualify, and so do
-    unverifiable ones whose every field at issue is a count or the inheritance
-    (`challenge.COUNT_FIELDS`). An unverifiable verdict naming no field fails
-    closed: nothing says the variant was not the problem.
+    Complete is the confident set (`is_confident`). Partial means the paper
+    plainly reports this variant in its own carriers, but not everything about
+    it is settled: an upheld record held back only by the extractor's low
+    confidence (its counts are published, with the flag), or an unverifiable
+    one whose every field at issue is a count or the inheritance
+    (`challenge.COUNT_FIELDS`; those fields are published empty, see
+    `unsettled`). An unverifiable verdict naming no field fails closed: nothing
+    says the variant was not the problem.
     """
-    if is_confident(verdict, flags) or set(flags) - ATTESTABLE_FLAGS:
-        return False
+    if is_confident(verdict, flags):
+        return "complete"
+    if set(flags) - PARTIAL_FLAGS:
+        return None
     if verdict == "upheld":
-        return True
-    return verdict == "unverifiable" and bool(fields) and set(fields) <= {f.value for f in COUNT_FIELDS}
+        return "partial"
+    if verdict == "unverifiable" and fields and set(fields) <= {f.value for f in COUNT_FIELDS}:
+        return "partial"
+    return None
+
+
+def is_released(verdict: str, flags: list[str], fields: list[str]) -> bool:
+    """In the default release: complete or partial."""
+    return completeness(verdict, flags, fields) is not None
+
+
+def unsettled(verdict: str, flags: list[str], fields: list[str]) -> list[str]:
+    """The fields a partial record publishes empty: those the review could not settle. None for any other record."""
+    return sorted(fields) if completeness(verdict, flags, fields) == "partial" and verdict != "upheld" else []

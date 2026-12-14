@@ -77,8 +77,6 @@ def body(rel, data: Path) -> str:
         '<dl class="which">'
         '<dt><a href="#variants">variants</a></dt><dd>How much has been published about a variant? Start here.</dd>'
         '<dt><a href="#evidence">evidence</a></dt><dd>What exactly did a paper say?</dd>'
-        '<dt><a href="#attestations">attestations</a></dt><dd>Which other papers report a variant, where the '
-        'counts could not be checked?</dd>'
         '<dt><a href="#literature">literature</a></dt><dd>Which papers were looked at, read or not?</dd></dl>',
         '<p>Each comes as CSV and as JSON Lines with the same rows; see <a href="#formats">formats</a>.</p>'))
 
@@ -94,6 +92,12 @@ def body(rel, data: Path) -> str:
         + _list([x for x in (
                  escape(rel.unkeyed_note()),
                  "Reviews are listed in <code>pointer_pmids</code> and add no proband or family counts.",
+                 ("<code>completeness</code> is <code>partial</code> where some paper's count could not be settled; "
+                  "those papers are left out of the ranges, so read them as at least. "
+                  "<code>n_papers_uncounted</code> and <code>n_papers_uncounted_families</code> say how many for "
+                  "each range, and <code>n_screens_uncounted</code> for <code>screened_carriers</code>. A range "
+                  "no paper could settle is empty, never 0. <code>variant_only</code> means no paper's "
+                  "proband count could be settled: the variant is reported, nothing more."),
                  ("To join the evidence file, match <code>variant_id</code> to an evidence row's "
                   "<code>protein_key</code>, or to its <code>variant_key</code> when <code>protein_key</code> is "
                   "empty.")) if x]),
@@ -110,6 +114,10 @@ def body(rel, data: Path) -> str:
         + _list([("The review is a second Claude pass, not a person. Every quote is checked to appear word for "
                   "word in the paper, which catches an invented quote but not a real sentence applied to the "
                   "wrong patient."),
+                 ("<code>completeness</code> is <code>partial</code> where the review could not settle a count "
+                  "or the inheritance, which <code>unsettled</code> names and which are left empty, never 0; or "
+                  "where the extractor rated its own reading low-confidence (<code>review_flags</code>), whose "
+                  "counts are given."),
                  "<code>figure_sourced</code> marks a record read from a machine transcription of a figure.",
                  ("<code>abstract_only</code> marks a record read from the title and abstract alone, because "
                   "PubMed Central has no full text for the paper or its publisher withholds it; its counts and "
@@ -122,21 +130,6 @@ def body(rel, data: Path) -> str:
                 ("Key", "record_key")])
         + _files(data, "evidence"),
         _columns(schemas.EvidenceRow)))
-
-    parts.append(_section(
-        "attestations", "attestations: variants reported where the counts could not be checked",
-        f"<p>{escape(rel.attestations_note())}</p>"
-        "<h3>Read before using</h3>"
-        + _list([("Each row says only that the paper reports this variant in carriers of its own; "
-                  "<code>unsettled</code> names what the review could not settle, which is why no counts are "
-                  "given."),
-                 ("A variant here may also be in the variants table, from another paper whose counts were "
-                  "checked. Join on <code>protein_key</code>, or <code>variant_key</code> when it is empty."),
-                 "<code>review_flags</code> is <code>low-confidence</code> where the extraction itself was unsure."]),
-        _facts([("Rows", f"{len(rel.attestations)}, from {len({e['pmid'] for e in rel.attestations})} papers"),
-                ("Key", "record_key")])
-        + _files(data, "attestations"),
-        _columns(schemas.AttestationRow)))
 
     earlier = next(p["n"] for bd in rel.funnel["breakdowns"] if bd["id"] == "extraction"
                    for p in bd["parts"] if p["id"] == "earlier_rule")

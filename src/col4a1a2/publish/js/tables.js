@@ -84,7 +84,10 @@
       if (sortKey) {
         var col = cols.filter(function (c) { return c.key === sortKey; })[0];
         rows = rows.slice().sort(function (a, b) {
+          // An empty count sorts below every number, as if smallest.
           var x = col.value(a), y = col.value(b);
+          if (x == null && typeof y === "number") return -sortDir;
+          if (y == null && typeof x === "number") return sortDir;
           if (typeof x === "number" && typeof y === "number") return (x - y) * sortDir;
           return String(x).localeCompare(String(y)) * sortDir;
         });
@@ -127,12 +130,24 @@
     }};
   }
 
+  // A pill beside a variant that is not complete: what the review could not settle.
+  var PILL = {partial: "partial", variant_only: "variant only"};
+  function pill(grade, title) {
+    return PILL[grade] ? el("span", {class: "pill pill-" + grade, text: PILL[grade], title: title}) : null;
+  }
+  // A count the review left unsettled is null: shown as a dash, never as 0.
+  function count(n, title) {
+    return n == null ? el("td", {class: "num hide-sm unsettled", text: "—", title: "Not settled by the review"})
+                     : el("td", {class: "num hide-sm", text: String(n), title: title});
+  }
+
   // ---------------------------------------------------------------- variants
   document.getElementById("va-note").textContent = D.variants_note;
-  var vaQ = document.getElementById("va-q"), vaGene = document.getElementById("va-gene");
+  var vaQ = document.getElementById("va-q"), vaGene = document.getElementById("va-gene"), vaComplete = document.getElementById("va-complete");
   var vaCols = [
     {key: "gene", label: "Gene", fields: ["gene"], value: function (r) { return r.gene; }},
     {key: "variant", label: "Variant", fields: ["variant_id"], value: function (r) { return r.protein_position == null ? 1e9 : r.protein_position; }},
+    {key: "complete", label: "", cls: "hide-sm", fields: ["completeness"], value: function (r) { return r.completeness; }},
     {key: "papers", label: "Papers", cls: "num", fields: ["n_papers"], value: function (r) { return r.n_papers; }},
     {key: "probands", label: "Probands", cls: "num", fields: ["probands_min", "probands_max"], value: function (r) { return r.probands_max; }},
     {key: "families", label: "Families", cls: "num hide-sm", help: "Kindreds, as a range like probands: fewest if every report re-describes the same families, most if the papers are independent.", value: function (r) { return r.families_max; }},
@@ -144,16 +159,31 @@
   ];
   function vaRow(r, frag) {
     var dn = r.papers_de_novo_confirmed + r.papers_de_novo_assumed;
+    // Papers whose count is unsettled are left out of a range: "at least". Each range has its own count.
+    function left(n) {
+      return n ? "; " + plural(n, "paper's count", "papers' counts") + " could not be settled and " + (n === 1 ? "is" : "are") + " left out" : "";
+    }
+    // A range with no settled count at all is null: a dash, never 0.
+    function rangeCell(lo, hi, nLeft, one, many, cls) {
+      if (lo == null) return el("td", {class: cls + " unsettled", text: "—", title: "No paper's count could be settled"});
+      return el("td", {class: cls, text: (nLeft ? "≥ " : "") + span(lo, hi), title: rangeHint(lo, hi, one, many) + left(nLeft)});
+    }
+    var screenLeft = r.n_screens_uncounted ? "; " + plural(r.n_screens_uncounted, "screen's count", "screens' counts") + " could not be settled and " + (r.n_screens_uncounted === 1 ? "is" : "are") + " left out" : "";
     var tr = el("tr", {class: "rec"}, [
       el("td", {class: "gene", text: r.gene}),
       el("td", {class: "variant", text: short(r.variant_id),
                 title: r.variant_id + (r.grouped_by === "protein" && r.coding_keys.length ? "\nfrom " + r.coding_keys.join(", ") : "")}),
+      el("td", {class: "hide-sm"}, [pill(r.completeness, r.completeness === "partial"
+        ? "Some of this variant's records are partial: a count, the inheritance or the extractor's confidence was not settled"
+        : "Reported, but no paper's proband count could be settled")].filter(Boolean)),
       el("td", {class: "num", text: String(r.n_papers),
                 title: plural(r.n_papers, "paper", "papers") + (r.pointer_pmids.length ? ", " + plural(r.pointer_pmids.length, "review", "reviews") + " not counted" : "")}),
-      el("td", {class: "num", text: span(r.probands_min, r.probands_max), title: rangeHint(r.probands_min, r.probands_max, "proband", "probands")}),
-      el("td", {class: "num hide-sm", text: span(r.families_min, r.families_max), title: rangeHint(r.families_min, r.families_max, "family", "families")}),
-      el("td", {class: "num hide-sm", text: r.screened_carriers ? String(r.screened_carriers) : "—",
-                title: r.screened_carriers ? C.variants.screened_carriers : "None from population screens"}),
+      rangeCell(r.probands_min, r.probands_max, r.n_papers_uncounted, "proband", "probands", "num"),
+      rangeCell(r.families_min, r.families_max, r.n_papers_uncounted_families, "family", "families", "num hide-sm"),
+      r.screened_carriers == null
+        ? el("td", {class: "num hide-sm unsettled", text: "—", title: "Screens report this variant, but no screen's count could be settled"})
+        : el("td", {class: "num hide-sm", text: (r.screened_carriers && r.n_screens_uncounted ? "≥ " : "") + (r.screened_carriers ? String(r.screened_carriers) : "—"),
+                    title: r.screened_carriers ? C.variants.screened_carriers + screenLeft : "None from population screens"}),
       el("td", {class: "num hide-sm", text: String(dn) + (r.papers_de_novo_assumed ? " (" + r.papers_de_novo_assumed + ")" : ""),
                 title: plural(r.papers_de_novo_confirmed, "paper", "papers") + " confirmed de novo, " + r.papers_de_novo_assumed + " assumed"}),
       el("td", {class: "num hide-sm", text: String(r.papers_inherited), title: plural(r.papers_inherited, "paper reports", "papers report") + " an inherited case"}),
@@ -177,25 +207,26 @@
       d.item("Reviews (not counted)", r.pointer_pmids.join(", "), C.variants.pointer_pmids);
       var go = el("button", {type: "button", class: "btn", text: "Show the " + plural(r.n_records, "record", "records") + " behind this row"});
       go.addEventListener("click", function () {
-        evQ.value = r.variant_id; evGene.value = ""; evVerdict.value = ""; show("evidence"); drawEv();
+        evQ.value = r.variant_id; evGene.value = ""; evVerdict.value = ""; evComplete.value = ""; show("evidence"); drawEv();
         document.getElementById("tabs").scrollIntoView();
       });
       return [el("h3", {text: "Variant"}), v.dl, el("h3", {text: "Papers"}), d.dl, go];
     }, frag);
   }
   var drawVa = makeTable("variants", "va", vaCols, function () {
-    var q = norm(vaQ.value), g = vaGene.value;
+    var q = norm(vaQ.value), g = vaGene.value, c = vaComplete.value;
     return va.filter(function (r) {
       if (g && r.gene !== g) return false;
+      if (c && r.completeness !== c) return false;
       if (!hasAll(r, "variants")) return false;
       if (!q) return true;
       return norm([r.variant_id, r.coding_keys.join(" "), r.grch38.join(" "), r.pmids.join(" "), r.phenotype_systems, r.variant_types.join(" ")].join(" ")).indexOf(q) >= 0;
     });
   }, vaRow, "variants");
-  [vaQ, vaGene].forEach(function (n) { n.addEventListener("input", drawVa); });
+  [vaQ, vaGene, vaComplete].forEach(function (n) { n.addEventListener("input", drawVa); });
 
   // ---------------------------------------------------------------- evidence
-  var evQ = document.getElementById("ev-q"), evGene = document.getElementById("ev-gene"), evVerdict = document.getElementById("ev-verdict");
+  var evQ = document.getElementById("ev-q"), evGene = document.getElementById("ev-gene"), evVerdict = document.getElementById("ev-verdict"), evComplete = document.getElementById("ev-complete");
   if (D.include_all) {
     evVerdict.hidden = false;
     Object.keys(D.verdicts).sort().forEach(function (v) { evVerdict.appendChild(el("option", {value: v, text: v + " (" + D.verdicts[v] + ")"})); });
@@ -209,6 +240,7 @@
   // The normalized form shown in the table: the protein change, else the coding change.
   function evVariant(r) { return r.variant_key ? short(r.protein_key || r.variant_key) : r.as_written; }
   function inheritance(r) {
+    if (r.inh_unknown == null) return "not settled";
     var parts = [];
     if (r.inh_de_novo_confirmed) parts.push(r.inh_de_novo_confirmed + " de novo");
     if (r.inh_de_novo_assumed) parts.push(r.inh_de_novo_assumed + " de novo (assumed)");
@@ -235,11 +267,13 @@
         ? el("td", {class: "variant", text: evVariant(r), title: "As written in the paper: " + r.as_written})
         : el("td", {class: "variant none", text: r.as_written.length > 40 ? r.as_written.slice(0, 38).trim() + "…" : r.as_written,
                     title: "Not normalized" + (r.normalization_flags ? " (" + r.normalization_flags + ")" : "") + "; as written in the paper: " + r.as_written}),
-      el("td", {class: "hide-sm"}, chips([r.variant_type], G.variant_types)),
-      el("td", {class: "num", text: String(r.n_probands), title: "Unrelated index cases in this paper"}),
-      el("td", {class: "num hide-sm", text: String(r.n_families), title: r.n_families ? "" : "0: carriers came from screening, or no kindreds were described"}),
-      el("td", {class: "num hide-sm", text: r.n_tested ? String(r.n_tested) : "—", title: r.n_tested ? "People screened or sequenced in the study" : "Not stated"}),
-      el("td", {class: "hide-sm", text: inheritance(r)}),
+      el("td", {class: "hide-sm"}, chips([r.variant_type], G.variant_types).concat(
+        [pill(r.completeness, r.unsettled ? "Not settled by the review: " + words(r.unsettled) : "The extractor rated its own reading low-confidence")].filter(Boolean))),
+      r.n_probands == null ? el("td", {class: "num unsettled", text: "—", title: "Not settled by the review"})
+                           : el("td", {class: "num", text: String(r.n_probands), title: "Unrelated index cases in this paper"}),
+      count(r.n_families, r.n_families ? "" : "0: carriers came from screening, or no kindreds were described"),
+      r.n_tested === 0 ? el("td", {class: "num hide-sm", text: "—", title: "Not stated"}) : count(r.n_tested, "People screened or sequenced in the study"),
+      el("td", {class: "hide-sm" + (r.inh_unknown == null ? " unsettled" : ""), text: inheritance(r)}),
       el("td", {class: "hide-sm"}, chips(systems(r.phenotype_systems), G.phenotype_systems, pick("evidence"))),
       el("td", {class: "nowrap", title: r.citation}, [pubmed(r.pmid, shortCite(r))])
     ];
@@ -269,6 +303,7 @@
       d.item("Reported before", r.same_family_as_prior_report ? (r.prior_report_reason || "yes") : "", E.same_family_as_prior_report);
       d.item("Paper", pubmed(r.pmid, r.citation || r.pmid), E.citation);
       d.item("Paper type", words(r.paper_type), E.paper_type);
+      d.item("Not settled", r.unsettled ? words(r.unsettled) + " (left empty)" : "", E.unsettled);
       d.item("Reviewer's problem", r.reviewer_problem, E.reviewer_problem);
       d.item("Extracted", r.extracted_by + ", prompt " + r.prompt_version + ", " + r.extracted_at.slice(0, 10), E.extracted_by);
       var quotes = (r.evidence_quotes || []).map(function (q) { return el("blockquote", {text: q}); });
@@ -277,16 +312,17 @@
     }, frag);
   }
   var drawEv = makeTable("evidence", "ev", evCols, function () {
-    var q = norm(evQ.value), g = evGene.value, v = evVerdict.value;
+    var q = norm(evQ.value), g = evGene.value, v = evVerdict.value, c = evComplete.value;
     return ev.filter(function (r) {
       if (g && r.gene !== g) return false;
+      if (c && r.completeness !== c) return false;
       if (!hasAll(r, "evidence")) return false;
       if (v && r.reviewer_verdict !== v) return false;
       if (!q) return true;
       return norm([r.as_written, r.hgvs_c, r.hgvs_p, r.variant_key, r.protein_key, r.citation, r.pmid, r.phenotype_systems, r.phenotype_details, r.variant_type].join(" ")).indexOf(q) >= 0;
     });
   }, evRow, "records");
-  [evQ, evGene, evVerdict].forEach(function (n) { n.addEventListener("input", drawEv); });
+  [evQ, evGene, evVerdict, evComplete].forEach(function (n) { n.addEventListener("input", drawEv); });
 
   // ---------------------------------------------------------------- literature
   var litQ = document.getElementById("lit-q"), litStatus = document.getElementById("lit-status");
@@ -325,7 +361,8 @@
   });
 
   // ---------------------------------------------------------------- tabs and the URL
-  var TABS = {variants: [vaQ, null, drawVa], evidence: [evQ, null, drawEv], literature: [litQ, litStatus, drawLit]};
+  var TABS = {variants: [vaQ, null, drawVa], evidence: [evQ, null, drawEv],
+              literature: [litQ, litStatus, drawLit]};
   var current = "variants";
   function remember() {
     var p = {tab: current}, t = TABS[current];

@@ -1038,3 +1038,17 @@ Papers before 2013 were not scanned: the first attempt at the 1900–2018 window
 **Precision is measured by extraction, not here.** A promotion means a sentence names the gene beside something variant-shaped. That also matches gene-panel tables and variants in other genes that sit beside a COL4A gene mention. Reading the promoted sentences suggested that roughly 40% are carriers of their own. Extraction of the promoted papers settles it, and the result is recorded in the entry that follows.
 
 Machine-counted from the snapshot manifests; no promoted paper has been read by a person. For research use; not clinical advice.
+
+## Complete and partial records replace the attestations table (2026-12-14)
+
+**Decision.** The developer chose to release partial records by default rather than in a separate attestations table. A record is partial when its variant is plainly stated in the paper's own carriers but the review could not settle a count or the inheritance (those fields are published empty, never 0), or when the review upheld it and only the extractor's own low confidence holds it back (its counts are published, flagged `low-confidence`). Low confidence means the extractor's self-rating that its counts are right, so an upheld record carrying it keeps its counts. Which fields are unsettled comes from the c3 review's `fields_at_issue` and is never asked of the extractor, which is at its grammar budget.
+
+| | before | after |
+|---|---|---|
+| Released records | 218 | 432 (218 complete, 214 partial) |
+| Papers with a released record | 120 | 194 |
+| Variants | 179 | 334 (153 complete, 159 partial, 22 variant only) |
+
+Of the 214 partial records, 73 are upheld with low confidence and keep their counts. 141 leave fields empty: n_families 52, n_probands 30, inheritance 26, n_tested 23, and two fields at once 10. A variant's proband and family ranges skip the papers it cannot count. `n_papers_uncounted` says how many were skipped and the site shows the range as "at least". A variant with no settled proband count in any paper is `variant_only`.
+
+Machine-reviewed by a second Claude pass; the developer, who is not a specialist, has read 43 of the 432 released records against their papers. For research use; not clinical advice.
