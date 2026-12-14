@@ -115,9 +115,11 @@ def body(rel, data: Path) -> str:
                   "word in the paper, which catches an invented quote but not a real sentence applied to the "
                   "wrong patient."),
                  ("<code>completeness</code> is <code>partial</code> where the review could not settle a count "
-                  "or the inheritance, which <code>unsettled</code> names and which are left empty, never 0; or "
-                  "where the extractor rated its own reading low-confidence (<code>review_flags</code>), whose "
-                  "counts are given."),
+                  "or the inheritance, which <code>unsettled</code> names and which are left empty, never 0"
+                  + (". Every row is here, with its counts, whatever the review found; <code>reviewer_verdict</code> "
+                     "and <code>review_flags</code> say which were not checked." if rel.include_all else
+                     ". Every number given was judged stated by the review in the text that was read: the full "
+                     "text where it was open, otherwise the abstract.")),
                  "<code>figure_sourced</code> marks a record read from a machine transcription of a figure.",
                  ("<code>abstract_only</code> marks a record read from the title and abstract alone, because "
                   "PubMed Central has no full text for the paper or its publisher withholds it; its counts and "

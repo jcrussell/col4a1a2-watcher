@@ -926,7 +926,6 @@ class EvidenceRow(Row):
     same_family_as_prior_report: bool = Field(description="The paper says this family or proband was reported "
                                                           "before; counts may overlap with that paper")
     prior_report_reason: str = Field(description="Why the record is marked as a prior report")
-    confidence: str = Field(description="high, medium or low, as assigned at extraction")
     evidence_quotes: list[str] = Field(description="Verbatim sentences from the paper supporting the record; "
                                                    "joined with ' | ' in the CSV. Excerpts under the article's "
                                                    "copyright, not CC BY")
@@ -940,15 +939,13 @@ class EvidenceRow(Row):
     reviewer_problem: str = Field(description="The reviewer's stated problem, if it disputed the record")
     completeness: str = Field(description="complete (upheld by the review, nothing flagged), partial (the variant "
                                           "is plainly reported in the paper's own carriers, but the review could "
-                                          "not settle the fields in unsettled, or the extractor rated its own "
-                                          "reading low-confidence), or held_back (only under --all)")
+                                          "not settle the fields in unsettled), or held_back (only under --all)")
     unsettled: str = Field(description="Fields the review could not settle, comma-separated (n_probands, "
                                        "n_families, n_tested, inheritance); they are published empty, never 0. "
                                        "Empty for a complete record")
-    review_flags: str = Field(description="What holds the record back from complete, comma-separated: "
-                                          "low-confidence, figure-sourced, ungrounded-quote, disputed, duplicate, "
-                                          "title_only or person-rejected; in the default release only "
-                                          "low-confidence, on partial records")
+    review_flags: str = Field(description="What holds the record back, comma-separated: figure-sourced, "
+                                          "ungrounded-quote, disputed, duplicate, title_only or person-rejected; "
+                                          "always empty in the default release, only filled under --all")
     extracted_by: str = Field(description="The model that extracted the record")
     prompt_version: str = Field(description="Version of the extraction prompt")
     extracted_at: str = Field(description="When the record was extracted (UTC)")
@@ -1109,7 +1106,7 @@ class FunnelYield(Row):
     label: str
     extracted: int
     with_records: int
-    with_confident: int
+    with_published: int
 
 
 class FunnelYear(Row):

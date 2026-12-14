@@ -80,6 +80,13 @@ def reviewer_verdict(key: str, challenge: dict | None) -> str:
     and unverifiable need no grounding, so they come from the verdict itself,
     exactly as `challenge.check` sorts them. A record the reviewer skipped is
     `not reviewed`.
+
+    Two ways a verdict list can contradict itself fail closed. A record judged
+    more than once, differently, is `not reviewed`: no rule says which of the
+    two to believe (`challenge.check` marks the report `incomplete`). An
+    upheld verdict that names fields at issue is `unverifiable` on them, since
+    upheld means nothing is at issue and the named fields must not be
+    published as checked.
     """
     if not challenge:
         return "not reviewed"
@@ -88,11 +95,21 @@ def reviewer_verdict(key: str, challenge: dict | None) -> str:
         return "disputed"
     if any(f[0] == key for f in rep.get("fabricated") or []):
         return "dispute not grounded"
-    for v in (challenge.get("challenge") or {}).get("verdicts") or []:
-        if v.get("record_key") == key:
-            return "unverifiable" if v.get("verdict") == "unverifiable" else (
-                "upheld" if v.get("verdict") != "disputed" else "dispute not grounded")
-    return "not reviewed"
+    mine = _verdicts_for(key, challenge)
+    if not mine:
+        return "not reviewed"
+    if len({(v.get("verdict"), tuple(sorted(v.get("fields_at_issue") or []))) for v in mine}) > 1:
+        return "not reviewed"
+    v = mine[0]
+    if v.get("verdict") == "unverifiable":
+        return "unverifiable"
+    if v.get("verdict") == "disputed":
+        return "dispute not grounded"
+    return "unverifiable" if v.get("fields_at_issue") else "upheld"
+
+
+def _verdicts_for(key: str, challenge: dict | None) -> list[dict]:
+    return [v for v in ((challenge or {}).get("challenge") or {}).get("verdicts") or [] if v.get("record_key") == key]
 
 
 def is_figure_sourced(variant: dict, grounding: dict) -> bool:
@@ -101,12 +118,15 @@ def is_figure_sourced(variant: dict, grounding: dict) -> bool:
 
 
 def review_flags(variant: dict, grounding: dict, verdict: str, *, duplicate: bool = False) -> list[str]:
-    """Why a record needs a human, or nothing. The review queue and the release share this."""
+    """Why a record needs a human, or nothing. The review queue and the release share this.
+
+    The extractor's own `confidence` is not among them: it is self-reported,
+    and the checked review judges every field the rating was about. What the
+    review could not settle is in its `fields_at_issue` (`completeness`).
+    """
     flags = []
     if is_figure_sourced(variant, grounding):
         flags.append("figure-sourced")
-    if variant.get("confidence") == "low":
-        flags.append("low-confidence")
     if any(u[0] == variant["as_written"] for u in grounding.get("ungrounded") or []):
         flags.append("ungrounded-quote")
     if verdict == "disputed":
@@ -130,7 +150,7 @@ def record_review(key: str, variant: dict, grounding: dict, challenge: dict | No
 
     `title_only` is a paper with neither full text nor abstract. Its quotes
     ground against the title, which proves nothing, so the record is flagged
-    whatever the model's confidence.
+    whatever the review found.
 
     `judgment` is a person's current label on the record, if it has one
     (`labels.current_verdicts`). A person who read the paper and found no
@@ -147,47 +167,42 @@ def record_review(key: str, variant: dict, grounding: dict, challenge: dict | No
 
 
 def blockers(verdict: str, flags: list[str]) -> set[str]:
-    """Everything keeping a record out of the confident set: each flag, and the
-    verdict unless it is `upheld`. Empty for a confident record."""
+    """Everything keeping a record from being complete: each flag, and the
+    verdict unless it is `upheld`. Empty for a complete record."""
     return set(flags) | ({verdict} if verdict != "upheld" else set())
 
 
-def is_confident(verdict: str, flags: list[str]) -> bool:
-    """Upheld by the checked review and nothing flags it: what `release build` releases by default."""
+def is_complete(verdict: str, flags: list[str]) -> bool:
+    """Upheld by the checked review and nothing flags it: every field stated, every number shown checked."""
     return not blockers(verdict, flags)
 
 
 def fields_at_issue(key: str, challenge: dict | None) -> list[str]:
-    """The fields the reviewer named as contradicted or unsettled for one record, as it named them."""
-    for v in ((challenge or {}).get("challenge") or {}).get("verdicts") or []:
-        if v.get("record_key") == key:
-            return list(v.get("fields_at_issue") or [])
-    return []
+    """The fields the reviewer named as contradicted or unsettled for one record, as it named them.
 
-
-# Flags that leave a record's identity intact: the extractor's own low
-# confidence, when the reviewer found the variant itself plainly stated.
-PARTIAL_FLAGS = frozenset({"low-confidence"})
+    A record judged more than once with different verdicts has none: its
+    verdict is `not reviewed` (`reviewer_verdict`), which holds it back anyway.
+    """
+    mine = _verdicts_for(key, challenge)
+    if len({(v.get("verdict"), tuple(sorted(v.get("fields_at_issue") or []))) for v in mine}) != 1:
+        return []
+    return list(mine[0].get("fields_at_issue") or [])
 
 
 def completeness(verdict: str, flags: list[str], fields: list[str]) -> str | None:
     """How much of a record the release can stand behind: `complete`, `partial`, or None (held back).
 
-    Complete is the confident set (`is_confident`). Partial means the paper
-    plainly reports this variant in its own carriers, but not everything about
-    it is settled: an upheld record held back only by the extractor's low
-    confidence (its counts are published, with the flag), or an unverifiable
-    one whose every field at issue is a count or the inheritance
-    (`challenge.COUNT_FIELDS`; those fields are published empty, see
-    `unsettled`). An unverifiable verdict naming no field fails closed: nothing
-    says the variant was not the problem.
+    Complete: upheld, nothing flagged (`is_complete`). Partial: unflagged and
+    unverifiable, and every field the review names as unsettled is a count or
+    the inheritance (`challenge.COUNT_FIELDS`), so the paper plainly reports
+    this variant in its own carriers and only those fields, published empty
+    (`unsettled`), are in doubt. An unverifiable verdict naming no field fails
+    closed: nothing says the variant was not the problem.
     """
-    if is_confident(verdict, flags):
+    if is_complete(verdict, flags):
         return "complete"
-    if set(flags) - PARTIAL_FLAGS:
+    if flags:
         return None
-    if verdict == "upheld":
-        return "partial"
     if verdict == "unverifiable" and fields and set(fields) <= {f.value for f in COUNT_FIELDS}:
         return "partial"
     return None
@@ -200,4 +215,4 @@ def is_released(verdict: str, flags: list[str], fields: list[str]) -> bool:
 
 def unsettled(verdict: str, flags: list[str], fields: list[str]) -> list[str]:
     """The fields a partial record publishes empty: those the review could not settle. None for any other record."""
-    return sorted(fields) if completeness(verdict, flags, fields) == "partial" and verdict != "upheld" else []
+    return sorted(fields) if completeness(verdict, flags, fields) == "partial" else []

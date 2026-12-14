@@ -246,8 +246,8 @@
           "title": "Label",
           "type": "string"
         },
-        "with_confident": {
-          "title": "With Confident",
+        "with_published": {
+          "title": "With Published",
           "type": "integer"
         },
         "with_records": {
@@ -260,7 +260,7 @@
         "label",
         "extracted",
         "with_records",
-        "with_confident"
+        "with_published"
       ],
       "title": "FunnelYield",
       "type": "object"

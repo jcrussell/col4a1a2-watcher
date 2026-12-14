@@ -39,8 +39,8 @@ def world(tmp_path):
     jsonl.write(st.extractions, [row, other])
     keys = [record_key("1", i, v) for i, v in enumerate(variants)]
     jsonl.write(st.curated_dir / "challenges.jsonl", [
-        _challenge(row, {keys[0]: "upheld", keys[1]: "disputed", keys[2]: "upheld", keys[3]: "unverifiable"},
-                   disputed=[keys[1]]),
+        _challenge(row, {keys[0]: "upheld", keys[1]: "disputed", keys[2]: "unverifiable", keys[3]: "unverifiable"},
+                   disputed=[keys[1]], fields={keys[2]: ["n_families"]}),
         # A challenge of earlier records for paper 2: stale, so paper 2 is not reviewed.
         _challenge(other, {record_key("2", 0, other["extraction"]["variants"][0]): "upheld"}, digest="earlier"),
     ])
@@ -65,9 +65,10 @@ def test_the_default_release_is_complete_and_partial_records(world):
         "disputed, unverifiable-naming-no-field and stale-challenge records stay out"
     by = {e["record_key"]: e for e in rel.evidence}
     assert by[keys[0]]["completeness"] == "complete" and by[keys[0]]["review_flags"] == ""
-    assert by[keys[2]]["completeness"] == "partial", "upheld but low confidence is partial"
-    assert by[keys[2]]["review_flags"] == "low-confidence" and by[keys[2]]["unsettled"] == ""
-    assert by[keys[2]]["n_probands"] == 1, "low confidence alone keeps the counts"
+    assert by[keys[2]]["completeness"] == "partial" and by[keys[2]]["unsettled"] == "n_families"
+    assert by[keys[2]]["review_flags"] == "", "the extractor's low confidence flags nothing"
+    assert by[keys[2]]["n_families"] is None and by[keys[2]]["n_probands"] == 1
+    assert "confidence" not in by[keys[2]], "self-rated confidence is not published"
     assert rel.n_extracted == 5
     assert "2 of 5 extracted records. 1 are complete" in rel.selection() and "1 are partial" in rel.selection()
 
@@ -81,6 +82,8 @@ def test_a_partial_record_publishes_its_unsettled_counts_empty_never_zero(world)
     rel = publish.gather(st)
     by = {e["record_key"]: e for e in rel.evidence}
     assert set(by) == {keys[0], keys[1], keys[2]}, "a variant at issue is never released"
+    assert by[keys[2]]["completeness"] == "complete" and by[keys[2]]["review_flags"] == "", \
+        "upheld with the extractor's low confidence is complete: the review checked the counts"
     p = by[keys[1]]
     assert p["completeness"] == "partial" and p["unsettled"] == "inheritance, n_families"
     assert p["n_families"] is None and p["inh_unknown"] is None and p["inh_inherited"] is None
@@ -115,7 +118,7 @@ def test_all_releases_everything_with_the_reasons(world):
     assert len(by) == 5
     assert by["c.2G>A"]["reviewer_verdict"] == "disputed" and "disputed" in by["c.2G>A"]["review_flags"]
     assert by["c.2G>A"]["reviewer_problem"].startswith("problem with")
-    assert by["c.3G>A"]["review_flags"] == "low-confidence"
+    assert by["c.3G>A"]["review_flags"] == ""
     assert by["c.4G>A"]["reviewer_verdict"] == "unverifiable"
     assert by["c.9G>A"]["reviewer_verdict"] == "not reviewed", "a stale challenge must not attach"
     assert "including those the adversarial review disputed" in rel.selection()
@@ -204,7 +207,7 @@ def test_a_record_the_reviewer_calls_a_duplicate_is_not_released(world):
 
 
 def test_the_data_date_moves_when_only_challenges_change(world):
-    """New challenges change which records are confident, so they date the release."""
+    """New challenges change which records are released, so they date the release."""
     st, _ = world
     before = publish.gather(st).data_as_of
     rows = jsonl.read(st.curated_dir / "challenges.jsonl")
@@ -341,10 +344,10 @@ def test_status_agrees_with_the_release_and_counts_what_holds_records_back(world
     genes = {r[0]: r for r in ts["genes"][1]}
     assert genes["all"][2:4] == [5, sum(e["completeness"] == "complete" for e in publish.gather(st).evidence)]
     held = {r[0]: r[1:] for r in ts["held back"][1]}
-    assert "low-confidence" not in held and held["not reviewed"] == [1, 1]
+    assert held["not reviewed"] == [1, 1]
     assert held["disputed"] == [1, 1] and held["unverifiable"] == [1, 1]
     assert {r[0]: r[1] for r in ts["verdicts"][1]} == {
-        "upheld": 2, "disputed": 1, "unverifiable": 1, "not reviewed": 1}
+        "upheld": 1, "disputed": 1, "unverifiable": 2, "not reviewed": 1}
     text = status.render(ts)
     assert "held back" in text and "sole reason" in text
     assert "comparison rows, never counted" not in ts, "no second model, no empty table"
@@ -545,7 +548,7 @@ def test_downloads_under_all_does_not_say_title_only_papers_release_nothing(worl
 
 
 def test_the_published_step_counts_published_records_even_under_all(world):
-    """Under --all the tables hold every record, but "In the dataset" still means the confident ones."""
+    """Under --all the tables hold every record, but "In the dataset" still means the released ones."""
     st, _ = world
     rel, every = publish.gather(st), publish.gather(st, include_all=True)
     assert len(every.evidence) > len(rel.evidence) and every.unkeyed() > rel.unkeyed()

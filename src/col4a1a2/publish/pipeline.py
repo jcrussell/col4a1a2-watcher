@@ -31,7 +31,6 @@ TERMS = (
 # What each held-back reason means, in plain words; a reason not listed is shown as it is.
 HELD_BACK = {
     "unverifiable": "The reviewer could not confirm every field from the text.",
-    "low-confidence": "The extracting model marked its own reading as uncertain.",
     "figure-sourced": "The record rests only on a machine transcription of a figure, which a person should check.",
     "title_only": "The paper had no abstract or open text, so only its title was read.",
     "disputed": "The reviewer quoted a sentence that contradicts the record.",
@@ -44,7 +43,7 @@ HELD_BACK = {
                              "dispute is not believed and the record is not confirmed either."),
 }
 # Each held-back reason's name as a reader sees it: the verdicts' labels, and the flags'.
-REASON_LABELS = {**VERDICT_LABELS, "low-confidence": "Low confidence", "figure-sourced": "Figure only",
+REASON_LABELS = {**VERDICT_LABELS, "figure-sourced": "Figure only",
                  "title_only": "Title only", "ungrounded-quote": "Quote not found", "duplicate": "Duplicate",
                  "person-rejected": "Rejected by a person"}
 
@@ -106,7 +105,7 @@ def _breakdown(b: dict) -> str:
 
 def _yields(rows: list[dict], first: str) -> str:
     body = "".join(f'<tr><td>{escape(r["label"])}</td><td class="num">{r["extracted"]:,}</td>'
-                   f'<td class="num">{r["with_records"]:,}</td><td class="num">{r["with_confident"]:,}</td></tr>'
+                   f'<td class="num">{r["with_records"]:,}</td><td class="num">{r["with_published"]:,}</td></tr>'
                    for r in rows)
     return (f'<div class="wrap"><table class="yields"><thead><tr><th>{escape(first)}</th><th class="num">Read</th>'
             '<th class="num">With records</th><th class="num">With published records</th></tr></thead>'

@@ -78,6 +78,13 @@ SLIM_FIELDS = (
     "reported_classification", "same_family_as_prior_report", "confidence",
     "evidence_quotes", "notes",
 )
+# `confidence` should not be here: it is the extractor's self-rating, and the
+# review is meant to judge the record unanchored by it (nothing downstream
+# reads it any more; `rows.review_flags`). It stays because these fields also
+# hash into `record_key`, so dropping it re-keys every record: every stored
+# review and every person's label would go stale, and it needs a challenge
+# prompt bump and a full re-review. Drop it at the next bump that is
+# load-bearing for another reason, with a label migration.
 
 
 class Verdict(str, Enum):
@@ -276,7 +283,8 @@ def check(challenge: PaperChallenge, records: list[dict], source_text: str) -> C
                 rep.disputed.append(v.record_key)
             else:
                 rep.fabricated.append((v.record_key, v.refuting_quote[:200]))
-        elif v.verdict is Verdict.unverifiable:
+        elif v.verdict is Verdict.unverifiable or v.fields_at_issue:
+            # Upheld means nothing is at issue; one naming fields is unverifiable on them (`rows.reviewer_verdict`).
             rep.unverifiable.append(v.record_key)
         else:
             rep.upheld.append(v.record_key)

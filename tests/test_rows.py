@@ -59,6 +59,7 @@ def test_reviewer_verdict_agrees_with_challenge_check():
         RecordVerdict(record_key=keys[1], verdict=Verdict.disputed, refuting_quote="Nothing else.", problem="p"),
         RecordVerdict(record_key=keys[2], verdict=Verdict.disputed, refuting_quote="not in the text", problem="p"),
         RecordVerdict(record_key=keys[3], verdict=Verdict.unverifiable),
+        RecordVerdict(record_key=keys[4], verdict=Verdict.upheld, fields_at_issue=["n_probands"]),
     ])
     rep = check(ch, recs, text)
     stored = make_challenge_row("1", challenge=ch.model_dump(mode="json"), report=rep.as_dict())
@@ -68,21 +69,38 @@ def test_reviewer_verdict_agrees_with_challenge_check():
         assert reviewer_verdict(k, stored) == expected.get(k, "not reviewed"), k
 
 
+def test_a_self_contradicting_verdict_list_fails_closed():
+    from col4a1a2.extract.challenge import PaperChallenge, RecordVerdict, Verdict
+    from col4a1a2.extract.rows import completeness, fields_at_issue, reviewer_verdict
+
+    def stored(*verdicts):
+        ch = PaperChallenge(pmid="1", duplicate_record_keys=[], missed_variants=[], notes="", verdicts=list(verdicts))
+        return make_challenge_row("1", challenge=ch.model_dump(mode="json"), report={"disputed": [], "fabricated": []})
+
+    twice = stored(RecordVerdict(record_key="k", verdict=Verdict.upheld),
+                   RecordVerdict(record_key="k", verdict=Verdict.unverifiable, fields_at_issue=["variant"]))
+    assert reviewer_verdict("k", twice) == "not reviewed" and fields_at_issue("k", twice) == []
+    same = stored(RecordVerdict(record_key="k", verdict=Verdict.upheld), RecordVerdict(record_key="k", verdict=Verdict.upheld))
+    assert reviewer_verdict("k", same) == "upheld", "the same verdict twice is no contradiction"
+    named = stored(RecordVerdict(record_key="k", verdict=Verdict.upheld, fields_at_issue=["n_probands"]))
+    assert reviewer_verdict("k", named) == "unverifiable"
+    assert completeness(reviewer_verdict("k", named), [], fields_at_issue("k", named)) == "partial", \
+        "an upheld verdict naming a count publishes that count empty"
+
+
 def test_partial_means_the_variant_is_plain_and_only_counts_are_at_issue():
     from col4a1a2.extract.rows import completeness, unsettled
 
     assert completeness("upheld", [], []) == "complete"
-    assert completeness("upheld", ["low-confidence"], []) == "partial"
-    assert unsettled("upheld", ["low-confidence"], []) == [], "low confidence alone blanks nothing"
     assert completeness("unverifiable", [], ["n_probands", "inheritance"]) == "partial"
     assert unsettled("unverifiable", [], ["n_probands", "inheritance"]) == ["inheritance", "n_probands"]
-    assert completeness("unverifiable", ["low-confidence"], ["n_tested"]) == "partial"
     assert completeness("unverifiable", [], []) is None, "no field named fails closed"
     for f in ("variant", "gene", "evidence_quote"):
         assert completeness("unverifiable", [], ["n_probands", f]) is None, f
         assert unsettled("unverifiable", [], ["n_probands", f]) == [], "a held-back record blanks nothing"
     for flag in ("figure-sourced", "ungrounded-quote", "duplicate", "title_only", "person-rejected"):
         assert completeness("upheld", [flag], []) is None, flag
+        assert completeness("unverifiable", [flag], ["n_tested"]) is None, f"{flag}: any flag holds a partial back"
     for verdict in ("disputed", "dispute not grounded", "not reviewed"):
         assert completeness(verdict, [], ["n_probands"]) is None, verdict
 
@@ -106,3 +124,14 @@ def test_a_snapshot_filter_never_returns_a_superseded_row(tmp_path):
     ]) + "\n")
     assert [r["pmid"] for r in latest_extractions(p, st.extract_model, snapshot="old")] == ["2"]
     assert [r["text_sha256"] for r in latest_extractions(p, st.extract_model, snapshot="new")] == ["b"]
+
+
+def test_the_extractors_own_confidence_never_flags_or_grades_a_record():
+    from col4a1a2.extract.rows import completeness, record_review
+
+    v = {"as_written": "c.1G>A", "confidence": "low"}
+    ch = {"challenge": {"verdicts": [{"record_key": "k", "verdict": "upheld", "fields_at_issue": []}]},
+          "report": {"disputed": [], "fabricated": [], "duplicates": []}}
+    verdict, flags = record_review("k", v, {}, ch)
+    assert (verdict, flags) == ("upheld", []), "self-rated confidence is not a flag"
+    assert completeness(verdict, flags, []) == "complete", "the checked review settles the counts"

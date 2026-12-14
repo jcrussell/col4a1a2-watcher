@@ -184,7 +184,8 @@ class GroundingReport:
 
     @property
     def needs_review(self) -> bool:
-        return bool(self.ungrounded) or bool(self.low_confidence_variants) or bool(self.figure_sourced)
+        # Not low confidence: it is self-reported, and the review checks the counts it was about.
+        return bool(self.ungrounded) or bool(self.figure_sourced)
 
 
 def ground(

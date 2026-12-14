@@ -13,7 +13,7 @@ By default the evidence table holds complete and partial records
 review, every quote found in the text, no flag against them and no rejection by
 a person. Partial: the variant is plainly reported in the paper's own carriers,
 but the review could not settle a count or the inheritance (published empty,
-never 0), or the extractor rated its own reading low-confidence. `--all`
+never 0). The extractor's self-rated confidence plays no part. `--all`
 releases every current record with the status columns that explain each one; it
 is for people inspecting the data, and CI never passes it.
 """
@@ -82,8 +82,7 @@ class Release:
         return (f"{len(self.evidence)} of {self.n_extracted} extracted records. {len(self.evidence) - n_partial} are "
                 "complete: an adversarial review upheld them, every quote was found in the paper and nothing flags "
                 f"them. {n_partial} are partial: the paper plainly reports the variant in its own carriers, but the "
-                "review could not settle a count or the inheritance, which are left empty rather than given as 0, "
-                "or the extractor rated its own reading low-confidence.")
+                "review could not settle a count or the inheritance, which are left empty rather than given as 0.")
 
     def unkeyed(self) -> int:
         return sum(1 for e in self.evidence if not variants_mod.group_key(e))
@@ -202,7 +201,7 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
     literature.sort(key=lambda r: (r["first_pub_date"], r["identity"]), reverse=True)
 
     # Every input that can change a released row dates the release: a commit
-    # that only adds challenges changes which records are confident.
+    # that only adds challenges changes which records are released.
     stamps = [r.get("written_at", "") for r in ledger_rows] + [r["written_at"] for r in extractions] \
         + [c.get("written_at", "") for c in challenges.values()] + [a["written_at"] for a in answers.values()] \
         + [r["written_at"] for r in countries.values()]

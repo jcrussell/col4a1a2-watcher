@@ -49,7 +49,7 @@ The files are a small database, so they get the few guarantees a database would 
 ## Publishing
 
 - **`release build` builds from tracked files only.** `data/curated/`, `config/` and the code; never `data/raw/`. That is what lets CI build the release from a checkout, and a test runs it with no snapshot directory at all.
-- **Complete or partial by default.** The release holds complete records (the checked review upheld them, every quote grounded, nothing flagged: `extract.rows.is_confident`) and partial ones, whose variant is plainly stated but whose counts the review could not settle or the extractor rated low-confidence (`extract.rows.completeness`). An unsettled count is published empty, never 0, and never enters a range. `--all` exists for people inspecting the data; CI never passes it.
+- **Complete or partial by default.** The release holds complete records (the checked review upheld them, every quote grounded, nothing flagged: `extract.rows.is_complete`) and partial ones, whose variant is plainly stated but some of whose counts the review could not settle (`fields_at_issue`; `extract.rows.completeness`). An unsettled count is published empty, never 0, and never enters a range. The extractor's self-rated `confidence` grades nothing and is not published: what is unsettled comes from the checked review alone. `--all` exists for people inspecting the data; CI never passes it.
 - **Deterministic.** Sorted rows, the release version from the git tag, and "data as of" from the data, never the clock, so the same commit builds the same bytes. (An uncommitted working tree adds a date to its development version; CI builds from a clean checkout.)
 - **The release is built, never committed, and deployed only from a tag.** `_site/` is gitignored; pushing a `v*` tag runs `.github/workflows/publish.yml`, which builds and deploys it; running that workflow by hand is a dry run that builds and uploads the site without deploying. Tag a release only after `ci.yml` and a dry run are green on GitHub. `ci.yml` runs the tests, `check` and a throwaway build on every push to `main` and every pull request.
 - **One version, from the git tag.** `pyproject.toml` declares the version dynamic and hatch-vcs computes it from the latest `v*` tag: tagging `v0.2.0` makes the release `0.2.0`, and an untagged commit gets a development version such as `0.1.dev51+g66ad8dd`. `col4a1a2.__version__` reads it from the package metadata, the User-Agent's `{version}` and the release are filled from that, and CI checks out full history so the tag is visible.
@@ -64,7 +64,7 @@ Each rule has one home and callers import it. Two copies of a rule drift apart, 
 
 | Rule or helper | Home |
 |---|---|
-| Which extraction or challenge row is current; which challenge reviewed which records; review verdicts, flags, and what counts as confident | `extract/rows.py` |
+| Which extraction or challenge row is current; which challenge reviewed which records; review verdicts, flags, and what counts as complete or partial | `extract/rows.py` |
 | Calling Claude: system block, schema as sent and its grammar shape, stop-reason handling, usage, provenance, spend | `extract/llm.py` |
 | Caches of model answers (newest `written_at` wins) | `extract/cache.py` |
 | Resume and the ledger fold | `ledger.py` (`needs_extraction`, `is_extraction`, `fold_rows`) |

@@ -105,7 +105,7 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
     by_pmid: dict[str, list[dict]] = {}
     for r in rel.reviews:
         by_pmid.setdefault(r["pmid"], []).append(r)
-    confident, with_records = sets["published"], sets["with_records"]
+    published, with_records = sets["published"], sets["with_records"]
 
     def outcome(ident: str) -> str:
         """What came of one paper, in a phrase."""
@@ -158,7 +158,7 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
     reviews = rel.reviews
     n_records = len(reviews)
     is_ok = [released(r) for r in reviews]
-    n_confident = sum(is_ok)
+    n_released = sum(is_ok)
     n_partial = sum(1 for r in reviews if r.get("completeness") == "partial")
     verdicts = Counter(r["verdict"] for r in reviews)
     upheld_flagged = sum(1 for r in reviews if r["verdict"] == "upheld" and not released(r))
@@ -198,18 +198,17 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
          "notes": [(f"Triage is a quick first pass: a smaller Claude model reads each title and abstract and "
                    f"decides whether the paper might report a carrier. The current triage kept {len(kept):,}: "
                    f"{kept_by['model']:,} on the model's judgment{keyword}{rescues}. {read_now:,} of those {'has' if read_now == 1 else 'have'} been read{waiting}{earlier}.")]},
-        {"id": "published", "label": "In the dataset", "unit": "papers", "n": len(confident), "base": papers,
-         "what": f"Papers with at least one record that survived review: {_plural(n_confident, 'record', 'records')} "
+        {"id": "published", "label": "In the dataset", "unit": "papers", "n": len(published), "base": papers,
+         "what": f"Papers with at least one record that survived review: {_plural(n_released, 'record', 'records')} "
                  f"in all, {n_partial:,} of them partial.",
          "parts": [],
          "notes": [(f"{_plural(len(with_records), 'paper', 'papers')} reported a carrier "
                    f"({_plural(n_records, 'record', 'records')}). A second Claude pass then tried to refute each "
                    "record against the same text, and review or a flag held back "
-                   f"{_plural(n_records - n_confident, 'record', 'records')}, leaving "
-                   f"{_plural(len(with_records - confident), 'paper', 'papers')} with nothing in the dataset. "
+                   f"{_plural(n_records - n_released, 'record', 'records')}, leaving "
+                   f"{_plural(len(with_records - published), 'paper', 'papers')} with nothing in the dataset. "
                    "A record is partial when the paper plainly reports the variant in its own carriers but the "
-                   "review could not settle a count or the inheritance, left empty rather than given as 0, or the "
-                   "extractor rated its own reading low-confidence."),
+                   "review could not settle a count or the inheritance, left empty rather than given as 0."),
                    " ".join(x for x in (
                        f"Ensembl VEP puts each variant into one standard notation, and the records are grouped "
                        f"into {_plural(len(shown_variants), 'distinct variant', 'distinct variants')}"
@@ -260,7 +259,7 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
     for b in ("not_relevant", "model", "keyword", "clinvar", "pubtator_snippet", "pubtator_linked_variant",
               "body_scan", "earlier_rule"):
         if pool.get(b):
-            pick = _newest(pool[b], fold, prefer={i for i in pool[b] if fold[i].get("pmid") in confident})[0]
+            pick = _newest(pool[b], fold, prefer={i for i in pool[b] if fold[i].get("pmid") in published})[0]
             examples.append(_example(pick, fold[pick], b, outcome(pick), quote=b != "keyword"))
     set_aside = [i for i in candidates if fold[i].get("dropped_at")]
     if set_aside:
@@ -269,7 +268,7 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
 
     def yields(groups: dict[str, tuple[str, list[str]]]) -> list[dict]:
         return [{"id": k, "label": label, "extracted": len(ps), "with_records": len(set(ps) & with_records),
-                 "with_confident": len(set(ps) & confident)} for k, (label, ps) in groups.items() if ps]
+                 "with_published": len(set(ps) & published)} for k, (label, ps) in groups.items() if ps]
 
     return {
         "version": __version__, "data_as_of": rel.data_as_of, "notice": rel.notice(),

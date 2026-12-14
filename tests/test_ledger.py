@@ -288,3 +288,13 @@ def test_sources_that_found_a_paper_accumulate(tmp_path):
     n = len(path.read_text().splitlines())
     led.record_candidate(pmid="1", found_by={"pubtator"}, **kw)
     assert len(path.read_text().splitlines()) == n, "a source already recorded is not news"
+
+
+def test_needs_review_is_read_from_the_counts_not_the_stored_flag():
+    from col4a1a2.ledger import needs_review
+
+    assert not needs_review({"needs_review": True, "n_ungrounded": 0, "n_figure_sourced": 0}), \
+        "an old event's flag carried the extractor's low confidence"
+    assert needs_review({"needs_review": False, "n_ungrounded": 1, "n_figure_sourced": 0})
+    assert needs_review({"n_figure_sourced": 2})
+    assert needs_review({"needs_review": True}), "with no counts, the flag is all there is"

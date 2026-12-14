@@ -357,6 +357,17 @@ class Ledger:
         return self._failures.get(key, 0) < max_attempts
 
 
+def needs_review(state: dict) -> bool:
+    """An ungrounded quote or a figure-sourced record (`verify.GroundingReport.needs_review`).
+
+    Read from the counts, not the stored `needs_review`: events written before
+    2026-12-14 folded the extractor's low confidence into that flag.
+    """
+    if "n_ungrounded" in state or "n_figure_sourced" in state:
+        return bool(state.get("n_ungrounded") or state.get("n_figure_sourced"))
+    return bool(state.get("needs_review"))
+
+
 def summarize(state: dict[str, dict]) -> dict:
     """Paper counts over a folded ledger: what `col4a1a2 ledger`, `status` and the release all report."""
     by_stage: dict[str, int] = {}
@@ -371,7 +382,7 @@ def summarize(state: dict[str, dict]) -> dict:
         "by_disposition": by_drop,
         "kept_by_gate": sum(1 for r in state.values() if (r.get("triage") or {}).get("keep")),
         "with_records": sum(1 for r in state.values() if (r.get("n_variants") or 0) > 0),
-        "needs_review": sum(1 for r in state.values() if r.get("needs_review")),
+        "needs_review": sum(1 for r in state.values() if needs_review(r)),
         # The backlog: the gate wanted the paper and no extraction exists,
         # whether or not an open full text does. Reported so it cannot go
         # unnoticed.

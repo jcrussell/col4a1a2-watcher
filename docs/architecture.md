@@ -46,7 +46,7 @@ Rejected candidates are still recorded in the snapshot and the ledger, with the 
 
 **`challenges run`** asks a second model call to refute each extracted record, and verifies the reviewer's own output before storing it: a disputed verdict must cite a sentence that grounds against the paper text, or it is recorded as fabricated rather than believed.
 
-**`release build`** builds the published tables, `datapackage.json`, `funnel.json`, `geography.json` and the static site from tracked files alone, so CI can run it from a checkout, and the same commit always builds the same bytes. The site explains itself to data users; what each page and file holds is there, not here. By default it releases only confident records (`extract.rows.is_confident`); `--all` is for inspection and CI never passes it.
+**`release build`** builds the published tables, `datapackage.json`, `funnel.json`, `geography.json` and the static site from tracked files alone, so CI can run it from a checkout, and the same commit always builds the same bytes. The site explains itself to data users; what each page and file holds is there, not here. By default it releases complete and partial records (`extract.rows.completeness`); `--all` is for inspection and CI never passes it.
 
 **`report`** (planned) diffs two snapshots into a monthly Markdown and HTML summary.
 

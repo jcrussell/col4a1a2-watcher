@@ -1147,7 +1147,7 @@ def cmd_publish(a: argparse.Namespace) -> int:
     out = Path(a.out) if a.out else REPO / "_site"
     for path in publish.write(rel, out):
         print(f"  wrote {path}")
-    print(f"{len(rel.evidence)} evidence rows ({'all' if rel.include_all else 'confident'} of "
+    print(f"{len(rel.evidence)} evidence rows ({'all' if rel.include_all else 'complete or partial'} of "
           f"{rel.n_extracted} extracted), {len(rel.literature)} papers considered, version {__version__}, "
           f"data as of {rel.data_as_of}")
     return 0
@@ -1221,7 +1221,8 @@ def cmd_show(a: argparse.Namespace) -> int:
               f"grounded {g['grounded']}/{g['total']}"
               f"{'  quotes: ' + prov if prov else ''}"
               f"{f'  [{figs} FIGURE-SOURCED]' if figs else ''}"
-              f"{' REVIEW' if g['needs_review'] else ''}")
+              # Not the stored flag: rows before 2026-12-14 folded low confidence into it.
+              f"{' REVIEW' if g.get('ungrounded') or g.get('figure_sourced') else ''}")
         for v in ex["variants"]:
             ph = v.get("phenotype_systems") or "none reported"
             inh = "; ".join(f"{k.removeprefix('inh_')}×{v[k]}" for k in
@@ -1231,7 +1232,7 @@ def cmd_show(a: argparse.Namespace) -> int:
             print(f"  {v['gene']} {v['as_written']} ({v.get('hgvs_c') or '-'} / {v.get('hgvs_p') or '-'}) type={v['variant_type']} "
                   f"probands={v['n_probands']} families={v['n_families']}"
                   f"{'/' + str(v['n_tested']) + ' tested' if v.get('n_tested') else ''} "
-                  f"inh={inh} conf={v['confidence']}{mark}")
+                  f"inh={inh}{mark}")
             print(f"    {ph}")
             if v.get("notes"):
                 print(f"    notes: {v['notes']}")
@@ -1396,7 +1397,7 @@ def build_parser() -> argparse.ArgumentParser:
               "build the public tables and site from tracked files (what CI runs)")
     pb.add_argument("--out", help="output directory (default _site/ in the repository)")
     pb.add_argument("--all", action="store_true",
-                    help="release every current record, not only confident ones; for inspection, never CI")
+                    help="release every current record, not only complete and partial ones; for inspection, never CI")
 
     stt = verb(nouns, "", "status", cmd_status, [common],
                "the database at a glance, as tables: papers, records, verdicts, "

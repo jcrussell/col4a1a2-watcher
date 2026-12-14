@@ -1069,3 +1069,19 @@ Machine-reviewed by a second Claude pass; the developer, who is not a specialist
 **Spend.** Extraction $1.70 for the 37 papers kept in the body-scan windows and $0.91 for the 10 re-reads; review $1.97 through batches. With the c3 review, this session spent about $23.40.
 
 Machine-extracted and machine-reviewed; no new record has been read by a person. For research use; not clinical advice.
+
+## The extractor's confidence retired from grading (2026-12-14)
+
+**Decision.** The developer chose to retire the extractor's self-rated `confidence` from the release. It made a `low-confidence` flag, and an upheld record carrying it was published as partial with its counts. So partial meant two things: fields the review could not settle, and the extractor's own doubt about fields the review had judged stated. The review is the checkable signal, so now only it decides. An upheld record with nothing else against it is complete whatever the extractor's rating, and partial means exactly the fields in `unsettled`, published empty. The `confidence` column is gone from the evidence table. The field stays in the extraction schema and in `extractions.jsonl`, unread, until a prompt bump that is needed for another reason, because removing it would mean re-extracting every paper. `needs_review` no longer counts low confidence either; ledger events written before today keep their old value. This supersedes the low-confidence half of the decision in "Complete and partial records replace the attestations table" above.
+
+| | before | after |
+|---|---|---|
+| Released records | 455 (230 complete, 225 partial) | 455 (306 complete, 149 partial) |
+| Papers with a complete record | 128 | 145 |
+| Variants | 347 (157 complete, 168 partial, 22 variant only) | 347 (215 complete, 110 partial, 22 variant only) |
+
+The 76 records that changed were upheld field by field by the c3 review, so no number published is newer or less checked than before. 30 of them are the biobank screen 33057194, whose carriers the variants table already counts as screened. 33 unverifiable records that also carried low confidence stay partial, on their unsettled fields alone. No log was rewritten and no prompt version changed.
+
+**Not yet retired: the reviewer still sees it.** `confidence` is among the fields sent to the c3 review (`challenge.SLIM_FIELDS`), so the reviewer, now the only judge, can be anchored by the extractor's self-rating. Those fields also hash into `record_key`, so dropping it would re-key every record, make every stored review and every person's label stale, and need a challenge prompt bump and a full re-review (the c3 review cost $18.82 in all, samples and gate included). It waits for the next challenge bump that is needed for another reason, together with a label migration.
+
+Machine-reviewed by a second Claude pass; the developer, who is not a specialist, has read 43 of the 455 released records against their papers. For research use; not clinical advice.

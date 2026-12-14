@@ -126,6 +126,11 @@ class VariantEvidence(BaseModel):
     same_family_as_prior_report: bool = Field(description="True if this family or proband was reported before")
     prior_report_reason: str = Field(default="", description="Why you think it is the same family")
     evidence_quotes: list[str] = Field(description="2-5 verbatim sentences supporting the counts and phenotypes")
+    # Vestigial: nothing reads it. The checked review judges each count, and what it
+    # cannot settle is its `fields_at_issue` (`extract.rows.completeness`). It stays
+    # only because removing it changes the schema as sent, which needs a
+    # PROMPT_VERSION bump and a re-extraction of every paper; drop it at the next
+    # bump that is load-bearing for another reason.
     confidence: Confidence = Field(description="Your confidence that the counts are correct")
     notes: str = Field(default="", description="Ambiguities, e.g. numbering unclear, table only, abstract only")
 

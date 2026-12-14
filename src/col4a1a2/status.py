@@ -20,7 +20,7 @@ Table = tuple[list[str], list[list]]
 
 
 def _blockers(e: dict) -> set[str]:
-    """Why an evidence row is out of the confident set, by the rule `release build` applies."""
+    """Why an evidence row is not complete, by the rule `release build` applies."""
     return rows_mod.blockers(e["reviewer_verdict"], [f for f in e["review_flags"].split(", ") if f])
 
 
@@ -33,38 +33,37 @@ def tables(st: Settings) -> dict[str, Table]:
     s = Ledger(st.curated_dir / "ledger.jsonl").summary()
     rel = publish.gather(st, include_all=True)
     ev = rel.evidence
-    conf = [e for e in ev if not _blockers(e)]
+    complete = [e for e in ev if not _blockers(e)]
     partial = [e for e in ev if e["completeness"] == "partial"]
     out: dict[str, Table] = {}
 
     out["papers"] = (["papers", "count"], [
         ["candidates", s["identities"]], ["kept by the gate", s["kept_by_gate"]],
         ["kept but not extracted", s["kept_not_extracted"]], ["with records", s["with_records"]],
-        ["with confident records", len({e["pmid"] for e in conf})],
-        ["with partial records only", len({e["pmid"] for e in partial} - {e["pmid"] for e in conf})],
+        ["with complete records", len({e["pmid"] for e in complete})],
+        ["with partial records only", len({e["pmid"] for e in partial} - {e["pmid"] for e in complete})],
         ["needing review", s["needs_review"]], ["wedged", s["wedged"]]])
     out["stage"] = (["stage", "papers"], sorted([k, v] for k, v in s["by_stage"].items()))
     out["disposition"] = (["disposition", "papers"], sorted([k, v] for k, v in s["by_disposition"].items()))
 
     def gene_row(gene: str, sel) -> list:
-        mine, ok = [e for e in ev if sel(e)], [e for e in conf if sel(e)]
+        mine, ok = [e for e in ev if sel(e)], [e for e in complete if sel(e)]
         return [gene, len({e["pmid"] for e in mine}), len(mine), len(ok),
                 len(variants_mod.roll_up(mine)), len(variants_mod.roll_up(ok))]
     genes = sorted({e["gene"] for e in ev})
-    out["genes"] = (["gene", "papers", "records", "confident", "variants", "confident variants"],
+    out["genes"] = (["gene", "papers", "records", "complete", "variants", "complete variants"],
                     [gene_row(g, lambda e, g=g: e["gene"] == g) for g in genes]
                     + [gene_row("all", lambda e: True)])
 
     verdicts = sorted({e["reviewer_verdict"] for e in ev})
-    out["verdicts"] = (["verdict", "records", "confident"], [
+    out["verdicts"] = (["verdict", "records", "complete"], [
         [v, sum(1 for e in ev if e["reviewer_verdict"] == v),
-         sum(1 for e in conf if e["reviewer_verdict"] == v)] for v in verdicts])
+         sum(1 for e in complete if e["reviewer_verdict"] == v)] for v in verdicts])
 
     out["held back"] = (["reason", "records", "sole reason"], [list(t) for t in funnel.held_back(rel.reviews)])
-    # Released, but not complete (`rows.completeness`): the variant is plain, a count or the confidence is not.
-    out["partial"] = (["partial", "records", "papers", "variants"], [
-        ["upheld, low confidence", *_tier([e for e in partial if e["reviewer_verdict"] == "upheld"])],
-        ["counts unsettled", *_tier([e for e in partial if e["unsettled"]])],
+    # Released, but not complete (`rows.completeness`): the variant is plain, the fields in `unsettled` are not.
+    out["partial"] = (["unsettled", "records", "papers", "variants"], [
+        *([u, *_tier([e for e in partial if e["unsettled"] == u])] for u in sorted({e["unsettled"] for e in partial})),
         ["all", *_tier(partial)]])
 
     labels: dict[str, list[int]] = {}

@@ -25,13 +25,8 @@
       "type": "string"
     },
     "completeness": {
-      "description": "complete (upheld by the review, nothing flagged), partial (the variant is plainly reported in the paper's own carriers, but the review could not settle the fields in unsettled, or the extractor rated its own reading low-confidence), or held_back (only under --all)",
+      "description": "complete (upheld by the review, nothing flagged), partial (the variant is plainly reported in the paper's own carriers, but the review could not settle the fields in unsettled), or held_back (only under --all)",
       "title": "Completeness",
-      "type": "string"
-    },
-    "confidence": {
-      "description": "high, medium or low, as assigned at extraction",
-      "title": "Confidence",
       "type": "string"
     },
     "doi": {
@@ -249,7 +244,7 @@
       "type": "string"
     },
     "review_flags": {
-      "description": "What holds the record back from complete, comma-separated: low-confidence, figure-sourced, ungrounded-quote, disputed, duplicate, title_only or person-rejected; in the default release only low-confidence, on partial records",
+      "description": "What holds the record back, comma-separated: figure-sourced, ungrounded-quote, disputed, duplicate, title_only or person-rejected; always empty in the default release, only filled under --all",
       "title": "Review Flags",
       "type": "string"
     },
@@ -327,7 +322,6 @@
     "reported_classification",
     "same_family_as_prior_report",
     "prior_report_reason",
-    "confidence",
     "evidence_quotes",
     "quotes_grounded",
     "figure_sourced",

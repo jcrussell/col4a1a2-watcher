@@ -35,8 +35,17 @@ def test_ground_report_flags_ungrounded_and_low_confidence():
     rep = ground(ex, TEXT)
     assert rep.total_quotes == 2 and rep.grounded_quotes == 1
     assert rep.ungrounded == [("c.1537G>A", "This sentence is invented.")]
-    assert rep.low_confidence_variants == ["c.1537G>A"]
+    assert rep.low_confidence_variants == ["c.1537G>A"], "recorded, for the stored report"
     assert rep.needs_review
+
+
+def test_low_confidence_alone_does_not_need_review():
+    ex = PaperExtraction(pmid="1", paper_type=PaperType.case_report, input_was_abstract_only=False,
+                         has_variant_level_data=True,
+                         variants=[_variant(["Renal ultrasound was normal."], Confidence.low)])
+    rep = ground(ex, TEXT)
+    assert rep.low_confidence_variants == ["c.1537G>A"]
+    assert not rep.needs_review, "self-rated confidence is not a reason; the review checks the counts"
 
 
 def test_schema_roundtrip_and_json_schema():

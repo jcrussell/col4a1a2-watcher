@@ -174,7 +174,7 @@
       el("td", {class: "variant", text: short(r.variant_id),
                 title: r.variant_id + (r.grouped_by === "protein" && r.coding_keys.length ? "\nfrom " + r.coding_keys.join(", ") : "")}),
       el("td", {class: "hide-sm"}, [pill(r.completeness, r.completeness === "partial"
-        ? "Some of this variant's records are partial: a count, the inheritance or the extractor's confidence was not settled"
+        ? "Some of this variant's records are partial: the review could not settle a count or the inheritance"
         : "Reported, but no paper's proband count could be settled")].filter(Boolean)),
       el("td", {class: "num", text: String(r.n_papers),
                 title: plural(r.n_papers, "paper", "papers") + (r.pointer_pmids.length ? ", " + plural(r.pointer_pmids.length, "review", "reviews") + " not counted" : "")}),
@@ -268,7 +268,7 @@
         : el("td", {class: "variant none", text: r.as_written.length > 40 ? r.as_written.slice(0, 38).trim() + "…" : r.as_written,
                     title: "Not normalized" + (r.normalization_flags ? " (" + r.normalization_flags + ")" : "") + "; as written in the paper: " + r.as_written}),
       el("td", {class: "hide-sm"}, chips([r.variant_type], G.variant_types).concat(
-        [pill(r.completeness, r.unsettled ? "Not settled by the review: " + words(r.unsettled) : "The extractor rated its own reading low-confidence")].filter(Boolean))),
+        [pill(r.completeness, r.unsettled && "Not settled by the review: " + words(r.unsettled))].filter(Boolean))),
       r.n_probands == null ? el("td", {class: "num unsettled", text: "—", title: "Not settled by the review"})
                            : el("td", {class: "num", text: String(r.n_probands), title: "Unrelated index cases in this paper"}),
       count(r.n_families, r.n_families ? "" : "0: carriers came from screening, or no kindreds were described"),
