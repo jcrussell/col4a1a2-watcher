@@ -44,6 +44,9 @@ class Hosts:
     def __init__(self, ncbi):
         self.ncbi = ncbi
 
+    def peek(self, url, params=None, ttl=None):
+        return None  # nothing on disk
+
     def get(self, url, params=None, ttl=None):
         if "ebi.ac.uk" in url or self.ncbi is None:
             raise TooManyFailures(f"GET {url}: HTTP 500")

@@ -33,6 +33,7 @@ TRIAGE_BRANCHES = {
     "clinvar": "Rescued by a ClinVar citation",
     "pubtator_snippet": "Rescued by a PubTator full-text sentence",
     "pubtator_linked_variant": "Rescued by a PubTator gene-linked variant",
+    "body_scan": "Rescued by its full text naming a carrier variant",
     "earlier_rule": "Kept only by an earlier triage rule",
 }
 READ_LABELS = {"full": "Full text", "abstract": "Abstract only", "title": "Title only", "unknown": "Not recorded"}
@@ -249,7 +250,7 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
     pool = {"not_relevant": not_relevant, **{b: [i for i in kept if branch[i] == b] for b in TRIAGE_BRANCHES},
             "earlier_rule": [i for i in candidates if branch[i] == "earlier_rule"]}
     for b in ("not_relevant", "model", "keyword", "clinvar", "pubtator_snippet", "pubtator_linked_variant",
-              "earlier_rule"):
+              "body_scan", "earlier_rule"):
         if pool.get(b):
             pick = _newest(pool[b], fold, prefer={i for i in pool[b] if fold[i].get("pmid") in confident})[0]
             examples.append(_example(pick, fold[pick], b, outcome(pick), quote=b != "keyword"))

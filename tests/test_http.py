@@ -32,3 +32,27 @@ def test_cache_sets_incremental_vacuum_and_a_busy_timeout(tmp_path):
     c = HttpCache(tmp_path / "http.sqlite")
     assert c._db.execute("PRAGMA auto_vacuum").fetchone()[0] == 2  # 2 = INCREMENTAL
     assert c._db.execute("PRAGMA busy_timeout").fetchone()[0] == 30000
+
+
+def test_peek_answers_from_the_cache_and_never_asks(tmp_path):
+    import time
+
+    from col4a1a2.http import HttpCache, PoliteClient, Response
+
+    c = PoliteClient("test", tmp_path / "http.sqlite")
+    c._http.send = lambda *a, **k: (_ for _ in ()).throw(AssertionError("asked the network"))
+    url = "https://www.ebi.ac.uk/x"
+    assert c.peek(url, params={"a": "1"}) is None
+    full = str(c._http.build_request("GET", url, params={"a": "1"}).url)
+    c.cache.put(HttpCache.key("GET", full, None), Response(full, 200, {}, b"<article/>", False, time.time()))
+    assert c.peek(url, params={"a": "1"}).body == b"<article/>" and c.network_requests == 0
+
+
+def test_a_stored_answer_is_found_as_the_single_request_would_find_it(tmp_path):
+    from col4a1a2.http import PoliteClient
+
+    c = PoliteClient("test", tmp_path / "http.sqlite")
+    c.store("https://example.org/one", b"<article/>", params={"id": "7"}, source_url="https://example.org/one?id=7,8")
+    r = c.peek("https://example.org/one", params={"id": "7"})
+    assert r is not None and r.body == b"<article/>" and r.ok
+    assert c.peek("https://example.org/one", params={"id": "8"}) is None

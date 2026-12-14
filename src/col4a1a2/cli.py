@@ -498,6 +498,43 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
     if n_triage_deferred:
         log.warning("budget of $%.2f reached: %d papers left untriaged for a later run",
                     a.budget_usd, n_triage_deferred)
+    # The body scan, before any verdict is recorded: a rejected open-access paper
+    # whose body names a carrier variant is kept (`triage.promote_on_body`).
+    # Through NCBI efetch, 20 articles a request: Europe PMC serves one per
+    # request, at 25 to 40 seconds each on 2026-12-14, which made a scan of
+    # 2,200 papers a day's work. Open access only, and responses are cached
+    # with no expiry, so a later fetch with the same rejects asks nothing.
+    n_body_requested = n_body_resolved = n_body_with_body = n_body_promoted = 0
+    body_read: set[str] = set()
+    if not a.no_body_scan:
+        from col4a1a2.extract.triage import body_carrier_units, promote_on_body
+
+        scan = [(m, tr) for m, _hints, tr in triaged
+                if not tr.get("keep") and not tr.get("deferred") and m.pmcid and m.is_open_access]
+        n_body_requested = len(scan)
+        texts = ncbi.pmc_full_texts(client, sorted({m.pmcid for m, _ in scan}), email) if scan else {}
+        for m, tr in scan:
+            if m.pmcid not in texts:
+                continue
+            n_body_resolved += 1
+            body_read.add(m.pmid)
+            body = jats_to_text(texts[m.pmcid]).body
+            n_body_with_body += bool(body.strip())
+            n_body_promoted += promote_on_body(tr, body_carrier_units(body))
+        log.info("body scan: %d of %d rejected open-access papers read (%d with a body), %d kept",
+                 n_body_resolved, n_body_requested, n_body_with_body, n_body_promoted)
+        if n_body_requested >= 20 and n_body_resolved < n_body_requested / 2:
+            log.warning("body scan: only %d of %d full texts arrived; the scan saw too little to trust",
+                        n_body_resolved, n_body_requested)
+        n_keep_all += n_body_promoted
+    # A promotion an earlier run recorded stands unless this run read the text.
+    from col4a1a2.extract.triage import keep_body_promotion
+
+    for m, _hints, tr in triaged:
+        if m.pmid and m.pmid not in body_read and not tr.get("deferred"):
+            n_keep_all += keep_body_promotion(tr, (ledger._state.get(m.pmid) or {}).get("triage"))
+    triaged.sort(key=lambda x: (x[2]["keep"], x[2]["pubtator_gene_linked_variant"],
+                                x[2]["pubtator_search_hit"], x[0].first_pub_date or ""), reverse=True)
     # Write point 3. Recorded for every triaged candidate, including the ones
     # `--limit` is about to discard, so each carries its title, journal, date
     # and identifier rather than a bare triage decision.
@@ -636,6 +673,9 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
         "papers": n, "full_text": n_full, "abstract_only": n - n_full - n_failed, "full_text_failed": n_failed,
         "triage_keep": sum(1 for r in rows if r["triage"]["keep"]), "triage_keep_before_limit": n_keep_all,
         "candidates_triaged": n_triaged,
+        "body_scan_requested": n_body_requested, "body_scan_resolved": n_body_resolved,
+        "body_scan_with_body": n_body_with_body,
+        "body_scan_promoted": n_body_promoted,
         "candidates_cut_by_limit": max(0, n_triaged - a.limit) if a.limit else 0,
         "candidates_before_filters": n_candidates_before_filters,
         "europepmc_hits_without_pmid": n_no_pmid,
@@ -685,6 +725,15 @@ def _full_text(client: PoliteClient, pmcid: str, email: str) -> tuple[bytes | No
     """JATS XML from Europe PMC, else NCBI, with where it came from and which
     sources kept failing. A failure is not an absence: a source that could not
     answer says nothing about whether the article is open."""
+    # Either source's answer already on disk first. Without this, a paper whose
+    # text came from NCBI because Europe PMC kept failing asked Europe PMC again
+    # on every fetch, five attempts with backoff each time: on 2026-12-14 that
+    # made a 70-paper window run past two hours.
+    for name, peek in (("europepmc", lambda: europepmc.full_text_xml(client, pmcid, cached_only=True)),
+                       ("ncbi", lambda: ncbi.pmc_full_text_xml(client, pmcid, email, cached_only=True))):
+        xml = peek()
+        if xml:
+            return xml, name, []
     failed = []
     for name, get in (("europepmc", lambda: europepmc.full_text_xml(client, pmcid)),
                       ("ncbi", lambda: ncbi.pmc_full_text_xml(client, pmcid, email))):
@@ -1298,6 +1347,8 @@ def build_parser() -> argparse.ArgumentParser:
     f.add_argument("--skip-pubtator", action="store_true")
     f.add_argument("--skip-clinvar", action="store_true", help="do not add the papers ClinVar records cite")
     f.add_argument("--fetch-all-texts", action="store_true", help="download full text even for triage-rejected papers")
+    f.add_argument("--no-body-scan", action="store_true",
+                   help="do not read the full text of rejected open-access papers for a carrier variant")
     f.add_argument("--no-supplements", action="store_true",
                    help="skip downloading and parsing supplementary files")
     f.add_argument("--no-figures", action="store_true",

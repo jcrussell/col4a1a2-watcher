@@ -1,12 +1,13 @@
 """`papers fetch` end to end on fake sources: what ClinVar adds, and when."""
 
 import json
+import shutil
 
 from conftest import cmd_args, make_settings
 
 from col4a1a2 import cli, jsonl
 from col4a1a2.ledger import fold_rows
-from col4a1a2.sources import clinvar, europepmc, pubtator
+from col4a1a2.sources import clinvar, europepmc, ncbi, pubtator
 
 
 class _Client:
@@ -21,19 +22,20 @@ class _Client:
 
 
 def _meta(pmid, date, title="COL4A1 variant in a family", **over):
-    return europepmc.PaperMeta(pmid=pmid, pmcid=None, doi=None, title=title, journal="J", pub_year=date[:4],
-                               first_pub_date=date, is_open_access=False, abstract=f"{title}. Patients.",
-                               **over)
+    return europepmc.PaperMeta(**{"pmid": pmid, "pmcid": None, "doi": None, "title": title, "journal": "J",
+                                  "pub_year": date[:4], "first_pub_date": date, "is_open_access": False,
+                                  "abstract": f"{title}. Patients.", **over})
 
 
-def _fetch(tmp_path, monkeypatch, *, skip_clinvar=False, date_from="2026-01-01", date_to="2026-06-30", llm=False):
+def _fetch(tmp_path, monkeypatch, *, skip_clinvar=False, date_from="2026-01-01", date_to="2026-06-30", llm=False,
+           search=None, no_body_scan=False):
     st = make_settings(tmp_path, clinvar_terms=("COL4A1[gene]",))
     monkeypatch.setattr(cli, "make_client", lambda _st: _Client())
     monkeypatch.setattr(cli, "has_api_key", lambda: llm)
     # The model turns every paper down, so whatever is kept was promoted.
     monkeypatch.setattr(cli, "make_anthropic", lambda _st: None)
     monkeypatch.setattr(cli, "llm_verdict", lambda *a: {"read_full_text": False, "reason": "no variant"})
-    monkeypatch.setattr(europepmc, "search", lambda *a, **k: [_meta("10", "2026-03-01")])
+    monkeypatch.setattr(europepmc, "search", lambda *a, **k: search or [_meta("10", "2026-03-01")])
     monkeypatch.setattr(europepmc, "hit_count", lambda *a, **k: 1)
     # 20 is in the window, 30 before it, and nothing is known about 40.
     monkeypatch.setattr(europepmc, "lookup_pmids", lambda _c, pmids: {
@@ -43,7 +45,7 @@ def _fetch(tmp_path, monkeypatch, *, skip_clinvar=False, date_from="2026-01-01",
     monkeypatch.setattr(pubtator, "export_biocjson", lambda *a, **k: {})
     snap = tmp_path / "snap"
     a = cmd_args(st, snap, date_from=date_from, date_to=date_to, limit=None, max_search=None, oa_only=False,
-                 skip_pubtator=True, skip_clinvar=skip_clinvar, fetch_all_texts=False, no_supplements=True,
+                 skip_pubtator=True, skip_clinvar=skip_clinvar, fetch_all_texts=False, no_body_scan=no_body_scan, no_supplements=True,
                  no_figures=True, figures=False, rediscover=False, no_llm_triage=not llm)
     assert cli.cmd_fetch_papers(a) == 0
     manifest = json.loads((snap / "manifest.json").read_text())
@@ -97,3 +99,79 @@ def test_the_snapshot_rows_land_before_the_ledger_events_that_point_at_them(tmp_
     monkeypatch.setattr(Ledger, "record", watching)
     _fetch(tmp_path, monkeypatch)
     assert held and all(held)
+
+
+_BODY = ("<article><front><article-meta><title-group><article-title>T</article-title></title-group>"
+         "</article-meta></front><body><sec><p>Exome sequencing of 300 patients with small vessel disease.</p>"
+         "<p>{row}</p></sec></body></article>")
+
+
+def test_the_body_scan_keeps_a_rejected_open_access_paper_whose_text_names_a_carrier(tmp_path, monkeypatch):
+    rows = {"PMC50": "Patient 12 carried COL4A1 c.2263G>A (p.Gly755Arg).",
+            "PMC60": "COL4A1 expression was higher in tumours than in normal tissue."}
+    asked = []
+
+    def full_texts(_client, pmcids, _email):
+        asked.extend(pmcids)
+        return {p: _BODY.format(row=rows[p]).encode() for p in pmcids if p in rows}
+
+    monkeypatch.setattr(ncbi, "pmc_full_texts", full_texts)
+    # A promoted paper is kept, so its text is then fetched as any kept paper's is.
+    monkeypatch.setattr(cli, "_full_text", lambda _c, pmcid, _e: (_BODY.format(row=rows[pmcid]).encode(), "ncbi", []))
+    search = [_meta("50", "2026-03-01", pmcid="PMC50", is_open_access=True),
+              _meta("60", "2026-03-02", pmcid="PMC60", is_open_access=True),
+              _meta("70", "2026-03-03", pmcid="PMC70", is_open_access=True),
+              _meta("80", "2026-03-04", pmcid="PMC80")]   # closed: never asked
+    _st, snap, manifest, ledger = _fetch(tmp_path, monkeypatch, llm=True, skip_clinvar=True, search=search)
+    assert "PMC80" not in asked, "closed access is not scanned"
+    assert ledger["50"]["triage"]["keep"] and ledger["50"]["triage"]["promoted_by"] == "body_scan"
+    assert not ledger["60"]["triage"]["keep"], "the gene without a variant is not a carrier"
+    assert (manifest["body_scan_requested"], manifest["body_scan_resolved"], manifest["body_scan_promoted"]) == (3, 2, 1)
+    papers = {r["pmid"]: r for r in jsonl.read(snap / "papers.jsonl")}
+    assert papers["50"]["triage"]["body_carrier_units"] == 1 and not papers["50"]["abstract_only"]
+
+
+def test_no_body_scan_reads_no_rejected_text(tmp_path, monkeypatch):
+    monkeypatch.setattr(ncbi, "pmc_full_texts", lambda *a: (_ for _ in ()).throw(AssertionError("asked")))
+    search = [_meta("50", "2026-03-01", pmcid="PMC50", is_open_access=True)]
+    _st, _snap, manifest, ledger = _fetch(tmp_path, monkeypatch, llm=True, skip_clinvar=True, search=search,
+                                          no_body_scan=True)
+    assert not ledger["50"]["triage"]["keep"] and manifest["body_scan_requested"] == 0
+
+
+def test_a_body_scan_promotion_survives_a_run_that_does_not_scan(tmp_path, monkeypatch):
+    """A run's selection is not a paper's fate: a later run with the scan off, or
+    whose efetch chunk failed, must not record the promoted paper as rejected."""
+    row = "Patient 12 carried COL4A1 c.2263G>A (p.Gly755Arg)."
+    monkeypatch.setattr(ncbi, "pmc_full_texts", lambda _c, pmcids, _e: {p: _BODY.format(row=row).encode() for p in pmcids})
+    monkeypatch.setattr(cli, "_full_text", lambda _c, pmcid, _e: (_BODY.format(row=row).encode(), "ncbi", []))
+    search = [_meta("50", "2026-03-01", pmcid="PMC50", is_open_access=True)]
+    st, snap, _m, ledger = _fetch(tmp_path, monkeypatch, llm=True, skip_clinvar=True, search=search)
+    assert ledger["50"]["triage"]["promoted_by"] == "body_scan"
+    n_events = len(jsonl.read(st.curated_dir / "ledger.jsonl"))
+    for second in ({"no_body_scan": True}, {}):
+        if not second:   # the scan runs, and its chunk fails
+            monkeypatch.setattr(ncbi, "pmc_full_texts", lambda *a: {})
+        shutil.rmtree(snap)
+        _st, _snap, _m, ledger = _fetch(tmp_path, monkeypatch, llm=True, skip_clinvar=True, search=search, **second)
+        assert ledger["50"]["triage"]["keep"] and ledger["50"]["triage"]["promoted_by"] == "body_scan", second
+    triage_events = [r for r in jsonl.read(st.curated_dir / "ledger.jsonl")[n_events:] if "triage" in r]
+    assert triage_events == [], "an unchanged verdict is not recorded again"
+
+
+def test_a_text_on_disk_from_either_source_is_used_before_asking_either(monkeypatch):
+    """A paper whose text came from NCBI once must not send Europe PMC five
+    retried requests on every later fetch."""
+    asked = []
+
+    def epmc(_c, pmcid, *, cached_only=False):
+        asked.append(("europepmc", cached_only))
+
+    def ncbi_one(_c, pmcid, _e, *, cached_only=False):
+        asked.append(("ncbi", cached_only))
+        return b"<article/>" if cached_only else None
+
+    monkeypatch.setattr(europepmc, "full_text_xml", epmc)
+    monkeypatch.setattr(ncbi, "pmc_full_text_xml", ncbi_one)
+    assert cli._full_text(object(), "PMC1", "x@example.org") == (b"<article/>", "ncbi", [])
+    assert asked == [("europepmc", True), ("ncbi", True)], "no network request when the cache answers"

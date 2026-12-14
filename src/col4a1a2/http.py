@@ -180,6 +180,28 @@ class PoliteClient:
     def close(self) -> None:
         self._http.close()
 
+    def peek(self, url: str, *, params: Mapping[str, str] | None = None, ttl: float | None = None) -> Response | None:
+        """The cached answer to a GET, or None; never a request."""
+        req = self._http.build_request("GET", url, params=params)
+        cached = self.cache.get(HttpCache.key("GET", str(req.url), None), ttl)
+        if cached is not None:
+            self.cache_hits += 1
+        return cached
+
+    def store(self, url: str, body: bytes, *, params: Mapping[str, str] | None = None,
+              source_url: str = "") -> None:
+        """Cache `body` as the answer to a GET of `url`, without a request.
+
+        For a batch endpoint whose answer holds many single answers: each is
+        stored where a single request would have been, so a later batch with
+        different members, or a single lookup, finds it. `source_url` is the
+        request it actually came from, kept as the row's URL.
+        """
+        req = self._http.build_request("GET", url, params=params)
+        self.cache.put(HttpCache.key("GET", str(req.url), None),
+                       Response(source_url or str(req.url), 200, {"x-col4a1a2-split-from": "batch"}, body, False,
+                                time.time()))
+
     def request(
         self,
         method: str,

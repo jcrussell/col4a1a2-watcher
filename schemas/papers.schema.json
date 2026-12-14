@@ -348,6 +348,18 @@
       "additionalProperties": false,
       "description": "Both forms of the triage verdict.\n\n`papers.jsonl` stores every field; the ledger stores the four that\ndescribe the decision rather than the signals behind it, and\n`promoted_by` when evidence beyond the abstract decided it. One model with\noptional fields covers both, and forbids a fifth spelling of either.",
       "properties": {
+        "body_carrier_units": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Body Carrier Units"
+        },
         "clinical_keyword": {
           "anyOf": [
             {

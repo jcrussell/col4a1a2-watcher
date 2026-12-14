@@ -129,3 +129,38 @@ def test_an_abstract_linked_variant_no_longer_overrides_the_model():
     assert decide(deferred) and deferred["promoted_by"] == "pubtator_linked_variant"
     rs_only = [{"text": "rs3742207", "hgvs": None, "gene_id": "1282", "rsid": "rs3742207"}]
     assert not decide({**_signals(linked=rs_only), "deferred": True})
+
+
+def test_the_body_scan_counts_units_naming_a_gene_beside_a_variant():
+    from col4a1a2.extract.triage import body_carrier_units, promote_on_body
+
+    body = ("We screened 300 patients.\nCOL4A1\tc.2263G>A\tp.Gly755Arg\theterozygous\n"
+            "HTRA1 c.1108C>T was found in two. A COL4A2 G1389R carrier was also seen. "
+            "COL4A1 expression rose 2.3-fold; col4a1 c.123G>A mice were used.")
+    assert body_carrier_units(body) == 2, "a table row and a sentence; expression and a mouse allele are not"
+    assert body_carrier_units("COL4A1 and p53 were measured in 12 tumours.") == 0
+    tr = {"keep": False, "promote": False}
+    assert promote_on_body(tr, 1) and tr["promoted_by"] == "body_scan" and tr["keep"]
+    kept = {"keep": True, "promote": False}
+    assert not promote_on_body(kept, 5) and "promoted_by" not in kept, "a kept paper needs no promoting"
+    assert not promote_on_body({"keep": False, "promote": False}, 0)
+
+
+def test_the_body_scan_reads_stops_frameshifts_and_genomic_forms():
+    from col4a1a2.extract.triage import body_carrier_units
+
+    for v in ("p.R538*", "p.Arg538*", "p.(Arg538*)", "p.Gln1334X", "R538X", "R538*", "Arg538Ter", "p.Pro352fs",
+              "p.P352fs", "g.110150367G>A", "chr13:110150367G>A", "chr13:g.110150367G>A"):
+        assert body_carrier_units(f"One patient carried COL4A1 {v} in exon 20.") == 1, v
+    for not_one in ("COL4A1 was reduced to 538 units.", "cg19252199 | COL4A1 | chr13:110960924-110961143",
+                    "rs4773144 | chr13:110960711 | COL4A2 | Intron 3", "COL4A1 and the G-protein were measured (grant 2X).",
+                    "COL4A1 levels rose; p.R was not studied."):
+        assert body_carrier_units(not_one) == 0, not_one
+
+
+def test_a_unit_is_not_cut_at_a_mid_sentence_abbreviation():
+    from col4a1a2.extract.triage import body_carrier_units
+
+    assert body_carrier_units("In COL4A1 (Fig. 2) we found p.G1580R in two siblings.") == 1
+    assert body_carrier_units("COL4A1 carriers were reported by Smith et al. who found c.2263G>A.") == 1
+    assert body_carrier_units("COL4A1 was sequenced. Another gene carried c.2263G>A.") == 0, "a sentence end still cuts"

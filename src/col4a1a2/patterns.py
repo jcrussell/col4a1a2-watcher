@@ -29,6 +29,32 @@ GENE_IN_CELL = re.compile(r"COL4A[12]", re.IGNORECASE)
 # row filtering.
 HGVS_LIKE = re.compile(r"\bc\.\d+|\bp\.\(?[A-Z][a-z]{2}\d+|\bp\.\(?[A-Z]\d+|\b[A-Z][a-z]{2}\d+[A-Z][a-z]{2}\b")
 
+# A specific variant designation as it appears in a body sentence or table row:
+# coding changes with a base or an indel, protein changes in three- or
+# one-letter form, and glycine shorthand such as G1580R. Stricter than
+# HGVS_LIKE, which a bare "c.1" or a gene name with digits would satisfy; used
+# by the body scan, measured in docs/measurements.md (2026-12-14).
+BODY_VARIANT = re.compile(
+    r"\bc\.[-*]?\d+[+-]?\d*[ACGT_]|\bc\.\d+(?:_\d+)?(?:del|dup|ins)|\bp\.\(?(?:Gly|G)\d+"
+    # Protein changes to a residue, a stop (Ter, *, X) or a frameshift. A "*" is
+    # not a word character, so no \b may follow it.
+    r"|\bp\.\(?[A-Z][a-z]{2}\d+(?:[A-Z][a-z]{2}|\*|X\b|fs)|\bp\.\(?[A-Z]\d+(?:[A-Z]\b|\*|fs)"
+    r"|\bG\d{2,4}[A-Z]\b|\bGly\d{2,4}[A-Z][a-z]{2}\b"
+    # Nonsense shorthand without "p.": R538X, R538*, Arg538Ter, Arg538*.
+    r"|\b[A-Z]\d{2,4}(?:X\b|\*)|\b[A-Z][a-z]{2}\d{2,4}(?:Ter\b|X\b|\*)"
+    # Genomic substitutions: g.110150367G>A, chr13:110150367G>A, chr13:g.110150367G>A. Alleles are required:
+    # GWAS and methylation tables list bare chr13 positions and ranges beside the gene (measured 2026-12-15).
+    r"|\bg\.\d{6,}[ACGT]>[ACGT]|\bchr13:(?:g\.)?\d{6,}\s*[ACGT]>[ACGT]")
+# Where the body scan cuts text into units: sentence ends and line breaks, so a
+# table row (one line in the rendered text) is one unit. Not after the
+# abbreviations a sentence carries mid-way ("Fig. 2", "et al.", "e.g."), which
+# would part a gene from its variant.
+BODY_UNIT_SPLIT = re.compile(
+    r"(?<!\bFig\.)(?<!\bFigs\.)(?<!\bal\.)(?<!\be\.g\.)(?<!\bi\.e\.)(?<!\bvs\.)(?<!\bRef\.)(?<!\bNo\.)"
+    r"(?<=[.;])\s+|\n")
+# Case-sensitive, unlike GENE_RE: a body that writes "col4a1" means the mouse gene.
+GENE_SYMBOL = re.compile(r"\bCOL4A[12]\b")
+
 # Clinical vocabulary for the keyword triage rule, the fallback when the model
 # gate is unavailable.
 CLINICAL_RE = re.compile(

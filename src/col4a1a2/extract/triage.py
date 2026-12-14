@@ -32,7 +32,7 @@ from pydantic import BaseModel, Field
 
 from col4a1a2.digest import sha256_text
 from col4a1a2.extract.cache import KeyedCache
-from col4a1a2.patterns import CLINICAL_RE, GENE_RE
+from col4a1a2.patterns import BODY_UNIT_SPLIT, BODY_VARIANT, CLINICAL_RE, GENE_RE, GENE_SYMBOL
 
 if TYPE_CHECKING:
     from col4a1a2.extract.llm import Reply
@@ -157,6 +157,50 @@ def keyword_signals(title: str, abstract: str | None, *, hints: list[dict], link
     tr["keyword_keep"] = (tr["pubtator_search_hit"] or tr["pubtator_gene_variant"] or tr["promote"]
                           or (tr["title_abstract_mention"] and tr["clinical_keyword"]))
     return tr
+
+
+# Body units naming a gene and a variant together before the body scan keeps
+# a paper the model rejected. One, measured: it fires on 22 of 26 papers that
+# promoters kept and that yielded records, and on 3 of 75 promoted papers that
+# yielded none (docs/measurements.md, 2026-12-14).
+BODY_SCAN_MIN = 1
+
+
+def body_carrier_units(body: str) -> int:
+    """Sentences or table rows of an article body that name COL4A1 or COL4A2
+    beside a specific variant designation.
+
+    Triage reads the abstract, so a cohort screen built around another gene,
+    whose COL4A1/COL4A2 carriers appear only in a results table, is rejected.
+    This reads the body for that case. The body alone: the abstract has had its
+    say, and a variant there would have been seen.
+    """
+    return sum(1 for unit in BODY_UNIT_SPLIT.split(body) if GENE_SYMBOL.search(unit) and BODY_VARIANT.search(unit))
+
+
+def promote_on_body(tr: dict, n_units: int, *, minimum: int = BODY_SCAN_MIN) -> bool:
+    """Keep a rejected paper whose body names a carrier variant, in place."""
+    tr["body_carrier_units"] = n_units
+    if tr.get("keep") or n_units < minimum:
+        return False
+    tr["keep"] = tr["promote"] = True
+    tr["promoted_by"] = "body_scan"
+    return True
+
+
+def keep_body_promotion(tr: dict, prior: dict | None) -> bool:
+    """Carry a body-scan promotion forward when this run did not scan the paper, in place.
+
+    Triage is rebuilt every run and promoted only if that run's scan reads the
+    text, so a run with `--no-body-scan`, or one whose efetch chunk failed,
+    would record the paper as rejected again: a run's selection would become
+    the paper's fate. Only a scan that reads the text may decide otherwise.
+    """
+    if tr.get("keep") or (prior or {}).get("promoted_by") != "body_scan":
+        return False
+    tr["keep"] = tr["promote"] = True
+    tr["promoted_by"] = "body_scan"
+    return True
 
 
 def decide(tr: dict) -> bool:

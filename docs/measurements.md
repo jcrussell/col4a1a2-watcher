@@ -1018,3 +1018,23 @@ Machine-counted from tracked files and Europe PMC's link lists; no paper was re-
 **Spend.** $18.82 for the samples, the gate and the full run, from the response archive.
 
 Machine-reviewed by a second Claude pass; no attested record has been read by a person. For research use; not clinical advice.
+
+## Body scan of rejected open-access papers (2026-12-14)
+
+**Why.** Triage reads the title and abstract, so a paper whose abstract never names COL4A1 or COL4A2 is dropped even when its tables list a carrier. The 2026-11-04 audit put this class at an estimated 25–55 relevant open-access papers. The body scan fetches the full text of every open-access paper triage rejected and keeps it when at least one sentence or table row names COL4A1 or COL4A2 (case-sensitive) beside a variant designation (`patterns.BODY_VARIANT`). It is deterministic and costs nothing in Claude calls.
+
+**How it was run.** Four date windows, each its own snapshot, because a single unwindowed fetch did not finish inside the two-hour limit on a background command:
+
+| Snapshot | Window | Rejects scanned | Texts resolved | Promoted |
+|---|---|---|---|---|
+| 2026-12-14-a | 2023–2026 | 816 | 816 | 11 |
+| 2026-12-14-b | 2019–2022 | 859 | 859 | 13 |
+| 2026-12-14-c1 | 2016–2018 | 257 | 257 | 9 |
+| 2026-12-14-c2 | 2013–2015 | 137 | 137 | 3 |
+| all | | 2,069 | 2,069 | 36 |
+
+Papers before 2013 were not scanned: the first attempt at the 1900–2018 window promoted nothing before 2013 before it was stopped, and the open-access share there is small. Full texts come from NCBI efetch, 20 per request. Europe PMC served them at 25–40 s each, which made the scan impractical. A text already on disk from either source is used first (`cli._full_text`, `PoliteClient.peek`), so the c1 window needed 20 network requests.
+
+**Precision is measured by extraction, not here.** A promotion means a sentence names the gene beside something variant-shaped. That also matches gene-panel tables and variants in other genes that sit beside a COL4A gene mention. Reading the promoted sentences suggested that roughly 40% are carriers of their own. Extraction of the promoted papers settles it, and the result is recorded in the entry that follows.
+
+Machine-counted from the snapshot manifests; no promoted paper has been read by a person. For research use; not clinical advice.

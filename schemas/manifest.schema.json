@@ -22,6 +22,54 @@
       "default": null,
       "title": "Affiliations"
     },
+    "body_scan_promoted": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Body Scan Promoted"
+    },
+    "body_scan_requested": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Body Scan Requested"
+    },
+    "body_scan_resolved": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Body Scan Resolved"
+    },
+    "body_scan_with_body": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Body Scan With Body"
+    },
     "budget_usd": {
       "anyOf": [
         {

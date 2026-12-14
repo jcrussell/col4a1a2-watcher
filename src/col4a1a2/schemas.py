@@ -90,8 +90,12 @@ class TriageVerdict(Row):
     clinvar_cited: bool | None = None
     promote: bool | None = None
     # Which evidence kept a paper the model did not: pubtator_snippet, clinvar,
-    # or pubtator_linked_variant (a paper the budget left unasked).
+    # body_scan (its full text names a carrier variant), or
+    # pubtator_linked_variant (a paper the budget left unasked).
     promoted_by: str | None = None
+    # Body sentences or table rows naming a gene beside a variant, for a
+    # rejected open-access paper the body scan read.
+    body_carrier_units: int | None = None
     # The model was not asked, because the run's budget was spent.
     deferred: bool | None = None
 
@@ -420,6 +424,14 @@ class ManifestRow(Row):
     # cited papers a windowed run left out because no date could be found.
     clinvar_terms: list[str] | None = None
     clinvar_undated: int | None = None
+    # The body scan: rejected open-access papers with a PMCID it asked for,
+    # those whose full text arrived, and those it kept.
+    body_scan_requested: int | None = None
+    body_scan_resolved: int | None = None
+    # Of those resolved, texts with a body: a publisher that withholds the
+    # text lets PMC return front matter only, which resolves and says nothing.
+    body_scan_with_body: int | None = None
+    body_scan_promoted: int | None = None
     pubtator_export_requested: int | None = None
     pubtator_export_resolved: int | None = None
     text_affecting: dict[str, float] | None = None

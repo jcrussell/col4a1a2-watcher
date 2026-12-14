@@ -197,9 +197,13 @@ def hit_count(client: PoliteClient, query: str, ttl: float | None = 86400) -> in
     return int(resp.require_ok("Europe PMC hit count").json().get("hitCount", 0))
 
 
-def full_text_xml(client: PoliteClient, pmcid: str) -> bytes | None:
-    """Return JATS XML for an open-access article, or None if unavailable."""
-    resp = client.get(f"{BASE}/{pmcid}/fullTextXML", ttl=None)
+def full_text_xml(client: PoliteClient, pmcid: str, *, cached_only: bool = False) -> bytes | None:
+    """Return JATS XML for an open-access article, or None if unavailable.
+    With `cached_only`, only an answer already on disk, and never a request."""
+    url = f"{BASE}/{pmcid}/fullTextXML"
+    resp = client.peek(url) if cached_only else client.get(url, ttl=None)
+    if resp is None:
+        return None
     if resp.ok and resp.body.strip():
         return resp.body
     log.info("no Europe PMC full text for %s (HTTP %d)", pmcid, resp.status)
