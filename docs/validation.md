@@ -66,6 +66,8 @@ uv run col4a1a2-dev subagents gate --runs <run a> <run b> --min 79
 
 **Decision.** `c2` is the current review. A `c3` should take the de novo definition from the extraction prompt and could drop the `basis` field; at about $15 a full re-review, it waits on the roadmap until more than one record needs it.
 
+**c3 (2026-12-14).** `c3` names the fields at issue in each verdict (`fields_at_issue`) and takes the extraction prompt's de novo definition, including its exception for unconfirmed parentage. `basis` was kept. A draft that dropped it upheld 29 of the 79 records `c2` could not verify on a 30-paper sample; with `basis` restored the same sample gave 29 again, so the shift is the prompt's, not the missing sentence's. 17 of the 29 are one cohort (36973604), whose carriers are named only in a supplementary variant table: `c2` held the quotes, a bare HGVS string and the cohort size, to say too little, and `c3` upholds them from the table row. The draft's rows were discarded and never stored. Against the same two subagent runs, `c3` matches at least one on all 82 gate records, where `c2` matched 79. The same agreement caveat applies.
+
 ## 5. Survey coverage (2026-12-03)
 
 **Question.** Measured against variant tables that other people compiled, how much of the literature does our table hold, and why is the rest missing?

@@ -994,3 +994,27 @@ That leaves 35 papers whose only open copy is outside Europe PMC and PubMed Cent
 The reviewer found no missed variant in any of the four. After the re-read the release has 530 records, 221 published and 184 variants, and 348 papers read in full. The counts earlier in this entry are from before it. The three rejected papers bear the triage out: full text added nothing. So a periodic `papers fetch` is enough to pick up papers that become open, with no separate watcher for open copies. Four other triage-rejected papers published on the same days as those three had their open full texts fetched as a side effect of `--fetch-all-texts`; none was extracted.
 
 Machine-counted from tracked files and Europe PMC's link lists; no paper was re-read by a person. For research use; not clinical advice.
+
+## Review prompt c3: which fields could not be settled (2026-12-14)
+
+**Why.** 248 records were held back as "could not verify", and the c2 verdict says why only in prose, which nothing downstream may parse. A keyword pass over those sentences suggested most were about a count or the inheritance, not the variant. `c3` returns `fields_at_issue`, the fields contradicted or unsettled, from a fixed list (gene, variant, evidence_quote, n_probands, n_families, n_tested, inheritance). It also takes the extraction prompt's de novo definition. The schema has 12 properties, and `col4a1a2-dev probe` accepted it.
+
+**Calibration.** On a 30-paper sample, c3 against c2: 43 records upheld by both, 50 unverifiable under both, 29 moved from unverifiable to upheld, and 5 from upheld to unverifiable. On the 82 gate records (`docs/validation.md`, section 4), c3 matches at least one of the two subagent runs on all 82, where c2 matched 79. A first sample with `basis` dropped was discarded and never stored; it cost $1.94.
+
+**Full run.** Through batches, 812 reviews: no refusals, no failures, no fabricated disputes, and no invented missed variants. 2 disputes grounded and 9 missed variants grounded. Two single-record papers (40208338, 38630472) came back with two verdicts for one record and are marked incomplete; neither record is confident. One non-upheld verdict named no field, and that record fails closed. No upheld verdict named a field.
+
+| | c2 | c3 |
+|---|---|---|
+| Published (confident) records | 221 | 218 |
+| Published variants | 184 | 179 |
+| Unverifiable | 248 | 224 |
+| Attested records (new `attestations` table) | — | 214, in 95 papers |
+| Attested variant keys / not in the variants table | — | 181 / 155 |
+
+14 records left the confident set and 11 joined it. All 14 that left are attested, unsettled only on n_families (8), n_tested (3) or inheritance (3), so no variant left the release. Among attested records, 73 are upheld and held back only for low confidence, and 141 are unverifiable on counts alone. 74 of the 95 attested papers have no confident record.
+
+**A bug it found.** `challenges run --snapshot X` reviewed each paper's newest extraction *within* X, so a paper re-extracted into a later snapshot was reviewed again in its superseded form. 136 of the 812 reviews are of superseded rows, about $5 at batch prices. They are stored, keyed to the text and records they reviewed, and never attach to a current record. `rows.latest_extractions` now picks the newest row first and filters by snapshot after. `extractions show` and `col4a1a2-dev subagents` had the same filter order.
+
+**Spend.** $18.82 for the samples, the gate and the full run, from the response archive.
+
+Machine-reviewed by a second Claude pass; no attested record has been read by a person. For research use; not clinical advice.

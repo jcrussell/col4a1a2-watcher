@@ -65,7 +65,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger("col4a1a2")
 
-CHALLENGE_PROMPT_VERSION = "c2"
+CHALLENGE_PROMPT_VERSION = "c3"
 MAX_CHALLENGE_TOKENS = 32000
 
 # Fields the reviewer needs to judge a record. Dropping the free-text phenotype
@@ -86,9 +86,33 @@ class Verdict(str, Enum):
     unverifiable = "unverifiable"
 
 
+class ReviewedField(str, Enum):
+    """The fields a verdict judges, as the reviewer names the ones at issue.
+
+    Structured so the release can tell a record whose variant is in doubt from
+    one whose variant is plain and only a count is unsettled, without reading
+    `problem`, which is prose.
+    """
+
+    gene = "gene"
+    variant = "variant"
+    evidence_quote = "evidence_quote"
+    n_probands = "n_probands"
+    n_families = "n_families"
+    n_tested = "n_tested"
+    inheritance = "inheritance"
+
+
+# A record whose fields at issue all lie here still attests that the paper
+# reports this variant in its own carriers (`rows.is_attested`).
+COUNT_FIELDS = frozenset({ReviewedField.n_probands, ReviewedField.n_families, ReviewedField.n_tested,
+                          ReviewedField.inheritance})
+
+
 class RecordVerdict(BaseModel):
     record_key: str = Field(description="The record_key given in the input, copied exactly")
     verdict: Verdict = Field(description="upheld if every field is stated in the text; disputed if the text contradicts any field; unverifiable otherwise")
+    fields_at_issue: list[ReviewedField] = Field(default_factory=list, description="Every field that is contradicted or unsettled; empty when upheld")
     problem: str = Field(default="", description="For disputed or unverifiable: which field is wrong or unsettled, and why, in one sentence; empty when upheld")
     basis: str = Field(default="", description="For upheld: where the text states the gene, the variant and the counts, in one sentence; empty otherwise")
     refuting_quote: str = Field(default="", description="A sentence copied verbatim from the paper text that contradicts the record. Required for disputed. It will be string-matched, so copy it exactly and do not paraphrase.")
@@ -112,26 +136,27 @@ SYSTEM = """You are reviewing variant-evidence records that another analyst extr
 
 You are given the paper text and the records. Work only from the text provided.
 
-Judge every record field by field, then give it the worst of its fields' outcomes. These are the fields that matter:
+Judge every record field by field, then give it the worst of its fields' outcomes. These are the fields that matter, under the names fields_at_issue uses:
 - gene: printed in the text, a table, or a figure caption or panel label that names the gene; a deletion or duplication named only by its chromosome band states the gene only if the text says the gene lies within it.
 - variant: the designation appears in the text as the record gives it and names a specific change: an HGVS name, a protein change, genomic coordinates, or a named deletion or duplication. A phrase such as "a COL4A1 mutation" or "a novel missense variant" names no variant, so the field is unsettled.
-- n_probands and n_families, under this database's definitions (below).
+- n_probands, under this database's definitions (below).
+- n_families, likewise.
 - n_tested: stated if the text gives that number as a denominator for the study, or it is 1 for a report of a single patient; unsettled only when the number appears nowhere. It never makes a record disputed.
-- the inheritance counts (de novo confirmed, de novo assumed, inherited, unknown).
-- the evidence quotes: at least one says this variant was found in these individuals, rather than merely mentioning it.
+- inheritance: the four inheritance counts (de novo confirmed, de novo assumed, inherited, unknown).
+- evidence_quote: at least one says this variant was found in these individuals, rather than merely mentioning it.
 
 Each field is either stated (the text says it, or it follows by counting or simple arithmetic from what the text says), contradicted (the text says something incompatible with it), or unsettled (neither). A value that is plausible but not stated is unsettled: a count of 1 is not stated just because a figure or table shows one entry, unless the text makes clear the entries are unrelated individuals; a family count follows from context: 0 is stated for a carrier found by screening a cohort when the text describes no study of that carrier's family, and 1 is stated when the text describes the family or tests a relative (parents tested for a trio count) and for a report of a single patient; otherwise it is unsettled, and a family count alone never makes a record disputed; a count that the text says is in a supplement not given to you is unsettled. A field the record leaves empty or null where the paper is silent is not a fault. Three cases come up often:
 - Inheritance is stated by the paper's own words or by the shorthand papers in this field use for it: trio sequencing, "absent in both parents", an ACMG PS2 code, a segregation column such as m or p, or a named carrier parent of the proband. Where the paper does not say how a proband got the variant, a count under unknown is stated and any other route is unsettled: abstain rather than infer beyond what the paper says.
-- De novo is confirmed only when the paper or its shorthand says both parents were tested; otherwise a de novo call is de novo assumed, so a record counting it as confirmed has that count unsettled.
+- De novo is confirmed only when the paper or its shorthand says both parents were tested and found negative and parentage was not disputed. A de novo call without parental testing is de novo assumed, and so is one the paper qualifies: parentage or paternity not confirmed, or a variant called only "possibly", "probably" or "presumably" de novo. A record counting such a call as assumed has it stated; one counting it as confirmed has that count unsettled.
 - When the paper never says which carrier is the proband and the route depends on it (a parent and a child both carry it), inheritance is unsettled.
 - An evidence quote that is missing, garbled or not in the text leaves the evidence-quote field unsettled. It does not contradict the record, so it never makes a record disputed.
 
-Then return exactly one verdict per record, copying its record_key exactly:
+Then return exactly one verdict per record, copying its record_key exactly, and list in fields_at_issue every field that is contradicted or unsettled, by the names above:
 - "disputed" if any field is contradicted. You MUST quote the sentence that contradicts it, copied verbatim from the text. The quote is string-matched against the text, so a paraphrase or a reconstruction counts as no quote at all, and a disputed verdict without a matching quote is discarded and counted against you. Say in problem which field is wrong and what it should be.
 - "unverifiable" if no field is contradicted but any field is unsettled. Say in problem which field is unsettled and why. Use this freely; it is not a failure.
-- "upheld" only if every field is stated. Say in basis, in one sentence, where the text states the gene, the variant and the counts (for example "Table 2 row 3 and the sentence beginning 'Patient 4 carried'").
+- "upheld" only if every field is stated, with fields_at_issue empty. Say in basis, in one sentence, where the text states the gene, the variant and the counts (for example "Table 2 row 3 and the sentence beginning 'Patient 4 carried'").
 
-Every verdict needs its sentence: basis for upheld, problem otherwise. Judge each record on its own; do not give records a default verdict and then pick out exceptions.
+Every verdict needs its sentence: basis for upheld, problem otherwise; and a disputed or unverifiable verdict also names every field at issue in fields_at_issue. Judge each record on its own; do not give records a default verdict and then pick out exceptions.
 
 Do not dispute a record because you would have phrased it differently or because you would have chosen a different variant_type. The variant_type values are coarse: deletion_cnv covers every copy-number change or larger rearrangement, gains such as duplications and triplications included. Dispute it when the text says something incompatible with it.
 

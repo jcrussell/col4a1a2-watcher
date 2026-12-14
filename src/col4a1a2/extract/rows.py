@@ -12,7 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from col4a1a2 import jsonl
-from col4a1a2.extract.challenge import CHALLENGE_PROMPT_VERSION, records_digest, slim_records
+from col4a1a2.extract.challenge import CHALLENGE_PROMPT_VERSION, COUNT_FIELDS, records_digest, slim_records
 from col4a1a2.extract.prompt import PROMPT_VERSION
 
 
@@ -23,16 +23,20 @@ def is_current_extraction(row: dict, model: str) -> bool:
 
 
 def latest_extractions(path: Path, model: str, *, snapshot: str | None = None) -> list[dict]:
-    """One current row per PMID, the newest by `written_at`, optionally from one snapshot.
+    """One current row per PMID, the newest by `written_at`; with `snapshot`, only
+    those whose newest row came from that snapshot.
 
     A paper re-extracted after its text grew, or re-run with `--no-llm-cache`,
-    has more than one row; readers want the newest current result.
+    has more than one row; readers want the newest current result. The
+    snapshot filter applies after the newest is chosen: applied before, it
+    hands back a row a later snapshot has superseded, and `challenges run`
+    reviewed 136 such rows on 2026-12-14 (`docs/measurements.md`).
     """
     by_pmid: dict[str, dict] = {}
     for r in sorted(jsonl.read(path), key=lambda r: r.get("written_at", "")):
-        if is_current_extraction(r, model) and (snapshot is None or r.get("snapshot") == snapshot):
+        if is_current_extraction(r, model):
             by_pmid[r["pmid"]] = r
-    return list(by_pmid.values())
+    return [r for r in by_pmid.values() if snapshot is None or r.get("snapshot") == snapshot]
 
 
 def review_records(row: dict) -> list[dict]:
@@ -151,3 +155,31 @@ def blockers(verdict: str, flags: list[str]) -> set[str]:
 def is_confident(verdict: str, flags: list[str]) -> bool:
     """Upheld by the checked review and nothing flags it: what `release build` releases by default."""
     return not blockers(verdict, flags)
+
+
+def fields_at_issue(key: str, challenge: dict | None) -> list[str]:
+    """The fields the reviewer named as contradicted or unsettled for one record, as it named them."""
+    for v in ((challenge or {}).get("challenge") or {}).get("verdicts") or []:
+        if v.get("record_key") == key:
+            return list(v.get("fields_at_issue") or [])
+    return []
+
+
+# Flags that leave a record's identity intact: the extractor's own low
+# confidence, when the reviewer found the variant itself plainly stated.
+ATTESTABLE_FLAGS = frozenset({"low-confidence"})
+
+
+def is_attested(verdict: str, flags: list[str], fields: list[str]) -> bool:
+    """Not confident, but the paper plainly reports this variant in its own carriers.
+
+    Upheld records held back only by low confidence qualify, and so do
+    unverifiable ones whose every field at issue is a count or the inheritance
+    (`challenge.COUNT_FIELDS`). An unverifiable verdict naming no field fails
+    closed: nothing says the variant was not the problem.
+    """
+    if is_confident(verdict, flags) or set(flags) - ATTESTABLE_FLAGS:
+        return False
+    if verdict == "upheld":
+        return True
+    return verdict == "unverifiable" and bool(fields) and set(fields) <= {f.value for f in COUNT_FIELDS}

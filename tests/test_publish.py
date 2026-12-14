@@ -13,11 +13,12 @@ from col4a1a2.extract.rows import records_digest_for
 from col4a1a2.ledger import Ledger
 
 
-def _challenge(row, verdicts, *, disputed=(), digest=None):
+def _challenge(row, verdicts, *, disputed=(), digest=None, fields=None):
     return make_challenge_row(
         row["pmid"], text_sha256=row["text_sha256"], records_digest=digest or records_digest_for(row),
         challenge={"pmid": row["pmid"], "duplicate_record_keys": [], "missed_variants": [], "notes": "",
-                   "verdicts": [{"record_key": k, "verdict": v, "problem": f"problem with {k}"}
+                   "verdicts": [{"record_key": k, "verdict": v, "problem": f"problem with {k}",
+                                 "fields_at_issue": (fields or {}).get(k, [])}
                                 for k, v in verdicts.items()]},
         report={"pmid": row["pmid"], "disputed": list(disputed), "fabricated": [], "duplicates": []})
 
@@ -66,6 +67,26 @@ def test_the_default_release_is_confident_records_only(world):
     assert "1 of 5 extracted records" in rel.selection()
 
 
+def test_attestations_hold_records_whose_variant_is_plain_and_only_counts_are_unsettled(world):
+    st, keys = world
+    rel = publish.gather(st)
+    assert [a["record_key"] for a in rel.attestations] == [keys[2]], \
+        "upheld but low confidence is attested; unverifiable naming no field fails closed"
+    assert rel.attestations[0]["review_flags"] == "low-confidence" and rel.attestations[0]["unsettled"] == ""
+    assert not {"n_probands", "inh_unknown"} & set(rel.attestations[0]), "an attestation carries no counts"
+
+    row = jsonl.read(st.extractions)[0]
+    verdicts = {keys[0]: "upheld", keys[1]: "unverifiable", keys[2]: "upheld", keys[3]: "unverifiable"}
+    jsonl.append(st.curated_dir / "challenges.jsonl", _challenge(
+        row, verdicts, fields={keys[1]: ["n_families", "inheritance"], keys[3]: ["variant", "n_probands"]}))
+    rel = publish.gather(st)
+    by = {a["record_key"]: a for a in rel.attestations}
+    assert set(by) == {keys[1], keys[2]}, "a variant at issue is never attested"
+    assert by[keys[1]]["unsettled"] == "inheritance, n_families"
+    assert [e["record_key"] for e in rel.evidence] == [keys[0]], "the confident set is unchanged"
+    assert "No person has read them" in rel.attestations_note()
+
+
 def test_all_releases_everything_with_the_reasons(world):
     st, _keys = world
     rel = publish.gather(st, include_all=True)
@@ -97,7 +118,7 @@ def test_the_release_validates_round_trips_and_is_byte_identical(world, tmp_path
     for p in sorted(out1.rglob("*")):
         if p.is_file():
             assert p.read_bytes() == (out2 / p.relative_to(out1)).read_bytes(), f"{p.name} differs between runs"
-    for name in ("evidence.jsonl", "literature.jsonl"):
+    for name in ("evidence.jsonl", "attestations.jsonl", "literature.jsonl"):
         for r in jsonl.read(out1 / "data" / name):
             schemas.validate(out1 / "data" / name, r)
     rows = list(csv.DictReader((out1 / "data" / "evidence.csv").open()))

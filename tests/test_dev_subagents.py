@@ -104,8 +104,7 @@ def test_the_gate_needs_the_minimum_and_every_record_reviewed(tmp_path):
 
     run = tmp_path / "run"
     run.mkdir()
-    ch = PaperChallenge(pmid="1", verdicts=[RecordVerdict(record_key="1:0:ab", verdict=Verdict.upheld,
-                                                          basis="Stated in Table 1.")])
+    ch = PaperChallenge(pmid="1", verdicts=[RecordVerdict(record_key="1:0:ab", verdict=Verdict.upheld)])
     (run / "1.json").write_text(ch.model_dump_json())
     assert subagents.run_verdicts(run) == {"1:0:ab": "upheld"}
     work = tmp_path / "work"

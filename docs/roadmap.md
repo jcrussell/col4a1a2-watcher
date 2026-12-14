@@ -12,11 +12,11 @@ In place:
 
 - Rate-limited, cached HTTP client; time-sliced Europe PMC discovery, PubTator 3, ClinVar citations and NCBI sources; JATS to text; supplementary files, archives inside them and tables published as images parsed or transcribed.
 - Haiku triage gate, cached by prompt version and model, with a keyword fallback for offline runs.
-- Extraction (prompt v1), quote grounding with computed provenance, deterministic checks, adversarial review (prompt c2, a field-by-field rubric calibrated against subagent runs), and the flags that hold a record back. Extraction and review go through the Message Batches API.
+- Extraction (prompt v1), quote grounding with computed provenance, deterministic checks, adversarial review (prompt c3, a field-by-field rubric calibrated against subagent runs, naming the fields it could not settle), and the flags that hold a record back. Extraction and review go through the Message Batches API.
 - Every raw Claude response archived; schema-validated files throughout; the ledger as denominator; `col4a1a2 check` in the pre-commit hook. Tests run offline.
 - The open-access corpus triaged, extracted and challenged; closed-access candidates triaged on title and abstract. Numbers in `docs/measurements.md`.
 
-- `release build`: confident evidence and the literature table as CSV, JSON Lines and a datapackage, plus a static site, built and deployed by CI from tracked files.
+- `release build`: confident evidence, attested variants (plainly stated, counts unsettled) and the literature table as CSV, JSON Lines and a datapackage, plus a static site, built and deployed by CI from tracked files.
 
 - The Pipeline page: every filter with this release's counts, yields per triage branch and per read type (`data/funnel.json`, which also carries examples chosen by rule); and where the papers come from, by first author's country (`data/geography.json`).
 
@@ -46,7 +46,6 @@ Not yet: enough labels to state precision, the deduplication signals that would 
 - **Some supplements and figures stay out of reach**: supplements the publisher hosts and PMC does not, bundles the Europe PMC endpoint fails to deliver (most requests; successes are kept and reused), author-manuscript bundles that are not ZIPs, and scanned PDFs (detected and recorded, never guessed at). Figures are transcribed only for papers whose text does not already name its variants, and a figure-sourced record is never confident.
 - **Discovery is bounded by wording.** Papers that name neither gene nor disease in title, abstract or index fields, and that no ClinVar record cites, are not found. The audit against reference sets found 52 relevant papers its query of the time missed for their wording, most of them cohorts naming our genes only in a table; four query changes target them (`docs/validation.md`, section 1), but whether each of the 52 is now found was not re-measured, and papers worded in ways no reference set covers are unmeasured. Triage cannot keep a paper whose abstract hides the gene unless PubTator's snippet or ClinVar vouches for it, so an estimated 25 to 55 relevant open-access papers remain rejected.
 - **No stated precision yet.** Record labeling needs a specialist reader of the field's shorthand; recall reading continues (`docs/validation.md`, section 6).
-- **Review prompt c3**, which would take the de novo definition from the extraction prompt and drop the `basis` field, which costs output and is never used; it waits until more than one record needs it (`docs/validation.md`, section 4).
 - **`missed_variants` needs a relevance filter** before its count can be read as recall: common SNPs from association sections ground correctly but should never be records.
 - **`variant_type` has no class for a copy-number gain**; `derive.py` flags gains typed `deletion_cnv`, and the fix waits for a prompt revision that is worth re-extracting for.
 - **Deduplication reports ranges, not verdicts.** The variants table brackets overlap between papers; the signals that would narrow a range (allele frequency, author and centre overlap, resolved prior-report claims) are designed in `docs/methods.md` and not built.

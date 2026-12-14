@@ -66,3 +66,40 @@ def test_reviewer_verdict_agrees_with_challenge_check():
         | {k: "unverifiable" for k in rep.unverifiable} | {k: "dispute not grounded" for k, _ in rep.fabricated}
     for k in keys:
         assert reviewer_verdict(k, stored) == expected.get(k, "not reviewed"), k
+
+
+def test_attested_means_the_variant_is_plain_and_only_counts_are_at_issue():
+    from col4a1a2.extract.rows import is_attested
+
+    assert not is_attested("upheld", [], []), "a confident record is not also attested"
+    assert is_attested("upheld", ["low-confidence"], [])
+    assert is_attested("unverifiable", [], ["n_probands", "inheritance"])
+    assert is_attested("unverifiable", ["low-confidence"], ["n_tested"])
+    assert not is_attested("unverifiable", [], []), "no field named fails closed"
+    for f in ("variant", "gene", "evidence_quote"):
+        assert not is_attested("unverifiable", [], ["n_probands", f]), f
+    for flag in ("figure-sourced", "ungrounded-quote", "duplicate", "title_only", "person-rejected"):
+        assert not is_attested("upheld", [flag], []), flag
+    for verdict in ("disputed", "dispute not grounded", "not reviewed"):
+        assert not is_attested(verdict, [], ["n_probands"]), verdict
+
+
+def test_every_reviewed_field_is_in_the_prompt_and_counts_are_a_subset():
+    from col4a1a2.extract.challenge import COUNT_FIELDS, SYSTEM, ReviewedField
+
+    assert COUNT_FIELDS < set(ReviewedField)
+    for f in ReviewedField:
+        assert f"\n- {f.value}:" in SYSTEM or f"\n- {f.value}," in SYSTEM, f"{f.value} is not named in the prompt"
+
+
+def test_a_snapshot_filter_never_returns_a_superseded_row(tmp_path):
+    st = make_settings()
+    cur = {"prompt_version": PROMPT_VERSION, "requested_model": st.extract_model, "extraction": {"variants": []}}
+    p = tmp_path / "extractions.jsonl"
+    p.write_text("\n".join(json.dumps(r) for r in [
+        {**cur, "pmid": "1", "text_sha256": "a", "written_at": "1", "snapshot": "old"},
+        {**cur, "pmid": "1", "text_sha256": "b", "written_at": "2", "snapshot": "new"},
+        {**cur, "pmid": "2", "text_sha256": "c", "written_at": "1", "snapshot": "old"},
+    ]) + "\n")
+    assert [r["pmid"] for r in latest_extractions(p, st.extract_model, snapshot="old")] == ["2"]
+    assert [r["text_sha256"] for r in latest_extractions(p, st.extract_model, snapshot="new")] == ["b"]

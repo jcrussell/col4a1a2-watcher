@@ -77,6 +77,8 @@ def body(rel, data: Path) -> str:
         '<dl class="which">'
         '<dt><a href="#variants">variants</a></dt><dd>How much has been published about a variant? Start here.</dd>'
         '<dt><a href="#evidence">evidence</a></dt><dd>What exactly did a paper say?</dd>'
+        '<dt><a href="#attestations">attestations</a></dt><dd>Which other papers report a variant, where the '
+        'counts could not be checked?</dd>'
         '<dt><a href="#literature">literature</a></dt><dd>Which papers were looked at, read or not?</dd></dl>',
         '<p>Each comes as CSV and as JSON Lines with the same rows; see <a href="#formats">formats</a>.</p>'))
 
@@ -120,6 +122,21 @@ def body(rel, data: Path) -> str:
                 ("Key", "record_key")])
         + _files(data, "evidence"),
         _columns(schemas.EvidenceRow)))
+
+    parts.append(_section(
+        "attestations", "attestations: variants reported where the counts could not be checked",
+        f"<p>{escape(rel.attestations_note())}</p>"
+        "<h3>Read before using</h3>"
+        + _list([("Each row says only that the paper reports this variant in carriers of its own; "
+                  "<code>unsettled</code> names what the review could not settle, which is why no counts are "
+                  "given."),
+                 ("A variant here may also be in the variants table, from another paper whose counts were "
+                  "checked. Join on <code>protein_key</code>, or <code>variant_key</code> when it is empty."),
+                 "<code>review_flags</code> is <code>low-confidence</code> where the extraction itself was unsure."]),
+        _facts([("Rows", f"{len(rel.attestations)}, from {len({e['pmid'] for e in rel.attestations})} papers"),
+                ("Key", "record_key")])
+        + _files(data, "attestations"),
+        _columns(schemas.AttestationRow)))
 
     earlier = next(p["n"] for bd in rel.funnel["breakdowns"] if bd["id"] == "extraction"
                    for p in bd["parts"] if p["id"] == "earlier_rule")

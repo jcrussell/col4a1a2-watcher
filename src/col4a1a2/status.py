@@ -24,6 +24,12 @@ def _blockers(e: dict) -> set[str]:
     return rows_mod.blockers(e["reviewer_verdict"], [f for f in e["review_flags"].split(", ") if f])
 
 
+def _tier(rows: list[dict], verdict: str | None) -> list[int]:
+    sel = [r for r in rows if verdict is None or r["reviewer_verdict"] == verdict]
+    return [len(sel), len({r["pmid"] for r in sel}),
+            len({r["protein_key"] or r["variant_key"] for r in sel if r["variant_key"]})]
+
+
 def tables(st: Settings) -> dict[str, Table]:
     s = Ledger(st.curated_dir / "ledger.jsonl").summary()
     rel = publish.gather(st, include_all=True)
@@ -35,6 +41,7 @@ def tables(st: Settings) -> dict[str, Table]:
         ["candidates", s["identities"]], ["kept by the gate", s["kept_by_gate"]],
         ["kept but not extracted", s["kept_not_extracted"]], ["with records", s["with_records"]],
         ["with confident records", len({e["pmid"] for e in conf})],
+        ["with attested records only", len({a["pmid"] for a in rel.attestations} - {e["pmid"] for e in conf})],
         ["needing review", s["needs_review"]], ["wedged", s["wedged"]]])
     out["stage"] = (["stage", "papers"], sorted([k, v] for k, v in s["by_stage"].items()))
     out["disposition"] = (["disposition", "papers"], sorted([k, v] for k, v in s["by_disposition"].items()))
@@ -54,6 +61,11 @@ def tables(st: Settings) -> dict[str, Table]:
          sum(1 for e in conf if e["reviewer_verdict"] == v)] for v in verdicts])
 
     out["held back"] = (["reason", "records", "sole reason"], [list(t) for t in funnel.held_back(rel.reviews)])
+    # Held back, but the variant is plainly stated (`rows.is_attested`): the attestations table.
+    out["attested"] = (["attested", "records", "papers", "variants"], [
+        ["upheld, low confidence", *_tier(rel.attestations, "upheld")],
+        ["counts unsettled", *_tier(rel.attestations, "unverifiable")],
+        ["all", *_tier(rel.attestations, None)]])
 
     labels: dict[str, list[int]] = {}
     for i, name in enumerate((st.extractions, st.curated_dir / "challenges.jsonl")):

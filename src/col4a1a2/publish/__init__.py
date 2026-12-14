@@ -46,6 +46,7 @@ DESCRIPTION = ("Published COL4A1 and COL4A2 variants and their carriers, machine
                "with every fact tied to a paper and a verbatim quote.")
 EVIDENCE_COLUMNS = list(schemas.EvidenceRow.model_fields)
 LITERATURE_COLUMNS = list(schemas.LiteratureRow.model_fields)
+ATTESTATION_COLUMNS = list(schemas.AttestationRow.model_fields)
 VARIANT_COLUMNS = list(schemas.VariantRow.model_fields)
 
 
@@ -66,6 +67,10 @@ class Release:
     reads: dict[str, str] = field(default_factory=dict)
     funnel: dict = field(default_factory=dict)
     geography: dict = field(default_factory=dict)
+    # Records not confident whose variant the review found plainly stated
+    # (`extract.rows.is_attested`), without their counts.
+    attestations: list[dict] = field(default_factory=list)
+    n_attestations_checked: int = 0
 
     def selection(self) -> str:
         if self.include_all:
@@ -73,6 +78,14 @@ class Release:
                     "disputed, could not verify, or that carry a flag; see the status columns.")
         return (f"{len(self.evidence)} of {self.n_extracted} extracted records, those an adversarial review upheld, "
                 "with every quote found in the paper and no flag against them.")
+
+    def attestations_note(self) -> str:
+        n = len(self.attestations)
+        return (f"{n:,} more {'record' if n == 1 else 'records'} whose variant the review found plainly stated "
+                "in the paper's own carriers, but whose counts or inheritance it could not settle; no counts are "
+                "given, and none enters the variants table. "
+                + (f"The developer, who is not a specialist, has read {self.n_attestations_checked} of them against "
+                   "their papers." if self.n_attestations_checked else "No person has read them against their papers."))
 
     def unkeyed(self) -> int:
         return sum(1 for e in self.evidence if not variants_mod.group_key(e))
@@ -126,6 +139,7 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
     judgments = _judgments(st)
 
     evidence: list[dict] = []
+    attestations: list[dict] = []
     verdicts: dict[str, int] = {}
     reviews: list[dict] = []
     reads: dict[str, str] = {}
@@ -147,6 +161,19 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
                                                     judgment=judgments.get(key))
             verdicts[verdict] = verdicts.get(verdict, 0) + 1
             reviews.append({"pmid": r["pmid"], "verdict": verdict, "flags": flags})
+            fields = rows_mod.fields_at_issue(key, challenge)
+            if rows_mod.is_attested(verdict, flags, fields):
+                attestations.append(_blank_strings({
+                    **{f: v.get(f) for f in ATTESTATION_COLUMNS if f in v},
+                    "record_key": key, "pmid": r["pmid"], "pmcid": r.get("pmcid"), "doi": meta.get("doi"),
+                    "paper_type": r["extraction"].get("paper_type"),
+                    "citation": meta.get("citation"), "year": (meta.get("first_pub_date") or "")[:4],
+                    "abstract_only": facts.get("abstract_only"), "reviewer_verdict": verdict,
+                    "unsettled": ", ".join(sorted(fields)), "review_flags": ", ".join(flags),
+                    "extracted_by": r.get("model"), "prompt_version": r["prompt_version"],
+                    "extracted_at": r["written_at"],
+                    **{k: c for k, c in normalize.link(v, answers, build).items() if k in ATTESTATION_COLUMNS},
+                }, schemas.AttestationRow))
             if not include_all and not rows_mod.is_confident(verdict, flags):
                 continue
             row = {f: v.get(f) for f in EVIDENCE_COLUMNS if f in v}
@@ -173,6 +200,7 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
         pos = variants_mod.protein_position(e["protein_key"] or e["variant_key"]) if e["variant_key"] else None
         return (e["gene"], pos is None, pos or 0, e["variant_key"], e["as_written"].lower(), e["pmid"], e["record_key"])
     evidence.sort(key=along)
+    attestations.sort(key=along)
 
     released: dict[str, int] = {}
     for e in evidence:
@@ -189,7 +217,8 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
     rel = Release(evidence=evidence, variants=variants_mod.roll_up(evidence), literature=literature,
                   data_as_of=max(stamps, default="")[:10], include_all=include_all, n_extracted=n_extracted,
                   n_spot_checked=sum(judgments.get(e["record_key"]) == "ok" for e in evidence), verdicts=verdicts,
-                  reviews=reviews, reads=reads)
+                  reviews=reviews, reads=reads, attestations=attestations,
+                  n_attestations_checked=sum(judgments.get(a["record_key"]) == "ok" for a in attestations))
     sets = funnel_mod.paper_sets(fold, rel)
     rel.funnel = funnel_mod.build(fold, texts, rel, sets)
     rel.geography = geography_mod.build(sets, rel, countries)
@@ -263,6 +292,8 @@ def datapackage(rel: Release) -> dict:
                        "description": f"{rel.selection()} {rel.notice()}"},
                       {**resource("variants", schemas.VariantRow, len(rel.variants)),
                        "description": f"{schemas.VariantRow.__doc__.strip()} {rel.variants_note()} {rel.notice()}"},
+                      {**resource("attestations", schemas.AttestationRow, len(rel.attestations)),
+                       "description": f"{rel.attestations_note()} {rel.notice()}"},
                       resource("literature", schemas.LiteratureRow, len(rel.literature)),
                       document("funnel", schemas.FunnelDoc), document("geography", schemas.GeographyDoc)],
     }
@@ -283,6 +314,7 @@ def readme(rel: Release) -> str:
         "",
         "evidence.csv / evidence.jsonl: " + rel.selection(),
         "variants.csv / variants.jsonl: " + rel.variants_note(),
+        "attestations.csv / attestations.jsonl: " + rel.attestations_note(),
         "literature.csv / literature.jsonl: every paper considered and what became of it.",
         "funnel.json: every stage of the pipeline as counts, from the papers found to the dataset.",
         "geography.json: papers by the first author's country. " + geography_mod.ACCURACY,
@@ -431,6 +463,7 @@ def write(rel: Release, out: Path) -> list[Path]:
     written = []
     for name, rows, cols in (("evidence", rel.evidence, EVIDENCE_COLUMNS),
                              ("variants", rel.variants, VARIANT_COLUMNS),
+                             ("attestations", rel.attestations, ATTESTATION_COLUMNS),
                              ("literature", rel.literature, LITERATURE_COLUMNS)):
         jsonl.write(data / f"{name}.jsonl", rows)
         jsonl.write_table(data / f"{name}.csv", cols, rows)

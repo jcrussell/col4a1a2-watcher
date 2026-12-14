@@ -924,6 +924,44 @@ class EvidenceRow(Row):
     extracted_at: str = Field(description="When the record was extracted (UTC)")
 
 
+class AttestationRow(Row):
+    """A variant a paper reports in its own carriers, where the review found the variant plainly stated but
+    could not settle a count or the inheritance; it carries no counts, so nothing here enters the variants
+    table's proband ranges."""
+
+    record_key: str = Field(description="Stable key: PMID, position in the paper's records, and a short content hash")
+    pmid: str = Field(description="PubMed ID of the paper the record comes from")
+    pmcid: str = Field(description="PubMed Central ID of the paper, if it has one")
+    doi: str = Field(description="DOI of the paper, if known")
+    citation: str = Field(description="Short citation: first author, journal, year, PMID, DOI")
+    year: str = Field(description="Year of first publication")
+    paper_type: str = Field(description="case_report, case_series, cohort, review, functional or other, as "
+                                        "assigned at extraction")
+    gene: str = Field(description="COL4A1 or COL4A2")
+    as_written: str = Field(description="The variant exactly as the paper writes it")
+    hgvs_c: str = Field(description="Coding-DNA HGVS if the paper gives it or it is unambiguous; empty if not")
+    hgvs_p: str = Field(description="Protein HGVS if the paper gives it; empty if not")
+    variant_type: str = Field(description="As in the evidence table")
+    variant_key: str = Field(description="As in the evidence table: one spelling per variant, from Ensembl VEP")
+    key_level: str = Field(description="coding, protein or none, as in the evidence table")
+    protein_key: str = Field(description="Protein HGVS on the reference protein, as VEP translates it")
+    grch38: str = Field(description="GRCh38 chromosome:position:reference/alternate on the forward strand")
+    normalization_flags: str = Field(description="As in the evidence table")
+    evidence_quotes: list[str] = Field(description="Verbatim sentences from the paper supporting the record; "
+                                                   "joined with ' | ' in the CSV. Excerpts under the article's "
+                                                   "copyright, not CC BY")
+    abstract_only: bool | None = Field(description="The record was read from the paper's title and abstract alone; "
+                                                   "empty if not recorded")
+    reviewer_verdict: str = Field(description="upheld (only low confidence at extraction held it back) or "
+                                              "unverifiable")
+    unsettled: str = Field(description="The fields the review could not settle from the text, comma-separated: "
+                                       "n_probands, n_families, n_tested, inheritance; why counts are not given")
+    review_flags: str = Field(description="low-confidence, or empty")
+    extracted_by: str = Field(description="The model that extracted the record")
+    prompt_version: str = Field(description="Version of the extraction prompt")
+    extracted_at: str = Field(description="When the record was extracted (UTC)")
+
+
 # Below this, `n_tested` describes a clinical series; at or above it, a
 # population screen. 187 of 435 probands came from 5 such records in the first
 # full run (`docs/measurements.md`). Here, beside the column it defines, rather
@@ -1193,6 +1231,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "manifest.json": ManifestRow,
     "normalized.jsonl": NormalizedRow,
     "evidence.jsonl": EvidenceRow,
+    "attestations.jsonl": AttestationRow,
     "variants.jsonl": VariantRow,
     "literature.jsonl": LiteratureRow,
     "datapackage.json": DataPackage,

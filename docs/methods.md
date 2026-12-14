@@ -170,6 +170,8 @@ The review prompt and its version (`CHALLENGE_PROMPT_VERSION`) are in `extract/c
 
 A record is **confident**, and released by default, when the review upheld it, every quote grounded, and nothing flags it: not low confidence, not resting only on a figure transcription, not a duplicate, not read from a title alone, and not rejected by a person who read the paper (`extract.rows.is_confident`).
 
+A record is **attested** when it is not confident but its variant is plainly stated: the review upheld it and only the extractor's low confidence holds it back, or the review could not verify it and every field it names as unsettled (`fields_at_issue`, review prompt c3) is a count or the inheritance. Attested records go to their own table, `attestations`, with no counts, so they say only that a paper reports the variant in carriers of its own and never enter the variants table's proband ranges (`extract.rows.is_attested`). A record whose unsettled fields include the gene, the variant or the evidence quote is neither, and so is an unverifiable verdict that names no field.
+
 Nothing the reviewer proposes is applied. Count corrections are named
 `proposed_*`, and `extractions.jsonl` is never rewritten. A person's check
 is the labels, below.
