@@ -1052,3 +1052,20 @@ Machine-counted from the snapshot manifests; no promoted paper has been read by 
 Of the 214 partial records, 73 are upheld with low confidence and keep their counts. 141 leave fields empty: n_families 52, n_probands 30, inheritance 26, n_tested 23, and two fields at once 10. A variant's proband and family ranges skip the papers it cannot count. `n_papers_uncounted` says how many were skipped and the site shows the range as "at least". A variant with no settled proband count in any paper is `variant_only`.
 
 Machine-reviewed by a second Claude pass; the developer, who is not a specialist, has read 43 of the 432 released records against their papers. For research use; not clinical advice.
+
+## What the body scan and PMC on AWS added (2026-12-14)
+
+**Body scan.** All 36 promoted papers were extracted and reviewed. 18 reported at least one carrier: a precision of 50% by paper, against the rough 40% guessed from the matching sentences. The other 18 named the gene beside someone else's variant, mostly in gene-panel tables. The 24 records were 15 upheld and 9 unverifiable, none disputed. 23 are released (12 complete, 11 partial), from 18 papers none of which had been in the release.
+
+**PMC on AWS.** Of the 104 extracted full-text papers with no supplement bundle, 79 have nothing on AWS either (Europe PMC's "not a zip archive" mostly meant no supplements), 7 have only images, and 18 have data files. Three of those 18 hold only files past the 8 MB cap. Five more were found only by PubTator, whose search no longer returns them in a one-day window, so the windowed re-fetch used for re-reads cannot reach them; they wait for a way to re-fetch a paper by PMID. The remaining 10 were re-fetched into snapshots 2026-12-14-s3-01 to -15, with supplements from AWS (6 to 33 files each), and re-extracted. Only one gained a record: 38321573, one partial record. The rest are cohort, sequencing-method and population studies whose supplements list no COL4A1 or COL4A2 carrier.
+
+| | after the completeness change | now |
+|---|---|---|
+| Records extracted | 530 | 554 |
+| Released records | 432 (218 complete, 214 partial) | 455 (230 complete, 225 partial) |
+| Papers with a released record | 194 | 212 |
+| Variants | 334 | 347 (157 complete, 168 partial, 22 variant only) |
+
+**Spend.** Extraction $1.70 for the 37 papers kept in the body-scan windows and $0.91 for the 10 re-reads; review $1.97 through batches. With the c3 review, this session spent about $23.40.
+
+Machine-extracted and machine-reviewed; no new record has been read by a person. For research use; not clinical advice.
