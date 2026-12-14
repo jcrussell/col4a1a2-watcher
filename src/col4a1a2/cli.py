@@ -697,6 +697,10 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
         "discovery_slices": len(todo) + len(sealed),
         "discovery_slices_sealed": len(sealed),
         "supplement_files_parsed": n_sup_files,
+        "supplement_bundles_by_source": dict(sorted(Counter(
+            (r.get("supplement_bundle") or {}).get("source") or "europepmc" for r in rows
+            if (r.get("supplement_bundle") or {}).get("status") == 200
+            and not (r.get("supplement_bundle") or {}).get("skip_reason")).items())),
         "figures_transcribed": n_fig_read,
         "figure_vision_calls": vision_usage["calls"],
         "figure_vision_tokens": {"input": vision_usage["input"], "output": vision_usage["output"]},

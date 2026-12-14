@@ -258,6 +258,11 @@
           "title": "Skip Reason",
           "type": "string"
         },
+        "source": {
+          "default": "",
+          "title": "Source",
+          "type": "string"
+        },
         "status": {
           "default": 0,
           "title": "Status",

@@ -273,6 +273,9 @@ def datapackage(rel: Release) -> dict:
         "description": f"{rel.notice()} {rel.selection()}",
         "licenses": [{**LICENSE, "description": licence_notice()}],
         "sources": [{"title": "Europe PMC", "path": "https://europepmc.org"},
+                    {"title": "NIH NLM NCBI PubMed Central (PMC), for full texts and, through the PMC Article "
+                              "Datasets on AWS, supplementary files Europe PMC could not serve",
+                     "path": "https://registry.opendata.aws/ncbi-pmc"},
                     {"title": "PubTator 3", "path": "https://www.ncbi.nlm.nih.gov/research/pubtator3/"},
                     {"title": "ClinVar, for papers its COL4A1/COL4A2 records cite",
                      "path": "https://www.ncbi.nlm.nih.gov/clinvar/"},

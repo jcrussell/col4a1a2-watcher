@@ -91,6 +91,8 @@ terms = ['COL4A1[gene] AND "single gene"[prop]', 'COL4A2[gene] AND "single gene"
 "eutils.ncbi.nlm.nih.gov" = 2
 "www.ncbi.nlm.nih.gov" = 2
 "ftp.ncbi.nlm.nih.gov" = 1
+# PMC Article Datasets on AWS: the supplement fallback, one listing and a few files per paper.
+"pmc-oa-opendata.s3.amazonaws.com" = 2
 "rest.ensembl.org" = 5
 "gnomad.broadinstitute.org" = 0.15
 

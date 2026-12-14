@@ -39,6 +39,7 @@ EXPECTED_RATE_KEYS = {
     "eutils.ncbi.nlm.nih.gov",
     "www.ncbi.nlm.nih.gov",
     "ftp.ncbi.nlm.nih.gov",
+    "pmc-oa-opendata.s3.amazonaws.com",
     "rest.ensembl.org",
     "gnomad.broadinstitute.org",
 }

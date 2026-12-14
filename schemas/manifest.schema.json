@@ -458,6 +458,21 @@
       "default": null,
       "title": "Snapshot"
     },
+    "supplement_bundles_by_source": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Supplement Bundles By Source"
+    },
     "supplement_files_parsed": {
       "anyOf": [
         {

@@ -1,8 +1,14 @@
-"""Supplementary-file and figure-image bundles from Europe PMC.
+"""Supplementary-file and figure-image bundles: PMC's own copy on AWS, else Europe PMC's ZIP.
 
-One request per paper returns a ZIP holding both the article's supplementary
-files and its figure image renditions, so a single polite call to a host we
-already rate-limit gets everything. Publisher sites are never contacted.
+The PMC Article Datasets on AWS (`sources.pmc_s3`) come first. One listing
+request names the files and their sizes, the files are static, and on
+2026-12-14 they held every supplementary data file of 289 of the 290 Europe PMC
+bundles on disk (the 290th paper is not on AWS at all), plus 13 the bundles
+lacked; the only images missing were GIF thumbnails and inline equations. A
+paper with nothing there falls back to Europe PMC's bundle: one request
+returning a ZIP of supplementary files and figure renditions, built per
+request, which times out, returns 5xx or exceeds the size cap for about one
+paper in five. Publisher sites are never contacted.
 
 The ZIP is untrusted third-party data whose member names we would otherwise
 write straight to disk, so every member is checked for path escape and size
@@ -72,10 +78,25 @@ class Bundle:
     n_bytes: int = 0
     members: list[BundleMember] = field(default_factory=list)
     skip_reason: str = ""
+    source: str = "europepmc"      # europepmc | pmc_s3: where the members came from
 
     @property
     def ok(self) -> bool:
         return self.status == 200 and not self.skip_reason
+
+    @property
+    def has_data_file(self) -> bool:
+        """A readable member that is not a figure image: a table, a document, an archive."""
+        return any(m.data is not None and not m.skip_reason and m.ext not in IMAGE_EXTS for m in self.members)
+
+    @property
+    def retry(self) -> bool:
+        """A member failed in a way the next run might not (a stall, a 5xx, a dropped connection).
+
+        Such a bundle is used, but not marked complete on disk, so the next run
+        asks again instead of reusing it forever without the missing file.
+        """
+        return any(m.skip_reason.startswith(TRANSIENT) for m in self.members)
 
     def by_kind(self, kind: str) -> list[BundleMember]:
         return [m for m in self.members if m.kind == kind and not m.skip_reason]
@@ -99,7 +120,12 @@ class Bundle:
             "members": len(self.members),
             "n_unmatched_members": sum(1 for m in self.members if m.kind == "unmatched"),
             "skip_reason": self.skip_reason,
+            "source": self.source,
         }
+
+
+# Member skip reasons that a later run may not meet (`pmc_s3.download`).
+TRANSIENT = ("fetch failed", "download stalled", "HTTP 5")
 
 
 def bundle_url(pmcid: str) -> str:
@@ -142,8 +168,85 @@ def fetch_bundle(
     deadline_s: float = BUNDLE_DEADLINE_S,
     max_member_bytes: int = MAX_MEMBER_BYTES,
     max_total_uncompressed: int = MAX_TOTAL_UNCOMPRESSED,
+    s3: bool = True,
 ) -> Bundle:
-    """Download and open the bundle. Never raises for an absent or unusable bundle."""
+    """The article's media from PMC on AWS, else Europe PMC's bundle.
+
+    Never raises for an absent or unusable bundle. A bundle neither source
+    could serve keeps both reasons. `s3=False` asks Europe PMC alone.
+    """
+    alt = None
+    if s3:
+        alt = fetch_s3_bundle(client, pmcid, deadline_s=deadline_s, max_member_bytes=max_member_bytes,
+                              max_total_uncompressed=max_total_uncompressed)
+        if alt.ok and alt.has_data_file:
+            return alt
+    b = _europepmc_bundle(client, pmcid, max_bundle_bytes=max_bundle_bytes, deadline_s=deadline_s,
+                          max_member_bytes=max_member_bytes, max_total_uncompressed=max_total_uncompressed)
+    if alt is not None and alt.ok:
+        # Images only on AWS: Europe PMC is asked for the data files it may hold, and used only if it has one.
+        if b.ok and b.has_data_file:
+            log.info("%s: images only on PMC on AWS; Europe PMC bundle has data files and is used", pmcid)
+            return b
+        return alt
+    if alt is not None and not b.ok:
+        b.skip_reason = f"PMC on AWS: {alt.skip_reason}; Europe PMC: {b.skip_reason or f'HTTP {b.status}'}"
+    elif alt is not None:
+        log.info("%s: nothing usable on PMC on AWS (%s); Europe PMC bundle used", pmcid, alt.skip_reason)
+    return b
+
+
+def fetch_s3_bundle(client: PoliteClient, pmcid: str, *, deadline_s: float = BUNDLE_DEADLINE_S,
+                    max_member_bytes: int = MAX_MEMBER_BYTES,
+                    max_total_uncompressed: int = MAX_TOTAL_UNCOMPRESSED) -> Bundle:
+    """The article's media files from PMC on AWS, as a bundle. Never raises for an absent one.
+
+    The listing gives every size, so a file past the caps is recorded as
+    skipped without being requested. Members are in key order, so two fetches
+    assemble the same text.
+    """
+    from col4a1a2.sources import pmc_s3
+
+    b = Bundle(pmcid=pmcid, source="pmc_s3")
+    try:
+        files = pmc_s3.media(pmc_s3.listing(client, pmcid))
+    except TooManyFailures as e:
+        b.skip_reason = f"listing failed: {e}"
+        return b
+    except pmc_s3.ListingUnreadable as e:
+        b.skip_reason = f"listing unreadable: {e}"
+        return b
+    if not files:
+        b.skip_reason = "no media files"
+        return b
+    used = 0
+    names = [safe_member_name(k.partition("/")[2]) for k, _ in sorted(files)]
+    for (key, size), base in zip(sorted(files), names):
+        if base is None or is_resource_fork(base):
+            continue
+        ext = base.rsplit(".", 1)[-1].lower() if "." in base else ""
+        m = BundleMember(name=base, stem=base.rsplit(".", 1)[0] if "." in base else base, ext=ext, size=size)
+        if size > max_member_bytes:
+            m.skip_reason = f"member too large ({size} bytes)"
+        elif used + size > max_total_uncompressed:
+            m.skip_reason = "total uncompressed cap reached"
+        else:
+            m.data, why = pmc_s3.download(client, key, max_bytes=max_member_bytes, deadline_s=deadline_s)
+            if m.data is None:
+                m.skip_reason = why
+            else:
+                used += len(m.data)
+        b.members.append(m)
+    b.n_bytes = used
+    if not any(m.data is not None for m in b.members):
+        b.skip_reason = "no media file could be read"
+        return b
+    b.status = 200
+    return b
+
+
+def _europepmc_bundle(client: PoliteClient, pmcid: str, *, max_bundle_bytes: int, deadline_s: float,
+                      max_member_bytes: int, max_total_uncompressed: int) -> Bundle:
     b = Bundle(pmcid=pmcid)
     try:
         # Streamed, not cached: these bodies are large, the snapshot directory is
@@ -318,6 +421,9 @@ def write_members(bundle: Bundle, dest: Path) -> list[Path]:
         p = dest / m.name
         p.write_bytes(m.data)
         written.append(p)
+    if bundle.retry:
+        log.info("%s: a member failed in passing; not marked complete, so the next run asks again", bundle.pmcid)
+        return written
     (dest / MARKER).write_text(json.dumps(bundle.summary()), encoding="utf-8")
     return written
 
@@ -346,7 +452,7 @@ def load_cached(dest: Path) -> Bundle | None:
         log.warning("%s: bundle marker with no members; ignoring and re-fetching", dest.name)
         return None
     b = Bundle(pmcid=dest.name, status=int(summary.get("status") or 200),
-               n_bytes=int(summary.get("bytes") or 0))
+               n_bytes=int(summary.get("bytes") or 0), source=summary.get("source") or "europepmc")
     for p in sorted(files):
         ext = p.suffix.lstrip(".").lower()
         b.members.append(BundleMember(name=p.name, stem=p.stem, ext=ext,

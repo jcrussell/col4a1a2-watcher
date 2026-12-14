@@ -118,6 +118,7 @@ class SupplementBundle(Row):
     members: int = 0
     n_unmatched_members: int = 0
     skip_reason: str = ""
+    source: str = ""          # europepmc or pmc_s3 (PMC Article Datasets on AWS); empty before 2026-12-14
 
 
 class SupplementMeta(Row):
@@ -440,6 +441,9 @@ class ManifestRow(Row):
     discovery_slices: int | None = None
     discovery_slices_sealed: int | None = None
     supplement_files_parsed: int | None = None
+    # Usable bundles by where they came from (pmc_s3, europepmc), so a change of
+    # source that changes the assembled text is visible in the manifest.
+    supplement_bundles_by_source: dict[str, int] | None = None
     figures_transcribed: int | None = None
     figure_vision_calls: int | None = None
     figure_vision_tokens: dict[str, int] | None = None

@@ -22,14 +22,38 @@ def _zip(members: dict[str, bytes]) -> bytes:
 class FakeClient:
     """Stands in for PoliteClient. Dependency injection is the house style here."""
 
-    def __init__(self, body: bytes, status: int = 200, stall: bool = False):
+    def __init__(self, body: bytes, status: int = 200, stall: bool = False, s3: dict[str, bytes] | None = None,
+                 s3_fail: tuple[str, ...] = (), page: int = 1000, listing_body: bytes | None = None):
         self.body = body
         self.status = status
         self.stall = stall
+        self.s3 = s3 or {}          # PMC on AWS: key -> bytes
+        self.s3_fail = set(s3_fail)  # keys that answer 503
+        self.page, self.listing_body = page, listing_body
         self.calls: list[str] = []
+
+    def get(self, url, *, params=None, ttl=None):
+        """A ListObjectsV2 answer over `self.s3`, `self.page` keys a page."""
+        self.calls.append("LIST")
+        if self.listing_body is not None:
+            return Response(url, 200, {}, self.listing_body, False, time.time())
+        keys = [k for k in sorted(self.s3) if k.startswith(params["prefix"])]
+        start = int(params.get("continuation-token") or 0)
+        chunk, more = keys[start:start + self.page], start + self.page < len(keys)
+        rows = "".join(f"<Contents><Key>{k}</Key><Size>{len(self.s3[k])}</Size></Contents>" for k in chunk)
+        body = (f'<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">{rows}'
+                f"<IsTruncated>{'true' if more else 'false'}</IsTruncated>"
+                + (f"<NextContinuationToken>{start + self.page}</NextContinuationToken>" if more else "")
+                + "</ListBucketResult>").encode()
+        return Response(url, 200, {}, body, False, time.time())
 
     def download(self, url, *, max_bytes, deadline_s=120.0, params=None, rate_key=None, read_timeout=None, max_attempts=None):
         self.calls.append("GET")
+        key = url.split(".amazonaws.com/", 1)[1] if ".amazonaws.com/" in url else None
+        if key is not None:
+            if key in self.s3_fail:
+                return Response(url, 503, {}, b"", False, time.time())
+            return Response(url, 200, {}, self.s3[key], False, time.time())
         if self.stall:
             raise DownloadTimeout(f"GET {url}: still receiving after {deadline_s:.0f}s")
         if self.status >= 400:
@@ -55,7 +79,7 @@ def test_fetch_bundle_reads_members():
 
 
 def test_fetch_bundle_abandons_an_oversize_body_mid_stream():
-    b = sup.fetch_bundle(FakeClient(b"x" * 5000), "PMC1", max_bundle_bytes=1000)
+    b = sup.fetch_bundle(FakeClient(b"x" * 5000), "PMC1", max_bundle_bytes=1000, s3=False)
     assert not b.ok and "too large" in b.skip_reason
     assert b.members == []
 
@@ -63,7 +87,7 @@ def test_fetch_bundle_abandons_an_oversize_body_mid_stream():
 def test_fetch_bundle_gives_up_on_a_stalled_download():
     """A Europe PMC bundle can send ~3 MB and then never finish. Without a
     total deadline the whole run blocks on it forever."""
-    b = sup.fetch_bundle(FakeClient(b"", stall=True), "PMC1")
+    b = sup.fetch_bundle(FakeClient(b"", stall=True), "PMC1", s3=False)
     assert not b.ok and "stalled" in b.skip_reason
 
 
@@ -76,9 +100,67 @@ def test_fetch_bundle_rejects_oversize_member_without_reading_it():
 
 
 def test_fetch_bundle_survives_non_zip_and_errors():
-    assert sup.fetch_bundle(FakeClient(b"<html>404</html>"), "PMC1").skip_reason == "not a zip archive"
-    b = sup.fetch_bundle(FakeClient(b"", status=404), "PMC1")
+    assert sup.fetch_bundle(FakeClient(b"<html>404</html>"), "PMC1").skip_reason == \
+        "PMC on AWS: no media files; Europe PMC: not a zip archive"
+    b = sup.fetch_bundle(FakeClient(b"", status=404), "PMC1", s3=False)
     assert not b.ok and b.skip_reason == "HTTP 404"
+
+
+def test_pmc_on_aws_comes_first_newest_version_only():
+    s3 = {"PMC1.1/PMC1.1.xml": b"<article/>", "PMC1.1/old.csv": b"old",
+          "PMC1.2/PMC1.2.xml": b"<article/>", "PMC1.2/PMC1.2.pdf": b"%PDF", "PMC1.2/PMC1.2.txt": b"t",
+          "PMC1.2/mmc1.csv": b"a,b\n", "PMC1.2/big.xlsx": b"x" * 5000, "PMC12.1/other.csv": b"no"}
+    c = FakeClient(_zip({"europepmc.csv": b"x"}), s3=s3)
+    b = sup.fetch_bundle(c, "PMC1", max_member_bytes=1000)
+    assert b.ok and b.source == "pmc_s3" and b.summary()["source"] == "pmc_s3"
+    assert {m.name: m.data for m in b.members} == {"big.xlsx": None, "mmc1.csv": b"a,b\n"}, \
+        "the newest version's media only: not the article's own renderings, not PMC12's files"
+    assert "too large" in b.find("big.xlsx").skip_reason
+    assert c.calls == ["LIST", "GET"], "Europe PMC is not asked, and an oversized file is never requested"
+
+
+def test_a_paper_with_nothing_on_aws_takes_europe_pmcs_bundle():
+    c = FakeClient(_zip({"a.csv": b"1"}))
+    b = sup.fetch_bundle(c, "PMC1")
+    assert b.ok and b.source == "europepmc" and [m.name for m in b.members] == ["a.csv"]
+    assert c.calls == ["LIST", "GET"]
+
+
+def test_images_only_on_aws_asks_europe_pmc_for_data_files():
+    s3 = {"PMC1.1/f1.jpg": b"img"}
+    b = sup.fetch_bundle(FakeClient(_zip({"PMC1/table.xlsx": b"x"}), s3=s3), "PMC1")
+    assert b.ok and b.source == "europepmc" and [m.name for m in b.members] == ["table.xlsx"]
+    b = sup.fetch_bundle(FakeClient(_zip({"PMC1/f1.jpg": b"img"}), s3=s3), "PMC1")
+    assert b.ok and b.source == "pmc_s3", "Europe PMC with no data file either: AWS's images are kept"
+    b = sup.fetch_bundle(FakeClient(b"", status=500, s3=s3), "PMC1")
+    assert b.ok and b.source == "pmc_s3", "Europe PMC failing does not lose AWS's images"
+
+
+def test_a_bundle_missing_a_file_in_passing_is_used_but_not_marked_complete(tmp_path):
+    s3 = {"PMC1.1/mmc1.csv": b"a,b\n", "PMC1.1/mmc2.xlsx": b"x"}
+    b = sup.fetch_bundle(FakeClient(b"", s3=s3, s3_fail=("PMC1.1/mmc2.xlsx",)), "PMC1")
+    assert b.ok and b.retry and b.find("mmc1.csv").data == b"a,b\n"
+    sup.write_members(b, tmp_path / "PMC1")
+    assert sup.load_cached(tmp_path / "PMC1") is None, "the next run asks again"
+    whole = sup.fetch_bundle(FakeClient(b"", s3=s3), "PMC1")
+    assert not whole.retry
+    sup.write_members(whole, tmp_path / "PMC1")
+    assert sup.load_cached(tmp_path / "PMC1") is not None
+
+
+def test_an_unreadable_listing_falls_back_to_europe_pmc():
+    c = FakeClient(_zip({"PMC1/a.csv": b"1"}), listing_body=b"<html>Service Unavailable")
+    b = sup.fetch_bundle(c, "PMC1")
+    assert b.ok and b.source == "europepmc"
+
+
+def test_a_listing_longer_than_a_page_is_followed_to_the_newest_version():
+    from col4a1a2.sources import pmc_s3
+
+    s3 = {f"PMC1.10/f{i}.jpg": b"i" for i in range(3)} | {"PMC1.10/mmc1.csv": b"new"}
+    s3 |= {f"PMC1.2/f{i}.jpg": b"i" for i in range(3)} | {"PMC1.2/mmc1.csv": b"old"}
+    objs = pmc_s3.listing(FakeClient(b"", s3=s3, page=3), "PMC1")
+    assert all(k.startswith("PMC1.10/") for k, _ in objs) and len(objs) == 4
 
 
 def test_members_are_ordered_deterministically():
