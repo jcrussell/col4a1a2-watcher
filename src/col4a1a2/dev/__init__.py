@@ -39,7 +39,7 @@ def main(argv: list[str] | None = None) -> int:
             except ImportError as e:  # a verb whose optional dependency is missing
                 line = f"(unavailable: {e})"
             print(f"  {v:10} {line}")
-        print("\nRun `col4a1a2-dev <verb> --help` or with no arguments for a verb's usage.")
+        print("\nRun `col4a1a2-dev <verb> --help` for a verb's usage.")
         return 0 if argv else 2
     verb, rest = argv[0], argv[1:]
     if verb not in VERBS:

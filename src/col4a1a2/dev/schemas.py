@@ -12,6 +12,7 @@ documentation.
 from __future__ import annotations
 
 import json
+import sys
 from collections import Counter
 
 from col4a1a2 import schemas
@@ -53,6 +54,10 @@ def build() -> dict[str, dict]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv:
+        print(__doc__)
+        return 0 if argv[0] in ("-h", "--help") else 2
     OUT.mkdir(exist_ok=True)
     files = build()
     for rel, doc in files.items():

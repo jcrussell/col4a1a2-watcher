@@ -8,12 +8,18 @@ rule in tests/fixtures/README.md does not apply.
 
 from __future__ import annotations
 
+import sys
+
 from col4a1a2.config import REPO
 
 FIX = REPO / "tests" / "fixtures"
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv:
+        print(__doc__)
+        return 0 if argv[0] in ("-h", "--help") else 2
     FIX.mkdir(parents=True, exist_ok=True)
 
     ROWS = [["Patient", "Gene", "Transcript", "Coding", "Protein", "Inheritance"],

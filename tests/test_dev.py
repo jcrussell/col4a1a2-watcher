@@ -63,3 +63,15 @@ def test_opencopies_puts_each_paper_in_its_most_accessible_class_and_counts_ever
 def test_opencopies_help_makes_no_request(capsys):
     assert main(["opencopies", "--help"]) == 0
     assert "open copy" in capsys.readouterr().out
+
+
+def test_help_on_a_verb_that_writes_or_asks_prints_usage_and_does_nothing(tmp_path, monkeypatch, capsys):
+    from col4a1a2.dev import citations, fixtures, schemas
+
+    monkeypatch.setattr(fixtures, "FIX", tmp_path / "fixtures")
+    monkeypatch.setattr(schemas, "OUT", tmp_path / "schemas")
+    monkeypatch.setattr(citations, "make_client", lambda *_: (_ for _ in ()).throw(AssertionError("asked")))
+    for mod in (citations, fixtures, schemas):
+        assert mod.main(["--help"]) == 0
+        assert mod.__doc__.splitlines()[0] in capsys.readouterr().out
+    assert not list(tmp_path.iterdir()), "nothing written"
