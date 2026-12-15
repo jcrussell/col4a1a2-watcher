@@ -33,6 +33,6 @@ Start with `AGENTS.md`, the working rules and the decisions already made, then `
 
 ## Data and licences
 
-Our data are CC BY 4.0 except the verbatim quotes, which stay under their articles' copyright; the code is BSD-3-Clause. Full texts are never redistributed. Details and every upstream source's terms: `docs/sources.md`.
+Our data are CC BY 4.0 except the verbatim quotes, which stay under their articles' copyright; the code is BSD-3-Clause. The release never redistributes a full text; the test fixtures include two whole articles, under CC BY. Details and every upstream source's terms: `docs/sources.md`.
 
 **Research use only.** Records are machine-extracted; every release states how many a person has read against their papers, and accuracy has not been measured. Nothing here is clinical advice.

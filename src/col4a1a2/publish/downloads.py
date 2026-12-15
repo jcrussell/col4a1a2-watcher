@@ -56,7 +56,7 @@ def _list(items: list[str]) -> str:
     return "<ul>" + "".join(f"<li>{i}</li>" for i in items) + "</ul>"
 
 
-def _section(id_: str, heading: str, main: str, aside: str, after: str = "") -> str:
+def section(id_: str, heading: str, main: str, aside: str, after: str = "") -> str:
     """One section: the explanation at the reading measure, with the parts to scan or act on
     (counts, files, the release citation) beside it on a wide screen; `after` spans both
     columns. Code goes in `main`, since a line of it would not fit the aside."""
@@ -72,7 +72,7 @@ def body(rel, data: Path) -> str:
     multi = sum(1 for v in rel.variants if v["n_papers"] > 1)
     parts = []
 
-    parts.append(_section(
+    parts.append(section(
         "which", "Which file do I want?",
         '<dl class="which">'
         '<dt><a href="#variants">variants</a></dt><dd>How much has been published about a variant? Start here.</dd>'
@@ -80,7 +80,7 @@ def body(rel, data: Path) -> str:
         '<dt><a href="#literature">literature</a></dt><dd>Which papers were looked at, read or not?</dd></dl>',
         '<p>Each comes as CSV and as JSON Lines with the same rows; see <a href="#formats">formats</a>.</p>'))
 
-    parts.append(_section(
+    parts.append(section(
         "variants", "variants: one row per variant",
         f"<p>Records are normalized with Ensembl VEP and grouped by protein change ({escape(np_)}), or by coding "
         f"change ({escape(tx)}) when there is none. <code>coding_keys</code> lists every nucleotide change in a "
@@ -111,7 +111,7 @@ def body(rel, data: Path) -> str:
         + _files(data, "variants"),
         _columns(schemas.VariantRow)))
 
-    parts.append(_section(
+    parts.append(section(
         "evidence", "evidence: one row per variant per paper",
         "<p>What one paper says about one variant, with the sentences that say it; how each record was read and "
         'reviewed is on the <a href="pipeline.html">Pipeline</a> page. '
@@ -143,7 +143,7 @@ def body(rel, data: Path) -> str:
                    for p in bd["parts"] if p["id"] == "earlier_rule")
     status_items = [f"<code>{escape(s)}</code> ({status_counts.get(s, 0):,}): {escape(m)}"
                     for s, m in STATUS_MEANINGS.items()]
-    parts.append(_section(
+    parts.append(section(
         "literature", "literature: every paper considered",
         "<p>Every paper found, read or not, so a missing variant can be told apart from an unread paper. Relevant "
         "papers waiting to be read are <code>kept_not_read</code> or <code>kept_pending</code>.</p>"
@@ -160,7 +160,7 @@ def body(rel, data: Path) -> str:
         + _files(data, "literature"),
         _columns(schemas.LiteratureRow)))
 
-    parts.append(_section(
+    parts.append(section(
         "formats", "Formats",
         "<pre>import pandas as pd\n"
         "variants = pd.read_json(\"variants.jsonl\", lines=True)\n"
@@ -172,7 +172,7 @@ def body(rel, data: Path) -> str:
                ('<a href="data/datapackage.json"><strong>datapackage.json</strong></a> describes every file, '
                 'column and type as a <a href="https://specs.frictionlessdata.io/data-package/">Frictionless Data '
                 "Package</a>."),
-               ('<a href="data/README.txt"><strong>README.txt</strong></a> carries the notice and licence with the '
+               ('<a href="data/README.txt"><strong>README.txt</strong></a> carries the notice, license and sources with the '
                 "files."),
                ('<a href="data/funnel.json"><strong>funnel.json</strong></a> is every stage of the pipeline as '
                 'counts, the numbers on the <a href="pipeline.html">Pipeline</a> page.'),
@@ -180,15 +180,12 @@ def body(rel, data: Path) -> str:
                 f"author's country. {escape(ACCURACY)}")])))
 
     repo = f' (<a href="{escape(__repository__)}">GitHub</a>)' if __repository__ else ""
-    parts.append(_section(
+    parts.append(section(
         "citing", "Citing",
         "<p>The facts are the papers': cite them from each row's <code>citation</code>, <code>pmid</code> and "
         "<code>doi</code>.</p>"
-        "<p>Variant keys come from Ensembl VEP; cite it as "
-        '<a href="https://www.ensembl.org/info/about/publications.html">Ensembl asks</a>.</p>'
-        "<p>The ClinVar columns are ClinVar's (Landrum et al., NCBI), from the weekly bulk file named in the "
-        "variants notes; ClinVar states its data are not intended for direct diagnostic use or medical "
-        "decision-making without review by a genetics professional.</p>",
+        '<p>How to cite the sources the release draws on, ClinVar and Ensembl among them, is on the '
+        '<a href="sources.html">Sources</a> page.</p>',
         "<p>Cite this release as \u201cCOL4A1/COL4A2 published variant evidence, version "
         f"{escape(__version__)}\u201d{repo}.</p>"))
     return "\n".join(parts)

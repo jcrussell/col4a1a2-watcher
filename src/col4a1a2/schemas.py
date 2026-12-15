@@ -1019,6 +1019,12 @@ class EvidenceRow(Row):
 SCREEN_MIN = 1000
 
 
+# ClinVar's own statement, which travels with its classifications wherever they are published: the column's
+# description here, and the Sources page and README (`publish.sources`).
+CLINVAR_CAVEAT = ("ClinVar states that its data are not intended for direct diagnostic use or medical "
+                  "decision-making without review by a genetics professional.")
+
+
 class VariantRow(Row):
     """One variant across every paper that reports it, with counts as a range rather than a merge."""
 
@@ -1086,7 +1092,8 @@ class VariantRow(Row):
                                                        "empty when ClinVar has no record of it")
     clinvar_variation_ids: list[str] = Field(default_factory=list, description="ClinVar VariationIDs matched")
     clinvar_classification: str = Field(default="", description="ClinVar's own classification of the matched "
-                                                                "variations, as ClinVar words it; never ours")
+                                                                "variations, as ClinVar words it; never ours. "
+                                                                + CLINVAR_CAVEAT)
     clinvar_stars: int | None = Field(default=None, description="ClinVar's review status as stars (0 to 4), the "
                                                                 "best among the matched variations; empty when "
                                                                 "unmatched")

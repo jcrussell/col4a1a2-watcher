@@ -32,6 +32,7 @@ from col4a1a2.extract.schema import PHENOTYPE_SYSTEMS, VARIANT_TYPES, phenotype_
 from col4a1a2.ledger import STATUS_MEANINGS, fetched_texts, fold_rows, paper_status, read_kind
 from col4a1a2.publish import funnel as funnel_mod
 from col4a1a2.publish import geography as geography_mod
+from col4a1a2.publish import sources as sources_mod
 from col4a1a2.publish import variants as variants_mod
 
 LICENSE = {"name": "CC-BY-4.0", "path": "https://creativecommons.org/licenses/by/4.0/",
@@ -291,17 +292,7 @@ def datapackage(rel: Release) -> dict:
         "data_as_of": rel.data_as_of,
         "description": f"{rel.notice()} {rel.selection()}",
         "licenses": [{**LICENSE, "description": licence_notice()}],
-        "sources": [{"title": "Europe PMC", "path": "https://europepmc.org"},
-                    {"title": "NIH NLM NCBI PubMed Central (PMC), for full texts and, through the PMC Article "
-                              "Datasets on AWS, supplementary files Europe PMC could not serve",
-                     "path": "https://registry.opendata.aws/ncbi-pmc"},
-                    {"title": "PubTator 3", "path": "https://www.ncbi.nlm.nih.gov/research/pubtator3/"},
-                    {"title": "ClinVar, for papers its COL4A1/COL4A2 records cite and, from its weekly bulk file, its "
-                              "own classifications shown beside the variants table",
-                     "path": "https://www.ncbi.nlm.nih.gov/clinvar/"},
-                    {"title": "Ensembl VEP, for variant keys and GRCh38 positions (cite as "
-                              "https://www.ensembl.org/info/about/publications.html asks)",
-                     "path": "https://www.ensembl.org"}],
+        "sources": sources_mod.datapackage_sources(),
         "resources": [{**resource("evidence", schemas.EvidenceRow, len(rel.evidence)),
                        "description": f"{rel.selection()} {rel.notice()}"},
                       {**resource("variants", schemas.VariantRow, len(rel.variants)),
@@ -314,9 +305,7 @@ def datapackage(rel: Release) -> dict:
 def licence_notice() -> str:
     """What CC BY covers and what it cannot: one wording for every output."""
     return ("Our data are released under CC BY 4.0; quotes from the papers stay under the original articles' "
-            "copyright, not CC BY. The ClinVar columns are ClinVar's (NCBI, public domain), which states its data "
-            "are not intended for direct diagnostic use or medical decision-making without review by a genetics "
-            "professional.")
+            "copyright, not CC BY.")
 
 
 def readme(rel: Release) -> str:
@@ -333,7 +322,9 @@ def readme(rel: Release) -> str:
         "geography.json: papers by the first author's country. " + geography_mod.ACCURACY,
         "datapackage.json describes every column.",
         "",
-        "Licence: " + licence_notice() + " " + LICENSE["path"],
+        "License: " + licence_notice() + " " + LICENSE["path"],
+        "",
+        *sources_mod.readme_block(),
         "",
     ])
 
@@ -345,7 +336,8 @@ def _embed(obj) -> str:
 
 
 def nav(active: str) -> str:
-    """The top bar, shared by every page; `active` is the page: "about", "data", "pipeline" or "downloads"."""
+    """The top bar, shared by every page; `active` is the page: "about", "data", "pipeline", "downloads" or
+    "sources"."""
     from html import escape
 
     def link(href: str, label: str, key: str) -> str:
@@ -358,7 +350,7 @@ def nav(active: str) -> str:
             '<span class="rest"> variant evidence</span></a><nav aria-label="Site">'
             + link("index.html", "About", "about") + link("data.html", "Data", "data")
             + link("pipeline.html", "Pipeline", "pipeline")
-            + link("downloads.html", "Downloads", "downloads") + repo
+            + link("downloads.html", "Downloads", "downloads") + link("sources.html", "Sources", "sources") + repo
             + '<button type="button" class="theme" id="theme-toggle" aria-label="Switch theme">'
             '<svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>'
             '<svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/>'
@@ -438,6 +430,14 @@ def downloads_page(rel: Release, data: Path) -> str:
                   fill={"BODY": body(rel, data)}, main_class="doc")
 
 
+def sources_page(rel: Release) -> str:
+    """The Sources page: every upstream source, what is taken from it and on what terms (`publish.sources`)."""
+    from col4a1a2.publish.sources import page_body
+
+    return render("sources", rel, title="Sources: COL4A1/COL4A2 variant evidence", heading="Sources",
+                  fill={"BODY": page_body(rel.clinvar_release)}, main_class="doc")
+
+
 def pipeline_page(rel: Release) -> str:
     """The Pipeline page: every filter with its counts (`rel.funnel`)."""
     from col4a1a2.publish.pipeline import body, world_payload
@@ -491,5 +491,7 @@ def write(rel: Release, out: Path) -> list[Path]:
     jsonl.replace_atomically(out / "pipeline.html", pipeline_page(rel))
     # After the data files, whose sizes it states.
     jsonl.replace_atomically(out / "downloads.html", downloads_page(rel, data))
+    jsonl.replace_atomically(out / "sources.html", sources_page(rel))
     return written + [data / "funnel.json", data / "geography.json", data / "datapackage.json", data / "README.txt",
-                      out / "index.html", out / "data.html", out / "pipeline.html", out / "downloads.html"]
+                      out / "index.html", out / "data.html", out / "pipeline.html", out / "downloads.html",
+                      out / "sources.html"]

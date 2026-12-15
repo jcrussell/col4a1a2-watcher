@@ -168,7 +168,7 @@ def test_every_output_carries_the_notice(world, tmp_path):
     written = publish.write(rel, tmp_path / "s")
     pkg = json.loads((tmp_path / "s" / "data" / "datapackage.json").read_text())
     pages = [(tmp_path / "s" / n).read_text() for n in ("index.html", "data.html", "pipeline.html",
-                                                         "downloads.html")]
+                                                         "downloads.html", "sources.html")]
     readme = (tmp_path / "s" / "data" / "README.txt").read_text()
     # Every table is shipped beside the README that carries the notice.
     assert all(p.parent == tmp_path / "s" / "data" for p in written if p.suffix in (".csv", ".jsonl"))
@@ -187,13 +187,17 @@ def test_every_output_carries_the_notice(world, tmp_path):
 def test_the_page_makes_no_requests_elsewhere(world, tmp_path):
     st, _ = world
     publish.write(publish.gather(st), tmp_path / "s")
-    for name in ("index.html", "data.html", "pipeline.html"):
+    from col4a1a2.publish.sources import SOURCES
+
+    credited = {re.match(r"https?://[^/]+", s.url).group(0) for s in SOURCES}
+    for name in ("index.html", "data.html", "pipeline.html", "sources.html"):
         html = (tmp_path / "s" / name).read_text()
         hosts = set(re.findall(r'(?:src|href)="(https?://[^/"]+)', html))
         assert not re.findall(r'src="https?://', html), name
-        # Links, not requests: the licence, the repository and PubMed. Nothing is loaded from elsewhere.
-        assert hosts <= {"https://creativecommons.org", "https://github.com",
-                         "https://pubmed.ncbi.nlm.nih.gov"}, (name, hosts)
+        # Links, not requests: the license, the repository, PubMed, and on the Sources page the sources it
+        # credits. Nothing is loaded from elsewhere.
+        assert hosts <= {"https://creativecommons.org", "https://github.com", "https://pubmed.ncbi.nlm.nih.gov"} \
+            | (credited if name == "sources.html" else set()), (name, hosts)
         assert "<script src" not in html and "<link" not in html, name
         assert "@@" not in html.split('id="data-json">')[0], f"{name}: an unfilled placeholder"
 

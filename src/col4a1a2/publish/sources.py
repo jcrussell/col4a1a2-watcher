@@ -1,0 +1,151 @@
+"""Where the release's data comes from, said once: the Sources page, the datapackage's
+`sources` and the README's sources block all render from `SOURCES`.
+
+The public wording, shortened from `docs/sources.md`, which holds the analysis behind
+it: rates, the evidence for each source's terms, and the sources deliberately not
+used. A terms claim here is attributed to the source that makes it, never asserted
+in our own voice beyond what that page records.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from col4a1a2.schemas import CLINVAR_CAVEAT
+from col4a1a2.sources.supplements import BUNDLE_RATE_KEY
+
+
+@dataclass(frozen=True)
+class Source:
+    key: str
+    name: str
+    url: str
+    used_for: str
+    # What may be done with it, attributed, and what of it this release passes on.
+    terms: str
+    # How the source asks to be cited, where it asks.
+    cite: str = ""
+    # A statement of the source's own that must travel with its data, verbatim.
+    caveat: str = ""
+    # The hosts (`config` `[rates]` keys, or the hosts of `sources/` modules' URLs) it accounts for.
+    hosts: tuple[str, ...] = ()
+    # Artwork the site draws, not data the release holds: credited in a short note at the page's foot, and
+    # left out of the datapackage and the README, whose files hold none of it.
+    drawn: bool = False
+
+
+ARTICLE_TERMS = ("Each article stays under its own copyright and license, stated in its XML. The release passes "
+                 "on facts and short quotes, each with its citation, never a whole article or a supplementary file.")
+
+SOURCES: tuple[Source, ...] = (
+    Source("europepmc", "Europe PMC", "https://europepmc.org",
+           "Searching the literature; titles, abstracts, author lists and affiliations; open-access full texts; "
+           "and, where PMC on AWS has none, supplementary files and figure images.",
+           ARTICLE_TERMS, hosts=("www.ebi.ac.uk", BUNDLE_RATE_KEY)),
+    Source("pmc_s3", "PMC Article Datasets on AWS", "https://registry.opendata.aws/ncbi-pmc/",
+           "Supplementary files and figure images, before Europe PMC's.",
+           "Source: the National Library of Medicine (NLM); this use implies no endorsement by NLM. "
+           + ARTICLE_TERMS, hosts=("pmc-oa-opendata.s3.amazonaws.com",)),
+    Source("ncbi", "NCBI E-utilities and PubMed Central", "https://www.ncbi.nlm.nih.gov/books/NBK25501/",
+           "Full texts from PubMed Central, including those of papers the first screen rejected, read again "
+           "for a carrier variant; and the PubMed IDs that ClinVar's COL4A1 and COL4A2 records cite.",
+           ARTICLE_TERMS + " From the ClinVar searches only PubMed IDs are kept.",
+           hosts=("eutils.ncbi.nlm.nih.gov",)),
+    Source("pubtator", "PubTator 3", "https://www.ncbi.nlm.nih.gov/research/pubtator3/",
+           "Searching the literature by gene and variant, and the variant mentions it links to a gene.",
+           "An NCBI resource. Only identifiers and its annotations are read. The literature table records which "
+           "papers it found (found_by); none of its annotations are published.",
+           hosts=("www.ncbi.nlm.nih.gov",)),
+    Source("clinvar", "ClinVar", "https://www.ncbi.nlm.nih.gov/clinvar/",
+           "ClinVar's own classification and review status of each variant, from its bulk file, shown beside "
+           "the variants table under the release named in the table's notes. Nothing here derives a "
+           "classification.",
+           "NCBI states that its databases are in the public domain. The ClinVar columns are ClinVar's words, "
+           "with its release date.",
+           cite="ClinVar (Landrum MJ et al., NCBI), with the release named in the variants table's notes.",
+           caveat=CLINVAR_CAVEAT, hosts=("ftp.ncbi.nlm.nih.gov",)),
+    Source("ensembl", "Ensembl VEP", "https://www.ensembl.org",
+           "Variant keys on the reference transcripts, GRCh38 positions, and GRCh37 positions mapped to GRCh38.",
+           "Ensembl's disclaimer (checked 2026-11-01): “Ensembl imposes no restrictions on access to, or "
+           "use of, the data provided.” No VEP plugin is used.",
+           cite="As Ensembl asks: https://www.ensembl.org/info/about/publications.html",
+           hosts=("rest.ensembl.org",)),
+    Source("pfam", "Pfam", "https://www.ebi.ac.uk/interpro/entry/pfam/",
+           "The protein domains drawn along each gene on the Data page, as Ensembl release 116 reports them.",
+           "Pfam's own license has not been verified.", drawn=True),
+    Source("map", "Natural Earth and world-atlas", "https://www.naturalearthdata.com",
+           "The world map on the Pipeline page.",
+           "Natural Earth is public domain. The map is projected from world-atlas's copy of it, whose ISC "
+           "license is kept beside the vendored file in the repository.",
+           drawn=True),
+)
+
+# In `[rates]` for a source that is planned, not used (`docs/sources.md`, Planned): never on the page.
+PLANNED_HOSTS = frozenset({"gnomad.broadinstitute.org"})
+
+
+def hosts() -> set[str]:
+    return {h for s in SOURCES for h in s.hosts}
+
+
+def data_sources() -> tuple[Source, ...]:
+    """The sources of the release's data, without the site's artwork."""
+    return tuple(s for s in SOURCES if not s.drawn)
+
+
+def datapackage_sources() -> list[dict]:
+    """Frictionless `sources` entries: `title` and `path`, as the spec has them."""
+    return [{"title": f"{s.name}: {s.used_for}", "path": s.url} for s in data_sources()]
+
+
+def readme_block() -> list[str]:
+    """The README's sources, for files held without the site: what each gives, its terms, how to cite it."""
+    out = ["Sources:"]
+    for s in data_sources():
+        out.append(" ".join(x for x in (f"- {s.name} ({s.url}): {s.used_for}", s.terms,
+                                         f"Cite: {s.cite}" if s.cite else "", s.caveat) if x))
+    return out
+
+
+_URL = re.compile(r"https://[^\s)]+[^\s).,;]")
+
+
+def _linked(text: str) -> str:
+    """Escaped text with its URLs as links."""
+    from html import escape
+
+    out, at = [], 0
+    for m in _URL.finditer(text):
+        out += [escape(text[at:m.start()]), f'<a href="{escape(m.group(0))}">{escape(m.group(0))}</a>']
+        at = m.end()
+    return "".join(out) + escape(text[at:])
+
+
+def page_body(clinvar_release: str = "") -> str:
+    from html import escape
+
+    from col4a1a2.publish.downloads import section
+
+    lede = ("<p>The facts in this release are the papers': cite them from each row's <code>citation</code>, "
+            "<code>pmid</code> and <code>doi</code>. The records were extracted and reviewed by Claude, an AI "
+            "model. Below is every source the release draws on, what it takes from each, and on what terms. "
+            "The release never redistributes a full text or a supplementary file: it passes on facts and short "
+            "quotes with their citations. The release's own license is in the footer, and how to cite it is on "
+            '<a href="downloads.html#citing">Downloads</a>. The full analysis of each source\'s terms is in '
+            "<code>docs/sources.md</code> in the repository.</p>")
+    parts = [section("about-sources", "What the release draws on", lede, "")]
+    for s in data_sources():
+        main = f"<p>{escape(s.used_for)}</p><p>{_linked(s.terms)}</p>"
+        if s.key == "clinvar" and clinvar_release:
+            main += f"<p>This release shows ClinVar's file of {escape(clinvar_release)}.</p>"
+        if s.caveat:
+            main += f'<p class="caveat">{escape(s.caveat)}</p>'
+        aside = f'<p><a href="{escape(s.url)}">{escape(s.url.split("//", 1)[1].rstrip("/"))}</a></p>'
+        if s.cite:
+            aside += f"<p>Cite: {_linked(s.cite)}</p>"
+        parts.append(section(s.key, escape(s.name), main, aside))
+    drawn = "".join(f'<li id="{s.key}"><a href="{escape(s.url)}">{escape(s.name)}</a>: {escape(s.used_for)} '
+                    f"{escape(s.terms)}</li>" for s in SOURCES if s.drawn)
+    parts.append(f'<section id="drawn"><h2>Drawn on the site</h2><ul class="drawn">{drawn}</ul></section>')
+    return "\n".join(parts)

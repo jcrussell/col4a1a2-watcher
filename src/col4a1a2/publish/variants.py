@@ -43,7 +43,8 @@ from col4a1a2.schemas import SCREEN_MIN
 # reported by Ensembl release 116 for ENSP00000364979 (COL4A1) and
 # ENSP00000353654 (COL4A2). The triple-helical region spans the first to the
 # last collagen triple-helix repeat (PF01391); NC1 spans the two
-# non-collagenous domains (PF01413). Pfam is CC0.
+# non-collagenous domains (PF01413). Credited on the Sources page (`publish.sources`);
+# Pfam's own license is not yet verified (`docs/sources.md`).
 PROTEINS = {
     "COL4A1": {"length": 1669, "regions": [{"name": "triple-helical region", "start": 46, "end": 1440},
                                            {"name": "NC1 domain", "start": 1447, "end": 1667}]},
