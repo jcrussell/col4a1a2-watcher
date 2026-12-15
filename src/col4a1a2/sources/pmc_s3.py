@@ -32,7 +32,9 @@ log = logging.getLogger("col4a1a2")
 BASE = "https://pmc-oa-opendata.s3.amazonaws.com"
 _NS = "{http://s3.amazonaws.com/doc/2006-03-01/}"
 # A listing changes when a publisher deposits a new version, so it is cached
-# like any other metadata call rather than forever.
+# like any other metadata call rather than forever. Only a listing that parsed
+# is cached: a refusal or an unreadable answer is a failure to ask, asked again
+# next run rather than replayed for a month.
 LISTING_TTL_S = 30 * 86400
 _PMCID = re.compile(r"^PMC\d+$")
 
@@ -70,13 +72,18 @@ def listing(client: PoliteClient, pmcid: str) -> list[tuple[str, int]]:
     for _page in range(MAX_LISTING_PAGES):
         # The trailing dot keeps PMC123 from matching PMC1234's objects.
         params = {"list-type": "2", "prefix": f"{pmcid}."} | ({"continuation-token": token} if token else {})
-        resp = client.get(f"{BASE}/", params=params, ttl=LISTING_TTL_S)
+        resp = client.peek(f"{BASE}/", params=params, ttl=LISTING_TTL_S)
+        fresh = resp is None
+        if fresh:
+            resp = client.get(f"{BASE}/", params=params, cacheable=False)
         if not resp.ok:
             raise ListingRefused(pmcid, resp.status)
         try:
             root = ET.fromstring(resp.body)
         except ET.ParseError as e:
             raise ListingUnreadable(f"{pmcid}: {e}") from e
+        if fresh:
+            client.store(f"{BASE}/", resp.body, params=params, source_url=resp.url)
         for c in root.iter(f"{_NS}Contents"):
             key = c.findtext(f"{_NS}Key") or ""
             prefix, _, name = key.partition("/")

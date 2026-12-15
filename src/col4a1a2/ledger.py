@@ -235,7 +235,6 @@ class Ledger:
         for r in sorted(self.rows, key=lambda r: r.get("written_at", "")):
             self._index_extraction(r)
 
-
     def state(self, identity: str) -> dict:
         """One paper's folded state as of load and this run's writes; empty for a paper never recorded."""
         return self._state.get(identity) or {}

@@ -31,8 +31,16 @@ class FakeClient:
         self.s3_fail = set(s3_fail)  # keys that answer 503
         self.page, self.listing_body = page, listing_body
         self.calls: list[str] = []
+        self.stored: dict[str, bytes] = {}
 
-    def get(self, url, *, params=None, ttl=None):
+    def peek(self, url, *, params=None, ttl=None):
+        body = self.stored.get(str(sorted(params.items())))
+        return Response(url, 200, {}, body, True, time.time()) if body is not None else None
+
+    def store(self, url, body, *, params=None, source_url=""):
+        self.stored[str(sorted(params.items()))] = body
+
+    def get(self, url, *, params=None, ttl=None, cacheable=True):
         """A ListObjectsV2 answer over `self.s3`, `self.page` keys a page."""
         self.calls.append("LIST")
         if self.listing_body is not None:
@@ -156,11 +164,13 @@ def test_an_unreadable_listing_falls_back_to_europe_pmc():
 
 def test_a_refused_listing_is_recorded_as_a_refusal_not_an_absence():
     class Refusing(FakeClient):
-        def get(self, url, *, params=None, ttl=None):
+        def get(self, url, *, params=None, ttl=None, cacheable=True):
             self.calls.append("LIST")
             return Response(url, 403, {}, b"AccessDenied", False, time.time())
-    b = sup.fetch_s3_bundle(Refusing(b""), "PMC1")
+    c = Refusing(b"")
+    b = sup.fetch_s3_bundle(c, "PMC1")
     assert b.skip_reason == "listing HTTP 403", "a 403 is a failure to ask, never 'no media files'"
+    assert not c.stored, "a refusal is asked again next run, not replayed from the cache"
     b = sup.fetch_bundle(Refusing(_zip({"PMC1/a.csv": b"1"})), "PMC1")
     assert b.ok and b.source == "europepmc"
 
@@ -170,8 +180,11 @@ def test_a_listing_longer_than_a_page_is_followed_to_the_newest_version():
 
     s3 = {f"PMC1.10/f{i}.jpg": b"i" for i in range(3)} | {"PMC1.10/mmc1.csv": b"new"}
     s3 |= {f"PMC1.2/f{i}.jpg": b"i" for i in range(3)} | {"PMC1.2/mmc1.csv": b"old"}
-    objs = pmc_s3.listing(FakeClient(b"", s3=s3, page=3), "PMC1")
+    c = FakeClient(b"", s3=s3, page=3)
+    objs = pmc_s3.listing(c, "PMC1")
     assert all(k.startswith("PMC1.10/") for k, _ in objs) and len(objs) == 4
+    n = c.calls.count("LIST")
+    assert pmc_s3.listing(c, "PMC1") == objs and c.calls.count("LIST") == n, "a listing that parsed is cached"
 
 
 def test_members_are_ordered_deterministically():
