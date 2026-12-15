@@ -113,6 +113,17 @@ def test_an_unsettled_n_tested_keeps_a_possible_screen_out_of_the_clinical_range
     assert (v["probands_min"], v["probands_max"]) == (1, 2), "a case report is never a screen"
 
 
+def test_a_variant_no_clinical_paper_counted_has_empty_ranges_never_zero():
+    [v] = roll_up([_e("1", 1, 1, paper_type="functional", n_tested=None)])
+    assert (v["probands_min"], v["probands_max"], v["families_min"]) == (None, None, None), "a possible screen only"
+    assert v["n_papers_unsettled"] == 1
+    [v] = roll_up([_e("1", 174, n_tested=SCREEN_MIN * 400)])
+    assert (v["probands_min"], v["probands_max"]) == (None, None) and v["screened_carriers"] == 174
+    assert v["n_papers_unsettled"] == 0 and v["n_papers_not_stated"] == 0
+    [v] = roll_up([_e("9", 7, paper_type="review")])
+    assert (v["probands_min"], v["probands_max"]) == (None, None)
+
+
 def test_inheritance_counts_papers_not_probands():
     [v] = roll_up([_e("1", 3, inh_de_novo_confirmed=3), _e("2", 1, inh_de_novo_assumed=1),
                    _e("3", 2, inh_inherited=2)])

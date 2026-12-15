@@ -115,17 +115,18 @@ def _range(records: list[dict], field: str) -> tuple[int | None, int | None]:
     """The low and high count over `records`, leaving out every empty count.
 
     A count is empty where the review could not settle it or the paper does
-    not state it (`rows.count_gap`), and is never read as 0. With no records
-    the range is a true (0, 0); with records whose counts are all empty it is
-    (None, None), published empty.
+    not state it (`rows.count_gap`), and is never read as 0. With no settled
+    count, including no clinical record at all (a variant seen only in screens,
+    reviews or a possible screen), the range is (None, None), published empty:
+    no clinical paper counted anyone, which is not a count of 0.
     """
     settled = [r for r in records if r[field] is not None]
-    if records and not settled:
+    if not settled:
         return None, None
     per_paper: dict[str, int] = defaultdict(int)
     for r in settled:
         per_paper[r["pmid"]] += r[field]
-    low = max(per_paper.values(), default=0)
+    low = max(per_paper.values())
     independent = sum(r[field] for r in settled if not r["same_family_as_prior_report"])
     return low, max(independent, low)
 

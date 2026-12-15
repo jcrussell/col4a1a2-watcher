@@ -188,7 +188,8 @@
     // A range with no count at all is null: a dash, never 0, with the reason.
     function rangeCell(lo, hi, unsettled, absent, one, many, cls) {
       if (lo == null) return el("td", {class: cls + " unsettled", text: "—",
-        title: !unsettled && absent ? "No paper states " + many : absent ? "No paper's count could be settled or is stated" : "No paper's count could be settled"});
+        title: !unsettled && !absent ? "No clinical paper reports this variant" : !unsettled ? "No paper states " + many
+          : absent ? "No paper's count could be settled or is stated" : "No paper's count could be settled"});
       return el("td", {class: cls, text: (unsettled || absent ? "≥ " : "") + span(lo, hi), title: rangeHint(lo, hi, one, many) + left(unsettled, absent, many)});
     }
     var screenLeft = r.n_screens_uncounted ? "; " + plural(r.n_screens_uncounted, "screen's count", "screens' counts") + " could not be settled and " + (r.n_screens_uncounted === 1 ? "is" : "are") + " left out" : "";

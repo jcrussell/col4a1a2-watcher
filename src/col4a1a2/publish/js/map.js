@@ -42,7 +42,7 @@
         .forEach(function (r) {
           var px = x(Math.min(r.protein_position, P.length)), h = 16 + 12 * Math.min(r.n_papers - 1, 5);
           var tip = short(r.variant_id) + ", residue " + r.protein_position + ": " + plural(r.n_papers, "paper", "papers") +
-                    (r.probands_min == null ? ", no settled proband count" : ", " + (r.n_papers_unsettled || r.n_papers_not_stated ? "at least " : "") + span(r.probands_min, r.probands_max) + " probands");
+                    (r.probands_min == null ? ", no clinical proband count" : ", " + (r.n_papers_unsettled || r.n_papers_not_stated ? "at least " : "") + span(r.probands_min, r.probands_max) + " probands");
           var m = svgEl("g", {class: "mark" + (isGlycine(r) ? " gly" : ""), "data-key": r.variant_id}, [
             svgEl("line", {class: "stem", x1: px, x2: px, y1: y - 6, y2: y - 6 - h}),
             svgEl("circle", {class: "head", cx: px, cy: y - 6 - h, r: 3.5}),

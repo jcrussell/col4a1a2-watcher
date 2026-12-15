@@ -1149,3 +1149,18 @@ The extraction schema has no empty value for most counts, so a count a paper doe
 One rule now sits in `extract/rows.not_stated`. The evidence table publishes those cells empty and names them in a new `not_stated` column, beside `unsettled`, the review's own gaps. In the variants table, `n_papers_uncounted` and `n_papers_uncounted_families` become a pair per range: `n_papers_unsettled*`, the review's gaps, and `n_papers_not_stated*`, the paper's. The completeness pill stays the review's grade. 121 complete records, and 76 complete variants (68 of them with no family range at all), leave a count unstated, and they stay complete. No range, pill or screen count changed: 216 complete, 110 partial and 22 variant-only, as before. A paper that does not state `n_tested` is still read as clinical rather than as a possible screen. No tracked log was rewritten.
 
 Machine-checked; no record was re-read by a person. For research use; not clinical advice.
+
+## No clinical paper is not a count of 0 (2026-12-15)
+
+The release-readiness review found 38 variants whose proband and family ranges were published as 0–0, though no clinical paper had counted anyone. `_range` read "no clinical record" as a true (0, 0), which contradicted the field's own description ("Empty when no clinical paper gives a settled count"). The 38 were:
+
+| Why no clinical record | Variants |
+|---|---|
+| Found only in screens of at least 1,000 people | 31 |
+| Found only in screens whose carrier count the review could not settle (all PMID 36300346, `variant_only`) | 5 |
+| Cited only by a review (p.Gly1411Arg) | 1 |
+| Its one paper may be a screen: `n_tested` unsettled outside a case report (p.Gly702Asp, PMID 24001601, a functional study stating 1 proband) | 1 |
+
+Those ranges are now empty. On the Data page an empty range shows "No clinical paper reports this variant" where nothing was left out. Screen counts, pills and every other range are unchanged, and no tracked log was rewritten.
+
+Machine-checked; no record was re-read by a person. For research use; not clinical advice.
