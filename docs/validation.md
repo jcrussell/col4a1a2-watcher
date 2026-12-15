@@ -9,7 +9,7 @@ The tools live in `col4a1a2-dev`, not in the pipeline's CLI, because they measur
 | 1. Coverage audit | ClinVar, NCBI Gene, reference lists, PubTator snippets, files on disk | network audits, since folded into `papers fetch` | 2026-11-04 |
 | 2. Subagent reproducibility | Claude Code subagents on the same input | `subagents export/import extractions` | 2026-11-05 |
 | 3. Subagent and API reviewers | Claude Code subagents on the same records | `subagents export/import challenges` | 2026-11-05 |
-| 4. The c2 rubric and its gate | two subagent runs per round | `subagents gate` | 2026-11-05, 2026-12-03, 2026-12-04 |
+| 4. The review rubric (c2, then c3) and its gate | two subagent runs per round | `subagents gate` | 2026-11-05, 2026-12-03, 2026-12-04, 2026-12-14 |
 | 5. Survey coverage | three published surveys' variant tables | `survey` | 2026-12-03 |
 | 6. A person's labels | one non-specialist reader | `labels` and the review page | 2026-12-05, 2026-12-08 |
 | 7. Open copies of papers not read in full | Europe PMC's full-text link lists | `opencopies` | 2026-12-12 |
@@ -64,9 +64,9 @@ uv run col4a1a2-dev subagents gate --runs <run a> <run b> --min 79
 
 **Limits.** The API review is calibrated against subagent runs, which are the same model; agreement is not accuracy. One dispute (39350129) is the rubric's fault: `c2` restates de novo without the extraction prompt's exception for untested paternity.
 
-**Decision.** `c2` is the current review. A `c3` should take the de novo definition from the extraction prompt and could drop the `basis` field; at about $15 a full re-review, it waits on the roadmap until more than one record needs it.
+**Decision (2026-12-04).** `c2` became the review. A `c3` should take the de novo definition from the extraction prompt and could drop the `basis` field; at about $15 a full re-review, it waits on the roadmap until more than one record needs it.
 
-**c3 (2026-12-14).** `c3` names the fields at issue in each verdict (`fields_at_issue`) and takes the extraction prompt's de novo definition, including its exception for unconfirmed parentage. `basis` was kept. A draft that dropped it upheld 29 of the 79 records `c2` could not verify on a 30-paper sample; with `basis` restored the same sample gave 29 again, so the shift is the prompt's, not the missing sentence's. 17 of the 29 are one cohort (36973604), whose carriers are named only in a supplementary variant table: `c2` held the quotes, a bare HGVS string and the cohort size, to say too little, and `c3` upholds them from the table row. The draft's rows were discarded and never stored. Against the same two subagent runs, `c3` matches at least one on all 82 gate records, where `c2` matched 79. The same agreement caveat applies.
+**c3 (2026-12-14).** `c3` names the fields at issue in each verdict (`fields_at_issue`) and takes the extraction prompt's de novo definition, including its exception for unconfirmed parentage. `basis` was kept. A draft that dropped it upheld 29 of the 79 records `c2` could not verify on a 30-paper sample; with `basis` restored the same sample gave 29 again, so the shift is the prompt's, not the missing sentence's. 17 of the 29 are one cohort (36973604), whose carriers are named only in a supplementary variant table: `c2` held the quotes, a bare HGVS string and the cohort size, to say too little, and `c3` upholds them from the table row. The draft's rows were discarded and never stored. Against the same two subagent runs, `c3` matches at least one on all 82 gate records, where `c2` matched 79. The same agreement caveat applies. `c3` replaced `c2` as the current review on 2026-12-14, and every current record was reviewed again under it.
 
 ## 5. Survey coverage (2026-12-03)
 

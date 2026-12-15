@@ -108,7 +108,7 @@ _BODY = ("<article><front><article-meta><title-group><article-title>T</article-t
 
 def test_the_body_scan_keeps_a_rejected_open_access_paper_whose_text_names_a_carrier(tmp_path, monkeypatch):
     rows = {"PMC50": "Patient 12 carried COL4A1 c.2263G>A (p.Gly755Arg).",
-            "PMC60": "COL4A1 expression was higher in tumours than in normal tissue."}
+            "PMC60": "COL4A1 expression was higher in tumors than in normal tissue."}
     asked = []
 
     def full_texts(_client, pmcids, _email):

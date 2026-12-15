@@ -138,7 +138,7 @@ def test_the_body_scan_counts_units_naming_a_gene_beside_a_variant():
             "HTRA1 c.1108C>T was found in two. A COL4A2 G1389R carrier was also seen. "
             "COL4A1 expression rose 2.3-fold; col4a1 c.123G>A mice were used.")
     assert body_carrier_units(body) == 2, "a table row and a sentence; expression and a mouse allele are not"
-    assert body_carrier_units("COL4A1 and p53 were measured in 12 tumours.") == 0
+    assert body_carrier_units("COL4A1 and p53 were measured in 12 tumors.") == 0
     tr = {"keep": False, "promote": False}
     assert promote_on_body(tr, 1) and tr["promoted_by"] == "body_scan" and tr["keep"]
     kept = {"keep": True, "promote": False}

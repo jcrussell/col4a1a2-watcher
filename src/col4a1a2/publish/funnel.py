@@ -251,7 +251,11 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
                     "field; disputed means the text contradicts one, with the sentence that does; could not verify "
                     "means nothing contradicts the record but the text does not settle every field."),
                    (f"{plural(upheld_flagged, 'upheld record is', 'upheld records are')} held back by a flag, so "
-                    f"{plural(verdicts['upheld'] - upheld_flagged, 'is', 'are')} published.")]},
+                    f"{plural(verdicts['upheld'] - upheld_flagged, 'is', 'are')} published as complete. "
+                    f"{plural(n_partial, 'record', 'records')} the review could not verify "
+                    f"{'is' if n_partial == 1 else 'are'} published as partial, since only "
+                    f"{'its' if n_partial == 1 else 'their'} counts or inheritance were unsettled: "
+                    f"{plural(n_released, 'record', 'records')} in all.")]},
         {"id": "published_from", "label": "Published records, by what was read", "parts": [
             _part(k, READ_LABELS[k], conf_reads[k]) for k in (*READ_KINDS, "unknown") if conf_reads[k]],
          "notes": []},

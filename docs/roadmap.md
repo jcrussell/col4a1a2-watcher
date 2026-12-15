@@ -11,7 +11,8 @@ The audience is a patient foundation following these genes, clinicians and resea
 In place:
 
 - Rate-limited, cached HTTP client; time-sliced Europe PMC discovery, PubTator 3, ClinVar citations and NCBI sources; JATS to text; supplementary files, archives inside them and tables published as images parsed or transcribed.
-- Haiku triage gate, cached by prompt version and model, with a keyword fallback for offline runs.
+- Haiku triage gate, cached by prompt version and model, with a keyword fallback for offline runs; and the body scan, which reads the full text of rejected open-access papers for a carrier variant through NCBI efetch.
+- Supplementary files and figure images from the PMC Article Datasets on AWS first, Europe PMC's bundle second.
 - Extraction (prompt v1), quote grounding with computed provenance, deterministic checks, adversarial review (prompt c3, a field-by-field rubric calibrated against subagent runs, naming the fields it could not settle), and the flags that hold a record back. Extraction and review go through the Message Batches API.
 - Every raw Claude response archived; schema-validated files throughout; the ledger as denominator; `col4a1a2 check` in the pre-commit hook. Tests run offline.
 - The open-access corpus triaged, extracted and challenged; closed-access candidates triaged on title and abstract. Numbers in `docs/measurements.md`.
@@ -22,11 +23,11 @@ In place:
 
 - `variants normalize`: every extracted variant keyed on the reference transcript through Ensembl VEP, with the disagreements between a paper's coding and protein changes flagged.
 
-- The per-variant table: records grouped on the normalized key, proband and family counts as a range from full overlap to independence, population screens and reviews counted apart.
+- The per-variant table: records grouped on the normalized key, proband and family counts as a range from full overlap to independence, population screens and reviews counted apart, and the papers a range leaves out counted per cause (the review could not settle the count, or the paper does not state it).
 
 - The review tooling for a person's labels (`docs/review.md`), with the labels so far in `docs/validation.md`, section 6.
 
-- Validation outside the pipeline, in `col4a1a2-dev`: subagent comparisons and the c2 gate, the survey coverage audit, and the person's labels (`docs/validation.md`).
+- Validation outside the pipeline, in `col4a1a2-dev`: subagent comparisons and the review rubric's gate (c2, now c3), the survey coverage audit, the audit of open copies of papers not read in full (`opencopies`), and the person's labels (`docs/validation.md`).
 
 - ClinVar's own classifications beside the variants table, from its weekly bulk file, appended to `data/curated/clinvar.jsonl` as a diff (`clinvar fetch`).
 
@@ -53,6 +54,7 @@ Not yet: enough labels to state precision, the deduplication signals that would 
 - **Deduplication reports ranges, not verdicts.** The variants table brackets overlap between papers; the signals that would narrow a range (allele frequency, author and centre overlap, resolved prior-report claims) are designed in `docs/methods.md` and not built.
 - **14 papers were never triaged.** An early `--oa-only` fetch found them through PubTator and set them aside for having no open full text; no search since has returned them, so no later fetch cleared the mark. Their titles suggest little is lost (GWAS, omics, two from before 1995), but nobody has assessed them. The release lists them as `dropped:oa_filter`.
 - Reviews contribute pointers, never counts, by design.
+- **The reviewer still sees the extractor's `confidence`.** It is retired from grading but stays in `challenge.SLIM_FIELDS`, because `record_key` and the records digest hash what the reviewer is sent, so dropping it re-keys every person's label. Before the next review prompt bump, give `record_key` its own frozen field tuple, separate from the payload, and drop `confidence` from the payload in the same re-review.
 
 ## Later, optional
 
