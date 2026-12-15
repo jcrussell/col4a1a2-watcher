@@ -169,9 +169,9 @@ def test_a_text_on_disk_from_either_source_is_used_before_asking_either(monkeypa
 
     def ncbi_one(_c, pmcid, _e, *, cached_only=False):
         asked.append(("ncbi", cached_only))
-        return b"<article/>" if cached_only else None
+        return b"<article><body/></article>" if cached_only else None
 
     monkeypatch.setattr(europepmc, "full_text_xml", epmc)
     monkeypatch.setattr(ncbi, "pmc_full_text_xml", ncbi_one)
-    assert cli._full_text(object(), "PMC1", "x@example.org") == (b"<article/>", "ncbi", [])
+    assert cli._full_text(object(), "PMC1", "x@example.org") == (b"<article><body/></article>", "ncbi", [])
     assert asked == [("europepmc", True), ("ncbi", True)], "no network request when the cache answers"

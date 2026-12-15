@@ -13,6 +13,7 @@ import datetime as dt
 import json
 import logging
 import os
+import re
 import sys
 from collections import Counter
 from dataclasses import dataclass
@@ -733,10 +734,12 @@ def _full_text(client: PoliteClient, pmcid: str, email: str) -> tuple[bytes | No
     # text came from NCBI because Europe PMC kept failing asked Europe PMC again
     # on every fetch, five attempts with backoff each time: on 2026-12-14 that
     # made a 70-paper window run past two hours.
+    # An NCBI answer with no <body> is a publisher's front matter, which the body
+    # scan caches too: it does not stand in for a text Europe PMC may still serve.
     for name, peek in (("europepmc", lambda: europepmc.full_text_xml(client, pmcid, cached_only=True)),
                        ("ncbi", lambda: ncbi.pmc_full_text_xml(client, pmcid, email, cached_only=True))):
         xml = peek()
-        if xml:
+        if xml and (name == "europepmc" or re.search(rb"<body[\s/>]", xml)):
             return xml, name, []
     failed = []
     for name, get in (("europepmc", lambda: europepmc.full_text_xml(client, pmcid)),

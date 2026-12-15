@@ -87,3 +87,17 @@ def test_an_article_cut_from_a_batch_reads_as_the_single_lookup_would():
     single = jats_to_text(root.format(art).encode())
     cut = jats_to_text(out["PMC7"])
     assert cut == single and "p.Gly755Arg" in cut.body and "de novo" in cut.body
+
+
+def test_cached_front_matter_does_not_stand_in_for_a_full_text(monkeypatch):
+    """A withheld article the body scan cached (front matter, no <body>) leaves Europe PMC to be asked."""
+    from col4a1a2 import cli
+    from col4a1a2.sources import europepmc, ncbi
+
+    front = b"<article><front><article-meta/></front></article>"
+    full = b"<article><front/><body><p>Text.</p></body></article>"
+    monkeypatch.setattr(ncbi, "pmc_full_text_xml", lambda c, p, e, cached_only=False: front)
+    monkeypatch.setattr(europepmc, "full_text_xml", lambda c, p, cached_only=False: None if cached_only else full)
+    assert cli._full_text(None, "PMC7", "x@example.org") == (full, "europepmc", [])
+    monkeypatch.setattr(ncbi, "pmc_full_text_xml", lambda c, p, e, cached_only=False: full)
+    assert cli._full_text(None, "PMC7", "x@example.org") == (full, "ncbi", []), "a cached body is read from disk"
