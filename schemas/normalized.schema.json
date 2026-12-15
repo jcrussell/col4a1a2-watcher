@@ -39,6 +39,18 @@
       ],
       "title": "Build Inferred"
     },
+    "build_stated": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Build Stated"
+    },
     "chrom": {
       "title": "Chrom",
       "type": "string"

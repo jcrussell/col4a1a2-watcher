@@ -77,6 +77,11 @@ CLINICAL_RE = re.compile(
 GENOMIC_AS_WRITTEN = re.compile(r"^(?:g\.)?(?i:chr)?(13)[\s:_|-]+(\d[\d,]{5,})[\s:_|-]*([ACGT])[\s:>/_|-]+([ACGT])"
                                 r"(?![A-Za-z0-9>/]|\s*[,;]\s*[ACGT]\b)")
 
+# Genomic coordinates on a RefSeq chromosome accession, which names its build:
+# NC_000013.10 is GRCh37 and NC_000013.11 is GRCh38. "NC_000013.11:g.110409638C>T".
+GENOMIC_REFSEQ = re.compile(r"^NC_0+13\.(10|11):g\.(\d{6,})([ACGT])>([ACGT])(?![A-Za-z0-9>/])")
+REFSEQ_BUILD = {"10": "GRCh37", "11": "GRCh38"}
+
 # A RefSeq or Ensembl accession with an optional version, as papers state them.
 ACCESSION = re.compile(r"(N[MPRC]_\d+|ENS[TP]\d+)(?:\.(\d+))?")
 

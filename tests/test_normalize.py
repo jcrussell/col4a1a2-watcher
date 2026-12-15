@@ -336,6 +336,9 @@ def test_a_paper_whose_other_coordinates_show_its_build_places_the_ambiguous_one
     stored = [a for a in answers.values() if a.get("assembly")]
     assert len(stored) == 1 and stored[0]["assembly"] == "GRCh37" and stored[0]["status"] == "ok"
     assert all("assembly" not in normalize.query_for(r) for r in recs), "the plain query, and so its key, is unchanged"
+    keys = normalize.record_keys(recs[-1], answers, "GRCh37")
+    assert any("c.999c>t" in k for k in keys), "matching designations sees the key the paper's build gave"
+    assert not any("c.999c>t" in k for k in normalize.record_keys(recs[-1], answers))
 
 
 def test_too_few_coordinates_or_two_builds_show_no_paper_build():
@@ -360,3 +363,12 @@ def test_the_papers_build_must_still_carry_the_reference_base():
     normalize.normalize_papers([recs[:-1] + [wrong]], answers, lambda q: normalize.ask(client, q, 116))
     out = normalize.link(wrong, answers, "GRCh37")
     assert out["variant_key"] == "" and out["normalization_flags"] == "reference-mismatch"
+
+
+def test_a_refseq_chromosome_accession_states_its_build():
+    q = normalize.query_for(_rec(as_written="NC_000013.11:g.110409638C>T"))
+    assert q == {"kind": "genomic", "gene": "COL4A1", "notation": "13:110409638:C:T",
+                 "transcript_id": normalize.REFERENCE["COL4A1"].transcript, "assembly": "GRCh38", "build_stated": True}
+    assert normalize.query_for(_rec(as_written="NC_000013.10:g.110409638C>T"))["assembly"] == "GRCh37"
+    for not_one in ("NC_000013.11:g.110174539dupT", "NC_000012.12:g.110409638C>T", "NC_000013.11:g.110409638C>C"):
+        assert normalize.query_for(_rec(as_written=not_one)) is None, not_one

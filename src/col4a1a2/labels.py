@@ -49,7 +49,14 @@ from col4a1a2.extract import rows as rows_mod
 from col4a1a2.extract.challenge import record_key
 from col4a1a2.extract.schema import PHENOTYPE_SYSTEMS
 from col4a1a2.extract.verify import locate, locate_all, normalise
-from col4a1a2.normalize import designation_keys, load_answers, record_keys, same_variant_groups, written_gene
+from col4a1a2.normalize import (
+    designation_keys,
+    load_answers,
+    paper_build,
+    record_keys,
+    same_variant_groups,
+    written_gene,
+)
 from col4a1a2.patterns import HGVS_LIKE
 from col4a1a2.sources.fulltext import TextRegion
 
@@ -632,7 +639,8 @@ def import_labels(st: Settings, path: Path) -> Imported:
         reported = reported_misses(x, challenges)
         offered = candidates(p["text"], _regions(p), x["extraction"].get("variants") or [], reported)
         variants = x["extraction"].get("variants") or []
-        keys = {record_key(g.pmid, i, v): record_keys(v, answers) for i, v in enumerate(variants)}
+        build = paper_build(variants, answers)
+        keys = {record_key(g.pmid, i, v): record_keys(v, answers, build) for i, v in enumerate(variants)}
         genes = {v["gene"] for v in variants if v.get("gene")}
         rows = _miss_rows(g, x, p, offered, reported, keys, genes, now, errors)
         if rows:
@@ -781,7 +789,8 @@ def score(st: Settings) -> dict:
         by_scope[scope] = by_scope.get(scope, 0) + 1
         got = set(row["found_records"]) & {r.key for r in mine}
         # Two records of one variant (two families, say) are one variant found.
-        found += len(same_variant_groups([record_keys(r.variant, answers) for r in mine if r.key in got]))
+        build = paper_build(by_pmid[pmid]["extraction"].get("variants") or [], answers)
+        found += len(same_variant_groups([record_keys(r.variant, answers, build) for r in mine if r.key in got]))
         for r in mine:
             if r.key not in got and _supplement_only(r, text["text"], regions):
                 supplement_only += 1

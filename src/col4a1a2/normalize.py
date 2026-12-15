@@ -37,7 +37,14 @@ from pathlib import Path
 
 from col4a1a2 import jsonl
 from col4a1a2.digest import sha256_json
-from col4a1a2.patterns import ACCESSION, GENOMIC_AS_WRITTEN, VEP_PROTEIN_NOT_UNIQUE, VEP_REFERENCE_MISMATCH
+from col4a1a2.patterns import (
+    ACCESSION,
+    GENOMIC_AS_WRITTEN,
+    GENOMIC_REFSEQ,
+    REFSEQ_BUILD,
+    VEP_PROTEIN_NOT_UNIQUE,
+    VEP_REFERENCE_MISMATCH,
+)
 from col4a1a2.sources import ensembl
 
 
@@ -198,14 +205,18 @@ def same_variant_groups(key_sets: list[set[str]]) -> list[list[int]]:
     return list(groups.values())
 
 
-def record_keys(v: dict, answers: dict[str, dict]) -> set[str]:
+def record_keys(v: dict, answers: dict[str, dict], build: str | None = None) -> set[str]:
     """What a record can be matched on: its own designations, and the coding and
-    protein change Ensembl returned for any of its queries."""
+    protein change Ensembl returned for any of its queries.
+
+    `build` is the paper's (`paper_build`), so a record placed only on it
+    matches on the keys Ensembl gave there, as `link` keys it.
+    """
     gene = v.get("gene")
     out = set()
     for f in ("as_written", "hgvs_c", "hgvs_p"):
         out |= designation_keys(v.get(f), gene)
-    for q in queries_for(v):
+    for q in queries_for(v, build):
         a = answers.get(query_key(q)) or {}
         if a.get("status") == "ok":
             out |= designation_keys(a.get("hgvs_c"), gene) | designation_keys(a.get("hgvs_p"), gene)
@@ -267,6 +278,12 @@ def queries_for(v: dict, build: str | None = None) -> list[dict]:
                     "transcript_id": ref.transcript})
         if build:
             out.append({**out[-1], "assembly": build})
+    elif m := GENOMIC_REFSEQ.match((v.get("as_written") or "").strip()):
+        # The accession states the build, so the coordinates are asked on it alone.
+        version, pos, r, a = m.groups()
+        if r != a:
+            out.append({"kind": "genomic", "gene": v["gene"], "notation": f"13:{pos}:{r}:{a}",
+                        "transcript_id": ref.transcript, "assembly": REFSEQ_BUILD[version], "build_stated": True})
     p = clean_p(v.get("hgvs_p"))
     if p and _SUBSTITUTION.match(p):
         out.append({"kind": "hgvs_p", "gene": v["gene"], "notation": f"{ref.protein}:{p}",
@@ -408,7 +425,7 @@ def resolve(v: dict, q: dict, a: dict | None) -> tuple[dict | None, list[str]]:
             flags.append("c-p-mismatch")
     if a.get("build_inferred") == "GRCh37":
         flags.append("build-inferred-grch37")
-    if q.get("assembly"):
+    if q.get("assembly") and not q.get("build_stated"):
         flags.append(f"build-from-paper-{q['assembly'].lower()}")
     return cols, flags
 
@@ -429,7 +446,7 @@ def link(v: dict, answers: dict[str, dict], build: str | None = None) -> dict:
         flags.append("transcript-other")
     for q in queries_for(v, build):
         cols, raised = resolve(v, q, answers.get(query_key(q)))
-        if q.get("assembly") and cols is None and raised == ["not-normalized"]:
+        if q.get("assembly") and not q.get("build_stated") and cols is None and raised == ["not-normalized"]:
             continue  # the paper's build is known but not yet asked: the record is as it was
         flags += [f for f in raised if f not in flags]
         if cols:
