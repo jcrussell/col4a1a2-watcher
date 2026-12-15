@@ -71,7 +71,11 @@ def paper_sets(fold: dict[str, dict], rel) -> dict[str, set[str]]:
 
 
 def released(review: dict) -> bool:
-    """A record in the default release, complete or partial: the one rule every count here uses."""
+    """A record in the default release, complete or partial: the one rule every count here uses.
+
+    `gather` stores each record's grade from `rows.completeness`, None for a
+    record held back, so this reads the rule's answer rather than restating it.
+    """
     return review.get("completeness") is not None
 
 
@@ -94,7 +98,7 @@ def _newest(idents, fold: dict, prefer: set[str] = frozenset()) -> list[str]:
     return out
 
 
-def _plural(n: int, one: str, many: str) -> str:
+def plural(n: int, one: str, many: str) -> str:
     return f"{n:,} {one if n == 1 else many}"
 
 
@@ -126,7 +130,7 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
         if not rs:
             return f"{how}; no carrier records."
         ok = sum(1 for r in rs if released(r))
-        recs = _plural(len(rs), "record", "records")
+        recs = plural(len(rs), "record", "records")
         return f"{how}; {recs}, {ok} published." if ok else f"{how}; {recs}, none published (held back)."
 
     candidates = list(fold)
@@ -199,19 +203,19 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
                    f"decides whether the paper might report a carrier. The current triage kept {len(kept):,}: "
                    f"{kept_by['model']:,} on the model's judgment{keyword}{rescues}. {read_now:,} of those {'has' if read_now == 1 else 'have'} been read{waiting}{earlier}.")]},
         {"id": "published", "label": "In the dataset", "unit": "papers", "n": len(published), "base": papers,
-         "what": f"Papers with at least one record that survived review: {_plural(n_released, 'record', 'records')} "
+         "what": f"Papers with at least one record that survived review: {plural(n_released, 'record', 'records')} "
                  f"in all, {n_partial:,} of them partial.",
          "parts": [],
-         "notes": [(f"{_plural(len(with_records), 'paper', 'papers')} reported a carrier "
-                   f"({_plural(n_records, 'record', 'records')}). A second Claude pass then tried to refute each "
+         "notes": [(f"{plural(len(with_records), 'paper', 'papers')} reported a carrier "
+                   f"({plural(n_records, 'record', 'records')}). A second Claude pass then tried to refute each "
                    "record against the same text, and review or a flag held back "
-                   f"{_plural(n_records - n_released, 'record', 'records')}, leaving "
-                   f"{_plural(len(with_records - published), 'paper', 'papers')} with nothing in the dataset. "
+                   f"{plural(n_records - n_released, 'record', 'records')}, leaving "
+                   f"{plural(len(with_records - published), 'paper', 'papers')} with nothing in the dataset. "
                    "A record is partial when the paper plainly reports the variant in its own carriers but the "
                    "review could not settle a count or the inheritance, left empty rather than given as 0."),
                    " ".join(x for x in (
                        f"Ensembl VEP puts each variant into one standard notation, and the records are grouped "
-                       f"into {_plural(len(shown_variants), 'distinct variant', 'distinct variants')}"
+                       f"into {plural(len(shown_variants), 'distinct variant', 'distinct variants')}"
                        + (" (" + ", ".join(f"{g} {genes[g]:,}" for g in sorted(genes)) + ")" if genes else "")
                        + ", with proband counts as ranges.", variants_mod.unkeyed_note(shown)) if x)]},
     ]
@@ -221,7 +225,7 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
             _part("no_pmid", "No PubMed ID (mostly preprints)", dropped_by["no_pmid"]),
             _part("oa_filter", "Found only by an early open-access-only fetch", dropped_by["oa_filter"]),
             _part("no_metadata", "No metadata retrieved", dropped_by["no_metadata"])],
-         "notes": [(f"These and the {_plural(len(triaged), 'paper', 'papers')} triage assessed make up all "
+         "notes": [(f"These and the {plural(len(triaged), 'paper', 'papers')} triage assessed make up all "
                     f"{papers:,} found.")]},
         {"id": "triage", "label": "Triage", "parts": [
             _part("assessed", "Assessed", len(triaged)),
@@ -229,7 +233,7 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
             *[_part(b, TRIAGE_BRANCHES[b], kept_by[b]) for b in TRIAGE_BRANCHES
               if b != "earlier_rule" and (kept_by[b] or b != "keyword")]],
          "notes": [n for n in (
-             (f"{_plural(len(no_abstract), 'paper', 'papers')} had a title and no abstract: "
+             (f"{plural(len(no_abstract), 'paper', 'papers')} had a title and no abstract: "
               f"{no_abstract_kept:,} kept and {len(no_abstract) - no_abstract_kept:,} judged not relevant.")
              if no_abstract else "",
              (f"A rescue records only the first rule that fired, so ClinVar's count understates it: ClinVar cites "
@@ -246,8 +250,8 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
          "notes": [("A second Claude reviews each record against the paper: upheld means the text states every "
                     "field; disputed means the text contradicts one, with the sentence that does; could not verify "
                     "means nothing contradicts the record but the text does not settle every field."),
-                   (f"{_plural(upheld_flagged, 'upheld record is', 'upheld records are')} held back by a flag, so "
-                    f"{_plural(verdicts['upheld'] - upheld_flagged, 'is', 'are')} published.")]},
+                   (f"{plural(upheld_flagged, 'upheld record is', 'upheld records are')} held back by a flag, so "
+                    f"{plural(verdicts['upheld'] - upheld_flagged, 'is', 'are')} published.")]},
         {"id": "published_from", "label": "Published records, by what was read", "parts": [
             _part(k, READ_LABELS[k], conf_reads[k]) for k in (*READ_KINDS, "unknown") if conf_reads[k]],
          "notes": []},

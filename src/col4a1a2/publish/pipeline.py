@@ -12,7 +12,7 @@ import json
 from html import escape
 
 from col4a1a2.publish import geography
-from col4a1a2.publish.funnel import VERDICT_LABELS, _plural
+from col4a1a2.publish.funnel import VERDICT_LABELS, plural
 
 CAPTION = ("The bar is every paper found, drawn to scale. Each darker shade is a part of the one before it: the "
            "papers Claude read, and of those, the papers in the dataset.")
@@ -173,7 +173,7 @@ def _years(rows: list[dict]) -> str:
     shown = _year_rows(rows)
     key = "".join(f'<span class="k"><i class="{cls}"></i>{label}</span>' for _f, label, cls in YEAR_PARTS)
     early = next((r for r in shown if "span" in r), None)
-    note = (f'<p class="snote">Not drawn: {_plural(_n_read(early), "paper", "papers")} read from '
+    note = (f'<p class="snote">Not drawn: {plural(_n_read(early), "paper", "papers")} read from '
             f'{escape(early["name"])}, {early["read_full"] or "none"} in full, with no records.</p>') if early else ""
     body = []
     for r in shown:

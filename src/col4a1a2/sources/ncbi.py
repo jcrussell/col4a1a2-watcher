@@ -54,7 +54,7 @@ def pmc_full_texts(client: PoliteClient, pmcids: list[str], email: str, *,
     from lxml import etree
 
     from col4a1a2.http import TooManyFailures
-    from col4a1a2.sources.fulltext import _parse
+    from col4a1a2.sources.fulltext import parse_jats
 
     url = f"{EUTILS}/efetch.fcgi"
     out: dict[str, bytes] = {}
@@ -67,12 +67,11 @@ def pmc_full_texts(client: PoliteClient, pmcids: list[str], email: str, *,
         ids = [p.replace("PMC", "") for p in todo[i:i + chunk]]
         try:
             resp = client.request("GET", url, cacheable=False,
-                                  params={"db": "pmc", "id": ",".join(ids), "rettype": "xml",
-                                          "tool": "col4a1a2-watcher", "email": email})
+                                  params={**_single_params("", email), "id": ",".join(ids)})
         except TooManyFailures as e:
             log.warning("efetch of %d PMC articles kept failing (%s)", len(ids), e)
             continue
-        root = _parse(resp.body) if resp.ok and resp.body.strip() else None
+        root = parse_jats(resp.body) if resp.ok and resp.body.strip() else None
         if root is None:
             continue
         articles = [root] if etree.QName(root).localname == "article" else root.findall(".//article")

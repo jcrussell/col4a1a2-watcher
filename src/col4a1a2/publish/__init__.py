@@ -204,7 +204,8 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
             evidence.append(_blank_strings(row, schemas.EvidenceRow))
     # Along the protein, as the Variants table runs; records with no variant key last.
     def along(e: dict) -> tuple:
-        pos = variants_mod.protein_position(e["protein_key"] or e["variant_key"]) if e["variant_key"] else None
+        key = variants_mod.group_key(e)
+        pos = variants_mod.protein_position(key) if key else None
         return (e["gene"], pos is None, pos or 0, e["variant_key"], e["as_written"].lower(), e["pmid"], e["record_key"])
     evidence.sort(key=along)
 

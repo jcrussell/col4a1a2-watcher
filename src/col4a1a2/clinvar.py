@@ -23,7 +23,9 @@ A variant row is matched to ClinVar in order of precision, and says how:
 from __future__ import annotations
 
 import datetime as dt
-import re
+
+from col4a1a2.normalize import reference_keys
+from col4a1a2.patterns import GRCH38_SNV
 
 # The fields whose change makes a new row: what ClinVar says, not when it said it.
 TRACKED = ("gene", "name", "variant_type", "classification", "review_status", "stars", "n_submitters",
@@ -61,33 +63,30 @@ def diff(old: list[dict], new: list[dict], release: str) -> tuple[list[dict], di
     return out, counts
 
 
-def _coding(key: str) -> str:
-    """A coding change without its transcript version: NM_001845.6:c.2263G>A -> nm_001845:c.2263g>a."""
-    tx, _, change = key.partition(":")
-    return f"{tx.split('.')[0]}:{change}".casefold() if change else ""
-
-
-_PROTEIN = re.compile(r":(p\.\S+)$")
-
-
 def match(variant: dict, current: dict[str, dict]) -> tuple[str, list[dict]]:
-    """How a variants-table row matches ClinVar, and the ClinVar rows it matches."""
+    """How a variants-table row matches ClinVar, and the ClinVar rows it matches.
+
+    Both sides are compared as `normalize` compares any two spellings of a
+    change (`normalize.reference_keys`), so ClinVar's spelling and a paper's
+    meet in one form, and a change on a transcript with other numbering
+    matches nothing.
+    """
     gene = variant["gene"]
     mine = [r for r in current.values() if r["gene"] == gene]
-    coding = {_coding(k) for k in variant["coding_keys"]}
-    if variant["grouped_by"] == "coding":
-        coding.add(_coding(variant["variant_id"]))
-    coding.discard("")
-    hits = [r for r in mine if r["hgvs_c"] and _coding(r["hgvs_c"]) in coding]
+    ours = list(variant["coding_keys"]) + ([variant["variant_id"]] if variant["grouped_by"] == "coding" else [])
+    coding = {k for c in ours for k in reference_keys(c, gene, "c")}
+    hits = [r for r in mine if reference_keys(r["hgvs_c"], gene, "c") & coding]
     if hits:
         return "coding", hits
-    snv = {g for g in variant["grch38"] if re.fullmatch(r"\d+:\d+:[ACGT]/[ACGT]", g)}
+    snv = {g for g in variant["grch38"] if GRCH38_SNV.fullmatch(g)}
     hits = [r for r in mine if r["grch38"] in snv]
     if hits:
         return "position", hits
     if variant["grouped_by"] == "protein" and not variant["coding_keys"]:
-        m = _PROTEIN.search(variant["variant_id"])
-        hits = [r for r in mine if m and r["hgvs_p"] == m.group(1)]
+        protein = reference_keys(variant["variant_id"], gene, "p")
+        # ClinVar's protein change is on its coding change's transcript, so that must have the reference's numbering.
+        hits = [r for r in mine if reference_keys(r["hgvs_c"], gene, "c")
+                and reference_keys(r["hgvs_p"], gene, "p") & protein]
         if hits:
             return "protein", hits
     return "", []

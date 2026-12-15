@@ -211,11 +211,6 @@ def completeness(verdict: str, flags: list[str], fields: list[str]) -> str | Non
     return None
 
 
-def is_released(verdict: str, flags: list[str], fields: list[str]) -> bool:
-    """In the default release: complete or partial."""
-    return completeness(verdict, flags, fields) is not None
-
-
 def unsettled(verdict: str, flags: list[str], fields: list[str]) -> list[str]:
     """The fields a partial record publishes empty: those the review could not settle. None for any other record."""
     return sorted(fields) if completeness(verdict, flags, fields) == "partial" else []

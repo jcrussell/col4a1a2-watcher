@@ -298,3 +298,18 @@ def test_needs_review_is_read_from_the_counts_not_the_stored_flag():
     assert needs_review({"needs_review": False, "n_ungrounded": 1, "n_figure_sourced": 0})
     assert needs_review({"n_figure_sourced": 2})
     assert needs_review({"needs_review": True}), "with no counts, the flag is all there is"
+
+
+def test_the_ledger_reads_needs_review_as_grounding_decides_it():
+    """Two homes for one rule, tied: the ledger re-derives from the counts what `GroundingReport` decided."""
+    from col4a1a2.extract.verify import GroundingReport
+    from col4a1a2.ledger import needs_review
+
+    for ungrounded in ([], [("c.1G>A", "q")]):
+        for figure in ([], ["c.1G>A"]):
+            for low in ([], ["c.1G>A"]):
+                rep = GroundingReport(pmid="1", ungrounded=ungrounded, figure_sourced=figure,
+                                      low_confidence_variants=low)
+                state = {"n_ungrounded": len(rep.ungrounded), "n_figure_sourced": len(rep.figure_sourced),
+                         "needs_review": rep.needs_review}
+                assert needs_review(state) == rep.needs_review

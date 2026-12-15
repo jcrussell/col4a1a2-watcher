@@ -126,8 +126,10 @@ def _same_numbering(pair: dict) -> bool:
                                            or transcript in ref.same_numbering))
 
 
-def record_match_keys(v: dict, answers: dict) -> set[str]:
-    keys = {k for k in normalize.record_keys(v, answers) if ":=" not in k}
+def record_match_keys(v: dict, answers: dict, build: str | None = None) -> set[str]:
+    """What a record matches on, with ambiguous coordinates placed on `build`, the
+    paper's (`normalize.paper_build`), as labels and the release place them."""
+    keys = {k for k in normalize.record_keys(v, answers, build) if ":=" not in k}
     return _fs_cut(keys | {rs.casefold() for rs in re.findall(r"\brs\d{3,}\b", json.dumps(v))})
 
 
@@ -372,8 +374,9 @@ def classify(pairs: list[dict], *, fold: dict, texts: dict, extractions: dict, a
         keys = survey_keys(pr, cp)
         state, ext = fold.get(pr["pmid"]), extractions.get(pr["pmid"])
         variants = ((ext or {}).get("extraction") or {}).get("variants") or []
-        hit = next((v for v in variants if (_is_cnv_record(v) if pr["cnv"] else keys & record_match_keys(v, answers))),
-                   None)
+        build = normalize.paper_build(variants, answers)
+        hit = next((v for v in variants
+                    if (_is_cnv_record(v) if pr["cnv"] else keys & record_match_keys(v, answers, build))), None)
         text_kind = None
         if ext:
             facts = texts.get((pr["pmid"], ext["text_sha256"])) or {}

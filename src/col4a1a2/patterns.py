@@ -124,4 +124,6 @@ SNIPPET_ELSEWHERE = re.compile(
 # so the assembled text and the resume key.
 VARIANT_CAPTION = re.compile(r"\b(variants?|mutations?|genotypes?|HGVS|pathogenic)\b", re.IGNORECASE)
 PEDIGREE = re.compile(r"\bpedigrees?\b", re.IGNORECASE)
+# A GRCh38 position as `normalize` and ClinVar both write it, for a single-base substitution only.
+GRCH38_SNV = re.compile(r"\d+:\d+:[ACGT]/[ACGT]")
 

@@ -179,6 +179,22 @@ def designation_keys(s: str | None, gene: str | None = None) -> set[str]:
     return {f"{g}:{k}" for k in keys}
 
 
+def reference_keys(hgvs: str | None, gene: str, form: str) -> set[str]:
+    """The `designation_keys` of one form ("c" or "p") of a change written on an
+    accession, if the accession has the reference's numbering
+    (`Reference.same_numbering`, version aside); empty on any other transcript,
+    whose positions mean something else.
+
+    A protein change written without an accession ("p.Gly1236Arg") is read as
+    being on the reference protein.
+    """
+    tx, _, change = (hgvs or "").rpartition(":")
+    ref = REFERENCE.get(gene)
+    if ref is None or (tx and tx.split(".")[0] not in ref.same_numbering | {ref.protein.split(".")[0]}):
+        return set()
+    return {k for k in designation_keys(change, gene) if k.split(":", 1)[1].startswith(form + ".")}
+
+
 def same_variant_groups(key_sets: list[set[str]]) -> list[list[int]]:
     """Indices grouped so that two whose keys overlap, directly or through a
     third, share a group: how many distinct variants a list of designations or

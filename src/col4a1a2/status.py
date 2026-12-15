@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from col4a1a2 import jsonl, publish
 from col4a1a2.config import Settings
-from col4a1a2.extract import rows as rows_mod
 from col4a1a2.ledger import Ledger
 from col4a1a2.publish import funnel
 from col4a1a2.publish import variants as variants_mod
@@ -19,21 +18,16 @@ from col4a1a2.publish import variants as variants_mod
 Table = tuple[list[str], list[list]]
 
 
-def _blockers(e: dict) -> set[str]:
-    """Why an evidence row is not complete, by the rule `release build` applies."""
-    return rows_mod.blockers(e["reviewer_verdict"], [f for f in e["review_flags"].split(", ") if f])
-
-
 def _tier(rows: list[dict]) -> list[int]:
-    return [len(rows), len({r["pmid"] for r in rows}),
-            len({r["protein_key"] or r["variant_key"] for r in rows if r["variant_key"]})]
+    """Records, papers and variants, the variants grouped as the variants table groups them."""
+    return [len(rows), len({r["pmid"] for r in rows}), len(variants_mod.roll_up(rows))]
 
 
 def tables(st: Settings) -> dict[str, Table]:
     s = Ledger(st.curated_dir / "ledger.jsonl").summary()
     rel = publish.gather(st, include_all=True)
     ev = rel.evidence
-    complete = [e for e in ev if not _blockers(e)]
+    complete = [e for e in ev if e["completeness"] == "complete"]
     partial = [e for e in ev if e["completeness"] == "partial"]
     out: dict[str, Table] = {}
 

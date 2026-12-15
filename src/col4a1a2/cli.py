@@ -33,7 +33,7 @@ from col4a1a2.extract.llm import Policy, ResponseArchive, SpendMeter
 from col4a1a2.extract.prompt import PaperInput
 from col4a1a2.extract.triage import TRIAGE_PROMPT_VERSION, TriageCache, decide, keyword_signals, llm_verdict
 from col4a1a2.http import PoliteClient, TooManyFailures
-from col4a1a2.ledger import Ledger
+from col4a1a2.ledger import Ledger, needs_review
 from col4a1a2.sources import clinvar, europepmc, ncbi, pubtator
 from col4a1a2.sources.europepmc import citation
 from col4a1a2.sources.fulltext import TextRegion, jats_inventory, jats_to_text
@@ -532,7 +532,7 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
 
     for m, _hints, tr in triaged:
         if m.pmid and m.pmid not in body_read and not tr.get("deferred"):
-            n_keep_all += keep_body_promotion(tr, (ledger._state.get(m.pmid) or {}).get("triage"))
+            n_keep_all += keep_body_promotion(tr, ledger.state(m.pmid).get("triage"))
     triaged.sort(key=lambda x: (x[2]["keep"], x[2]["pubtator_gene_linked_variant"],
                                 x[2]["pubtator_search_hit"], x[0].first_pub_date or ""), reverse=True)
     # Write point 3. Recorded for every triaged candidate, including the ones
@@ -648,7 +648,7 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
     # next fetch, seeing nothing changed, never records them again.
     n = jsonl.write(snap / "papers.jsonl", rows)
     for r in rows:
-        prev = ledger._state.get(r["pmid"] or "") or {}
+        prev = ledger.state(r["pmid"] or "")
         # A paper whose full text failed to arrive was not fetched; recording
         # its abstract as its text would make it look closed access.
         # A new event also when what the text is changes without the text: a
@@ -1095,7 +1095,9 @@ def cmd_ledger(a: argparse.Namespace) -> int:
                 "is_open_access", "has_pmcid", "n_variants", "needs_review", "attempts",
                 "last_error", "first_pub_date", "journal", "title"]
         rows = sorted(ledger.fold().values(), key=lambda x: (x.get("stage") or "", x.get("identity")))
-        jsonl.write_table(Path(a.tsv), cols, delimiter="\t", rows=({**r, "title": str(r.get("title") or "")[:160]} for r in rows))
+        # needs_review as the count above reads it (`ledger.needs_review`), not the stored flag.
+        jsonl.write_table(Path(a.tsv), cols, delimiter="\t", rows=(
+            {**r, "needs_review": needs_review(r), "title": str(r.get("title") or "")[:160]} for r in rows))
         print(f"  wrote {a.tsv}")
     return 0
 
