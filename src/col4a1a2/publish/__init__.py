@@ -21,6 +21,7 @@ is for people inspecting the data, and CI never passes it.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -53,6 +54,15 @@ LITERATURE_COLUMNS = list(schemas.LiteratureRow.model_fields)
 VARIANT_COLUMNS = list(schemas.VariantRow.model_fields)
 
 
+def model_name(model_id: str) -> str:
+    """A model id as a reader would name it: "claude-opus-5-5" is "Opus 5.5"."""
+    m = re.fullmatch(r"claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?", model_id)
+    if not m:
+        return model_id
+    family, major, minor = m.groups()
+    return f"{family.capitalize()} {major}" + (f".{minor}" if minor else "")
+
+
 @dataclass
 class Release:
     evidence: list[dict]
@@ -72,6 +82,10 @@ class Release:
     geography: dict = field(default_factory=dict)
     # The ClinVar bulk file the variants table's ClinVar columns come from; empty with no clinvar.jsonl.
     clinvar_release: str = ""
+    # The model that extracted and reviewed every released record: only the configured model's rows are current.
+    model: str = ""
+    # The model that triaged each title and abstract.
+    triage_model: str = ""
 
     def selection(self) -> str:
         if self.include_all:
@@ -111,8 +125,8 @@ class Release:
         checked = (f"The developer, who is not a specialist, has read {n} of these {of} "
                    f"{'record' if of == 1 else 'records'} against {'its paper' if n == 1 else 'their papers'}"
                    if n else "No person has yet read these records against their papers")
-        return ("Machine-extracted from published papers by Claude, an AI model, and reviewed by a second Claude "
-                f"pass. {checked}; accuracy has not been measured. For research use only; not clinical advice. "
+        return (f"Machine-extracted from published papers by a large language model (Anthropic's "
+                f"{model_name(self.model)}), and reviewed by a second pass of the same model. {checked}; accuracy has not been measured. For research use only; not clinical advice. "
                 "Every record cites its paper; check the paper before relying on it.")
 
 
@@ -226,7 +240,7 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
     rel = Release(evidence=evidence, variants=variants_mod.roll_up(evidence), literature=literature,
                   data_as_of=max(stamps, default="")[:10], include_all=include_all, n_extracted=n_extracted,
                   n_spot_checked=sum(judgments.get(e["record_key"]) == "ok" for e in evidence), verdicts=verdicts,
-                  reviews=reviews, reads=reads)
+                  reviews=reviews, reads=reads, model=st.extract_model, triage_model=st.triage_model)
     from col4a1a2 import clinvar
 
     rel.clinvar_release = clinvar.annotate(rel.variants, clinvar_rows)
@@ -435,7 +449,7 @@ def sources_page(rel: Release) -> str:
     from col4a1a2.publish.sources import page_body
 
     return render("sources", rel, title="Sources: COL4A1/COL4A2 variant evidence", heading="Sources",
-                  fill={"BODY": page_body(rel.clinvar_release)}, main_class="doc")
+                  fill={"BODY": page_body(rel.clinvar_release, rel.model)}, main_class="doc")
 
 
 def pipeline_page(rel: Release) -> str:

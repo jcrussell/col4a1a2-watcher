@@ -117,7 +117,7 @@ def body(rel, data: Path) -> str:
         'reviewed is on the <a href="pipeline.html">Pipeline</a> page. '
         f"Which records it holds: {escape(rel.selection())}</p>"
         "<h3>Read before using</h3>"
-        + _list([("The review is a second Claude pass, not a person. Every quote is checked to appear word for "
+        + _list([("The review is a second pass of the same model, not a person. Every quote is checked to appear word for "
                   "word in the paper, which catches an invented quote but not a real sentence applied to the "
                   "wrong patient."),
                  ("<code>completeness</code> is <code>partial</code> where the review could not settle a count "

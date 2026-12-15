@@ -122,14 +122,16 @@ def _linked(text: str) -> str:
     return "".join(out) + escape(text[at:])
 
 
-def page_body(clinvar_release: str = "") -> str:
+def page_body(clinvar_release: str = "", model: str = "") -> str:
     from html import escape
 
+    from col4a1a2.publish import model_name
     from col4a1a2.publish.downloads import section
 
+    by = f"a large language model (Anthropic's {model_name(model)})" if model else "a large language model"
     lede = ("<p>The facts in this release are the papers': cite them from each row's <code>citation</code>, "
-            "<code>pmid</code> and <code>doi</code>. The records were extracted and reviewed by Claude, an AI "
-            "model. Below is every source the release draws on, what it takes from each, and on what terms. "
+            "<code>pmid</code> and <code>doi</code>. The records were extracted and reviewed by "
+            f"{escape(by)}. Below is every source the release draws on, what it takes from each, and on what terms. "
             "The release never redistributes a full text or a supplementary file: it passes on facts and short "
             "quotes with their citations. The release's own license is in the footer, and how to cite it is on "
             '<a href="downloads.html#citing">Downloads</a>. The full analysis of each source\'s terms is in '

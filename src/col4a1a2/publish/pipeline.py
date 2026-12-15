@@ -15,7 +15,7 @@ from col4a1a2.publish import geography
 from col4a1a2.publish.funnel import VERDICT_LABELS, plural
 
 CAPTION = ("The bar is every paper found, drawn to scale. Each darker shade is a part of the one before it: the "
-           "papers Claude read, and of those, the papers in the dataset.")
+           "papers the model read, and of those, the papers in the dataset.")
 # The page's nouns, as a table like Downloads' "Which file do I want?". A variant is counted once however many
 # papers report it; sentences that count variants say "distinct", headings and labels do not.
 TERMS = (
@@ -112,7 +112,7 @@ def _yields(rows: list[dict], first: str) -> str:
             f"<tbody>{body}</tbody></table></div>")
 
 
-YEARS_CAPTION = ("Papers Claude read, by the year each was first published and by what there was to read. The "
+YEARS_CAPTION = ("Papers the model read, by the year each was first published and by what there was to read. The "
                  "counts reflect what the searches found and what was open to read as well as what was published: "
                  "older papers were mostly read from an abstract.")
 # What was read, deepest first, with each part's shade in the year columns.
@@ -251,14 +251,14 @@ def _empty_note(g: dict) -> str:
 
 SWATCH = {"candidates": "s-found", "extracted": "s-read", "published": "s-in"}
 # The country box's row names: short, since the box says which country and its first row is the base.
-TIP_LABELS = {"candidates": "Found", "extracted": "Read by Claude", "published": "In the dataset"}
+TIP_LABELS = {"candidates": "Found", "extracted": "Read by the model", "published": "In the dataset"}
 
 
 def country_line(name: str, f: int, r: int, k: int) -> str:
     """One country's funnel, in words: the map's hover and tap label."""
     if not (f or r or k):
         return f"{name}: no papers placed here"
-    return f"{name}: {f:,} found, {r:,} read by Claude, {k:,} in the dataset"
+    return f"{name}: {f:,} found, {r:,} read by the model, {k:,} in the dataset"
 
 
 def world_payload(rel) -> dict:

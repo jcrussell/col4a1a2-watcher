@@ -644,7 +644,7 @@ def test_the_pipeline_page_carries_no_model_words_or_titles(world, tmp_path):
 
 def test_a_country_label_carries_its_whole_funnel():
     from col4a1a2.publish.pipeline import country_line
-    assert country_line("China", 800, 84, 24) == "China: 800 found, 84 read by Claude, 24 in the dataset"
+    assert country_line("China", 800, 84, 24) == "China: 800 found, 84 read by the model, 24 in the dataset"
     assert country_line("Fiji", 0, 0, 0) == "Fiji: no papers placed here"
 
 
@@ -663,7 +663,7 @@ def test_geography_counts_first_author_countries_and_what_was_not_placed(world, 
     assert sets["published"]["counts"] == {"SG": 1} and sets["published"]["n_papers"] == 1
     assert sets["extracted"]["counts"] == {"DE": 1, "SG": 1}
     assert list(sets) == ["candidates", "extracted", "published"], "the funnel's paper steps in its order"
-    assert sets["extracted"]["label"] == "Read by Claude"
+    assert sets["extracted"]["label"] == "Read by the model"
     c = sets["candidates"]
     assert f"(5 of the {len(rel.literature)} found; only these can have an affiliation)" in c["what"]
     assert (c["n_papers"], c["n_resolved"], c["n_unresolved"], c["n_no_affiliation"], c["n_not_looked_up"]) == \
@@ -727,3 +727,12 @@ def test_coverage_by_year_sums_to_the_funnel_and_keeps_undated_papers(world, tmp
     assert "Not drawn: 0 papers read from 2023–2025" in html, "and no column, since several years are not one"
     assert html.count('<div class="yc"') == 2, "one column for 2026 and one for the undated papers"
     assert '<details class="year-numbers">' in html
+
+
+def test_a_model_id_is_named_as_a_reader_would_name_it():
+    from col4a1a2.publish import model_name
+
+    assert model_name("claude-opus-5-5") == "Opus 5.5"
+    assert model_name("claude-haiku-4-5-20251001") == "Haiku 4.5"
+    assert model_name("claude-opus-4-20250514") == "Opus 4"
+    assert model_name("something-else") == "something-else"

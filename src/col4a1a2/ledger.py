@@ -144,7 +144,7 @@ def read_kind(facts: dict | None) -> str:
 
 # What each `paper_status` value means, for people reading the release.
 STATUS_MEANINGS = {
-    "extracted": "Read by Claude, from the full text, the abstract or the title alone, and extracted",
+    "extracted": "Read by the model, from the full text, the abstract or the title alone, and extracted",
     "kept_not_read": "Judged relevant; no open full text, so waiting to be read from its abstract",
     "kept_pending": "Judged relevant; open full text held, extraction pending",
     "not_relevant": "Judged not relevant from title and abstract",

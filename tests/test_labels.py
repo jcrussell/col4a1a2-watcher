@@ -497,6 +497,7 @@ def test_recall_counts_variants_not_mentions(world, tmp_path):
 def test_publish_states_how_many_published_records_a_person_checked(world, tmp_path):
     st, keys = _ready(world)
     assert "No person has yet read" in publish.gather(st).notice()
+    assert "Anthropic's " in publish.gather(st).notice() and "Claude" not in publish.gather(st).notice()
     labels.import_labels(st, _file(tmp_path, [_record(keys[0])]))
     rel = publish.gather(st)
     assert rel.n_spot_checked == 1 and "has read 1 of these 2 records" in rel.notice()

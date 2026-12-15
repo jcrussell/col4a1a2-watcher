@@ -23,7 +23,7 @@ from col4a1a2 import __version__, geo
 SETS = (
     ("candidates", "Found via PubMed ID", ("Papers found with a PubMed ID ({n:,} of the {found:,} found; only these can have an "
                             "affiliation)")),
-    ("extracted", "Read by Claude", "Papers Claude read"),
+    ("extracted", "Read by the model", "Papers the model read"),
     ("published", "In the dataset", "Papers with at least one record in the dataset"),
 )
 ACCURACY = ("Countries are assigned by machine from the first author's first affiliation as Europe PMC gives it, "

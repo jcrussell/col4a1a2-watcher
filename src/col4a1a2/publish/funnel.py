@@ -106,6 +106,8 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
     """The funnel document for one release: `fold` and `texts` are the ledger's
     (`fold_rows`, `fetched_texts`), `rel` the `publish.Release` being built and
     `sets` its `paper_sets`."""
+    from col4a1a2.publish import model_name
+
     by_pmid: dict[str, list[dict]] = {}
     for r in rel.reviews:
         by_pmid.setdefault(r["pmid"], []).append(r)
@@ -194,20 +196,20 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
          "parts": [], "notes": [(f"Found by {found_by}; many by more than one. Europe PMC is a search of the "
                                  "literature; PubTator is NCBI's text-mining of gene and variant mentions; ClinVar "
                                  "is NCBI's database of variants, whose entries cite the papers that report them.")]},
-        {"id": "read", "label": "Read by Claude", "unit": "papers", "n": len(extracted), "base": papers,
+        {"id": "read", "label": "Read by the model", "unit": "papers", "n": len(extracted), "base": papers,
          "what": ("The papers kept by the current triage or an earlier one, read from the full text, with its "
                   "supplementary tables and figure transcriptions where they could be fetched, or else from the "
                   "abstract, or from the title alone when there is none; each carrier is recorded with quotes checked to appear verbatim in the text."),
          "parts": [],
-         "notes": [(f"Triage is a quick first pass: a smaller Claude model reads each title and abstract and "
-                   f"decides whether the paper might report a carrier. The current triage kept {len(kept):,}: "
+         "notes": [(f"Triage is a quick first pass: a smaller model, Anthropic's {model_name(rel.triage_model)}, "
+                   f"reads each title and abstract and decides whether the paper might report a carrier. The current triage kept {len(kept):,}: "
                    f"{kept_by['model']:,} on the model's judgment{keyword}{rescues}. {read_now:,} of those {'has' if read_now == 1 else 'have'} been read{waiting}{earlier}.")]},
         {"id": "published", "label": "In the dataset", "unit": "papers", "n": len(published), "base": papers,
          "what": f"Papers with at least one record that survived review: {plural(n_released, 'record', 'records')} "
                  f"in all, {n_partial:,} of them partial.",
          "parts": [],
          "notes": [(f"{plural(len(with_records), 'paper', 'papers')} reported a carrier "
-                   f"({plural(n_records, 'record', 'records')}). A second Claude pass then tried to refute each "
+                   f"({plural(n_records, 'record', 'records')}). A second pass of {model_name(rel.model)} then tried to refute each "
                    "record against the same text, and review or a flag held back "
                    f"{plural(n_records - n_released, 'record', 'records')}, leaving "
                    f"{plural(len(with_records - published), 'paper', 'papers')} with nothing in the dataset. "
@@ -247,7 +249,7 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
         {"id": "read_from", "label": "Papers read, by what was read", "parts": by_read(extracted), "notes": []},
         {"id": "verdicts", "label": "Review verdicts, records", "parts": [
             _part(v.replace(" ", "_"), VERDICT_LABELS.get(v, v), verdicts[v]) for v in VERDICT_LABELS if verdicts[v]],
-         "notes": [("A second Claude reviews each record against the paper: upheld means the text states every "
+         "notes": [(f"A second pass of {model_name(rel.model)} reviews each record against the paper: upheld means the text states every "
                     "field; disputed means the text contradicts one, with the sentence that does; could not verify "
                     "means nothing contradicts the record but the text does not settle every field."),
                    (f"{plural(upheld_flagged, 'upheld record is', 'upheld records are')} held back by a flag, so "
