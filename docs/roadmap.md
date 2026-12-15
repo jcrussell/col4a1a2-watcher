@@ -28,6 +28,8 @@ In place:
 
 - Validation outside the pipeline, in `col4a1a2-dev`: subagent comparisons and the c2 gate, the survey coverage audit, and the person's labels (`docs/validation.md`).
 
+- ClinVar's own classifications beside the variants table, from its weekly bulk file, appended to `data/curated/clinvar.jsonl` as a diff (`clinvar fetch`).
+
 Not yet: enough labels to state precision, the deduplication signals that would narrow the ranges, and `report`.
 
 ## Milestones
@@ -36,7 +38,7 @@ Not yet: enough labels to state precision, the deduplication signals that would 
 
 **M2. Bootstrap.** The whole back catalogue (discovery starts at 2000 by default), triaged and extracted: done for open access. Remaining: the labels and measured precision and recall, designed in `docs/methods.md` (The labels).
 
-**M3. Watcher.** ClinVar diff, `report`, `watch` as a single scheduled command, snapshot freshness keys, idempotence tests. Runs monthly after the ClinVar release. Extraction and review already go through the Batches API at half price (2026-12-03).
+**M3. Watcher.** ClinVar diff (the data is in place: `clinvar.jsonl` read in order; reporting it is not built), `report`, `watch` as a single scheduled command, snapshot freshness keys, idempotence tests. Runs monthly after the ClinVar release. Extraction and review already go through the Batches API at half price (2026-12-03).
 
 **M4. Publish.** Static tables and report, README carrying the measured accuracy and the known limits, outreach to the Gould Syndrome Foundation and the Gould lab with the first report.
 
@@ -44,7 +46,7 @@ Not yet: enough labels to state precision, the deduplication signals that would 
 
 - **Closed-access papers yield title and abstract only**, and more of the relevant literature is closed than open: the gate keeps about a third of closed-access candidates against about 9% of open-access ones. Those with an abstract are extracted from it and marked `abstract_only` in the release, which gave about 0.28 confident records per paper against about 0.9 from full text, when the release held only fully checked records that the extractor had not rated low-confidence; those with a title only were extracted too and yield nothing. Measured then, this is the largest gap, about 125 such records across 214 papers, and our rules leave it closed: the text is on publisher sites. 27 more papers have a PMCID whose XML the publisher withholds.
 - **Some supplements and figures stay out of reach**: supplements the publisher hosts and PMC does not, papers whose files are on neither PMC on AWS nor Europe PMC's bundle, and scanned PDFs (detected and recorded, never guessed at). Figures are transcribed only for papers whose text does not already name its variants, and a figure-sourced record is never released.
-- **Discovery is bounded by wording.** Papers that name neither gene nor disease in title, abstract or index fields, and that no ClinVar record cites, are not found. The audit against reference sets found 52 relevant papers its query of the time missed for their wording, most of them cohorts naming our genes only in a table; four query changes target them (`docs/validation.md`, section 1), but whether each of the 52 is now found was not re-measured, and papers worded in ways no reference set covers are unmeasured. Triage cannot keep a paper whose abstract hides the gene unless PubTator's snippet or ClinVar vouches for it, so an estimated 25 to 55 relevant open-access papers remain rejected.
+- **Discovery is bounded by wording.** Papers that name neither gene nor disease in title, abstract or index fields, and that no ClinVar record cites, are not found. The audit against reference sets found 52 relevant papers its query of the time missed for their wording, most of them cohorts naming our genes only in a table; four query changes target them (`docs/validation.md`, section 1), but whether each of the 52 is now found was not re-measured, and papers worded in ways no reference set covers are unmeasured. Triage cannot keep a paper whose abstract hides the gene unless PubTator's snippet or ClinVar vouches for it, so an estimated 25 to 55 relevant open-access papers were rejected. The body scan has since read every open-access reject from 2000 on and kept 18 carrier papers, all from 2013 on (`docs/measurements.md`, 2026-12-14 and 2026-12-15).
 - **No stated precision yet.** Record labeling needs a specialist reader of the field's shorthand; recall reading continues (`docs/validation.md`, section 6).
 - **`missed_variants` needs a relevance filter** before its count can be read as recall: common SNPs from association sections ground correctly but should never be records.
 - **`variant_type` has no class for a copy-number gain**; `derive.py` flags gains typed `deletion_cnv`, and the fix waits for a prompt revision that is worth re-extracting for.

@@ -155,8 +155,21 @@
     {key: "denovo", label: "De novo", cls: "num hide-sm", help: "Papers reporting at least one de novo case: confirmed with both parents tested, or assumed without parental testing described (shown in brackets). Counted in papers, not people, so overlap between papers cannot inflate it.", value: function (r) { return r.papers_de_novo_confirmed + r.papers_de_novo_assumed; }},
     {key: "inherited", label: "Inherited", cls: "num hide-sm", fields: ["papers_inherited"], value: function (r) { return r.papers_inherited; }},
     {key: "pheno", label: "Phenotypes", cls: "hide-sm", fields: ["phenotype_systems"], value: function (r) { return r.phenotype_systems; }},
-    {key: "years", label: "Reported", cls: "hide-sm", help: "Years of the earliest and latest report.", value: function (r) { return r.first_year; }}
+    {key: "years", label: "Reported", cls: "hide-sm", help: "Years of the earliest and latest report.", value: function (r) { return r.first_year; }},
+    {key: "clinvar", label: "ClinVar", cls: "hide-sm", help: "ClinVar's own classification of the matched variation, as ClinVar words it, with its review stars. It is ClinVar's, shown beside the literature; nothing here derives a classification. A dash: ClinVar has no record of this variant.", value: function (r) { return r.clinvar_classification; }}
   ];
+  // ClinVar's words, shortened for the cell; the full wording is its title.
+  var CV_SHORT = {"Pathogenic": "P", "Likely pathogenic": "LP", "Pathogenic/Likely pathogenic": "P/LP",
+                  "Uncertain significance": "VUS", "Likely benign": "LB", "Benign": "B", "Benign/Likely benign": "B/LB",
+                  "Conflicting classifications of pathogenicity": "Conflicting"};
+  function clinvarCell(r) {
+    if (!r.clinvar_match) return el("td", {class: "hide-sm unsettled", text: "—", title: "No ClinVar record of this variant"});
+    var short = r.clinvar_classification.split("; ").map(function (c) { return CV_SHORT[c] || c; }).join("; ");
+    var stars = r.clinvar_stars == null ? "" : " " + "★".repeat(r.clinvar_stars) + "☆".repeat(4 - r.clinvar_stars);
+    var how = r.clinvar_match === "protein" ? " (matched on the protein change only)" : "";
+    return el("td", {class: "hide-sm clinvar", text: short + stars,
+                     title: "ClinVar: " + r.clinvar_classification + how + "; " + plural(r.clinvar_variation_ids.length, "variation", "variations")});
+  }
   function vaRow(r, frag) {
     var dn = r.papers_de_novo_confirmed + r.papers_de_novo_assumed;
     // Papers whose count is unsettled are left out of a range: "at least". Each range has its own count.
@@ -188,7 +201,8 @@
                 title: plural(r.papers_de_novo_confirmed, "paper", "papers") + " confirmed de novo, " + r.papers_de_novo_assumed + " assumed"}),
       el("td", {class: "num hide-sm", text: String(r.papers_inherited), title: plural(r.papers_inherited, "paper reports", "papers report") + " an inherited case"}),
       el("td", {class: "hide-sm"}, chips(systems(r.phenotype_systems), G.phenotype_systems, pick("variants"))),
-      el("td", {class: "hide-sm", text: r.first_year === r.last_year ? r.first_year : r.first_year + "–" + r.last_year})
+      el("td", {class: "hide-sm", text: r.first_year === r.last_year ? r.first_year : r.first_year + "–" + r.last_year}),
+      clinvarCell(r)
     ]);
     expandable(tr, vaCols, function () {
       // The same shape as an evidence row's detail: the variant first, then its papers.
@@ -198,6 +212,13 @@
       v.item("GRCh38", r.grch38.join(", "), V.grch38);
       v.item("Type", el("span", null, chips(r.variant_types, G.variant_types)), V.variant_types);
       v.item("Normalization flags", r.normalization_flags, V.normalization_flags);
+      var cv = el("span");
+      r.clinvar_variation_ids.forEach(function (id, i) {
+        if (i) cv.appendChild(document.createTextNode(", "));
+        cv.appendChild(el("a", {href: "https://www.ncbi.nlm.nih.gov/clinvar/variation/" + encodeURIComponent(id) + "/", rel: "noopener", text: id}));
+      });
+      if (r.clinvar_match) cv.appendChild(document.createTextNode(" — " + r.clinvar_classification + (r.clinvar_match === "protein" ? " (same protein change; the nucleotide change may differ)" : "")));
+      v.item("ClinVar", r.clinvar_match ? cv : "", V.clinvar_classification);
       var d = details();
       d.item("Reported before", r.records_prior_report ? plural(r.records_prior_report, "record says", "records say") + " the family was reported before" : "", V.records_prior_report);
       d.item("Functional work", r.papers_functional ? plural(r.papers_functional, "paper", "papers") : "", V.papers_functional);
@@ -220,7 +241,7 @@
       if (c && r.completeness !== c) return false;
       if (!hasAll(r, "variants")) return false;
       if (!q) return true;
-      return norm([r.variant_id, r.coding_keys.join(" "), r.grch38.join(" "), r.pmids.join(" "), r.phenotype_systems, r.variant_types.join(" ")].join(" ")).indexOf(q) >= 0;
+      return norm([r.variant_id, r.coding_keys.join(" "), r.grch38.join(" "), r.pmids.join(" "), r.phenotype_systems, r.variant_types.join(" "), r.clinvar_classification].join(" ")).indexOf(q) >= 0;
     });
   }, vaRow, "variants");
   [vaQ, vaGene, vaComplete].forEach(function (n) { n.addEventListener("input", drawVa); });

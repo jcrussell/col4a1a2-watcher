@@ -1085,3 +1085,51 @@ The 76 records that changed were upheld field by field by the c3 review, so no n
 **Not yet retired: the reviewer still sees it.** `confidence` is among the fields sent to the c3 review (`challenge.SLIM_FIELDS`), so the reviewer, now the only judge, can be anchored by the extractor's self-rating. Those fields also hash into `record_key`, so dropping it would re-key every record, make every stored review and every person's label stale, and need a challenge prompt bump and a full re-review (the c3 review cost $18.82 in all, samples and gate included). It waits for the next challenge bump that is needed for another reason, together with a label migration.
 
 Machine-reviewed by a second Claude pass; the developer, who is not a specialist, has read 43 of the 455 released records against their papers. For research use; not clinical advice.
+
+## Review of the work since v0.3.0 (2026-12-15)
+
+Three independent reviews read the diff from v0.3.0. Tests and `check` passed, and the release counts matched this file (455 records: 306 complete, 149 partial). They found the following, all fixed with tests.
+
+**Unsettled counts published as 0 in the variants table.** Evidence rows published an unsettled count empty, but the per-variant ranges did not. When every clinical record of a variant had `n_families` unsettled, the range came out (0, 0): 46 variants showed "0 families". The 22 `variant_only` rows exported 0 probands, because the fields could not be empty. A screen whose carrier count was unsettled was summed as 0 (8 variants, 31 records). The range fields and `screened_carriers` are now nullable. Each range counts the papers it leaves out (`n_papers_uncounted` for probands, new `n_papers_uncounted_families`, new `n_screens_uncounted`), and a range with nothing settled is empty. A record with an unsettled `n_tested` in a paper that could be a screen (anything but a case report or series) counts in neither range, so a biobank's carriers cannot become clinical probands.
+
+The same check found a second source of false zeros. The extraction schema has no empty value for a count, so 117 records (113 in cohorts) give 0 families beside one or more probands. A proband is a family, so that 0 means "not stated". It is now left out of the family range like an unsettled count. Variants with an empty family range: 119 of 348. Variants whose family range leaves a paper out: 140. Proband ranges are unchanged, apart from being empty for 19 `variant_only` rows. The other 3 `variant_only` rows have no clinical record, so their 0 is true.
+
+**A self-contradicting review failed open.** When the reviewer judged a record twice with different verdicts, the first verdict counted. An upheld verdict naming fields at issue was graded complete, so the named counts were published. Both now fail closed: twice and different is `not reviewed`, and upheld with fields is `unverifiable` on those fields. Neither case occurs in the stored reviews; two papers carry junk duplicate keys that match no record.
+
+**"Needing review" overstated.** `status` read `needs_review` as stored, and events before 2026-12-14 included low confidence in it: it said 67 papers, where 4 have an ungrounded quote or a figure-sourced record. It is now read from the counts.
+
+**Body scan.** A promotion was lost on any later run that did not read the paper's text (`--no-body-scan`, or a failed efetch chunk), and recorded again on the next run that did. Promotions now stand unless a scan reads the text. efetch answers were cached per chunk and keyed on its members, so one new reject made a monthly run fetch about 2,000 texts again. Each article is now stored under its single-article request, and an error answered with HTTP 200 is not cached. The 244 chunk entries already cached were split into 2,163 article entries and deleted, which shrank the HTTP cache from 1.35 GB to 0.90 GB. The manifest also counts resolved texts with a body (`body_scan_with_body`). `BODY_VARIANT` missed `p.R538*`, `R538X`, `Arg538Ter`, frameshifts and genomic substitutions, and units were cut at "Fig." and "et al.". Over the 2,245 texts already scanned, the widened pattern matches one more paper (a GWAS LD proxy, not a carrier) and loses none. A first version that matched bare chr13 positions picked up four GWAS and methylation tables and was narrowed to require alleles. Re-scanning 2013–2026 would promote nothing new, so it was not run.
+
+**Supplements.** A bundle with a file that failed in passing was marked complete on disk and reused forever without it; it is now asked for again on the next run. An AWS bundle of images only kept Europe PMC from being asked for data files. A listing that was not XML raised past the fallback, and a listing longer than one page was not followed. The manifest counts usable bundles by source.
+
+**Normalization.** A coordinate written on a RefSeq chromosome accession (`NC_000013.11:g.110409638C>T`) names its build, but nothing asked Ensembl about it. It is now asked on that build, with no inferred-build flag. One record (34281442) gains a coding key, `NM_001846.4:c.181-15096C>T`, and the variants table gains a row (348). Label matching ignored the paper's build; it now uses it, as `link` does.
+
+**Left as they are.** Two papers (39216230, 40629513) are wedged: each has a newer text whose extraction failed three times. Every failure is the model restarting its JSON partway through a string (`…zebrafish col{"pmid": "",…`), not a schema rejection. The release uses each paper's earlier extraction.
+
+Machine-checked; no record was re-read by a person. For research use; not clinical advice.
+
+## Body scan before 2013, and ClinVar beside the variants table (2026-12-15)
+
+**Body scan, 2000–2012.** Two windowed snapshots, run with the widened pattern. Discovery and triage came entirely from cache: no new Claude calls, $0.
+
+| Snapshot | Window | Papers | Rejects scanned | With a body | Promoted |
+|---|---|---|---|---|---|
+| 2026-12-15-a | 2010–2012 | 156 | 64 | 64 | 0 |
+| 2026-12-15-b | 2000–2009 | 161 | 35 | 35 | 0 |
+
+The scan has now covered every open-access reject from 2000 on, and found nothing before 2013. Combined with the offline re-scan above, the body scan is finished for the back catalogue: it found 18 carrier papers, all from 2013 on. The roadmap's estimate of 25–55 relevant rejected open-access papers should now be read as at most about 7–37 beyond those 18. Neither run wrote a triage event. The one ledger event is paper 20031579, a triage reject, recorded once more with its abstract. The release reads its text kind from the text hash, so it is still read in full from its 12-12 extraction.
+
+**ClinVar.** `variants clinvar` read ClinVar's bulk file of 2026-12-09 (459 MB, one download, 9,357,555 rows): 4,995 GRCh38 variations in our genes (COL4A1 3,047, COL4A2 1,948), all appended as new. Of the 399 variant rows built from every current record, 254 match: 243 by coding change, 10 by GRCh38 substitution, 1 by protein change alone. In the default release, 223 of 348 variants match (212 coding, 9 position, 2 protein) and 125 have no ClinVar record.
+
+| ClinVar's classification of released variants | Variants |
+|---|---|
+| Uncertain significance | 69 |
+| Conflicting classifications | 49 |
+| Pathogenic | 38 |
+| Likely pathogenic | 27 |
+| Pathogenic/Likely pathogenic | 16 |
+| Benign/Likely benign, Likely benign, Benign | 23 |
+
+Five matches were checked against ClinVar's own records through E-utilities `esummary`, a separate route from the bulk file (variations 1497859, 374994, 420899, 2581754, 689504). The variant, classification and review status agree for all five. ClinVar's web pages answered automated requests with a bot check, so they were not used.
+
+Machine-matched; the classifications are ClinVar's and none is ours. For research use; not clinical advice.

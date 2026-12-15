@@ -1,0 +1,97 @@
+{
+  "additionalProperties": false,
+  "description": "One row of clinvar.jsonl. One ClinVar variation in COL4A1 or COL4A2, on GRCh38, as one weekly bulk file had it.",
+  "properties": {
+    "allele_id": {
+      "title": "Allele Id",
+      "type": "string"
+    },
+    "classification": {
+      "description": "ClinicalSignificance, as ClinVar words it",
+      "title": "Classification",
+      "type": "string"
+    },
+    "clinvar_release": {
+      "description": "Last-Modified date of the bulk file, YYYY-MM-DD",
+      "title": "Clinvar Release",
+      "type": "string"
+    },
+    "gene": {
+      "title": "Gene",
+      "type": "string"
+    },
+    "grch38": {
+      "description": "chrom:pos:ref/alt in VCF form, forward strand; empty when ClinVar gives none",
+      "title": "Grch38",
+      "type": "string"
+    },
+    "hgvs_c": {
+      "title": "Hgvs C",
+      "type": "string"
+    },
+    "hgvs_p": {
+      "title": "Hgvs P",
+      "type": "string"
+    },
+    "last_evaluated": {
+      "title": "Last Evaluated",
+      "type": "string"
+    },
+    "n_submitters": {
+      "title": "N Submitters",
+      "type": "integer"
+    },
+    "name": {
+      "description": "ClinVar's name, e.g. NM_001845.6(COL4A1):c.2263G>A (p.Gly755Arg)",
+      "title": "Name",
+      "type": "string"
+    },
+    "present": {
+      "description": "False on the row that records the variation leaving ClinVar's file",
+      "title": "Present",
+      "type": "boolean"
+    },
+    "review_status": {
+      "title": "Review Status",
+      "type": "string"
+    },
+    "stars": {
+      "maximum": 4,
+      "minimum": 0,
+      "title": "Stars",
+      "type": "integer"
+    },
+    "variant_type": {
+      "title": "Variant Type",
+      "type": "string"
+    },
+    "variation_id": {
+      "title": "Variation Id",
+      "type": "string"
+    },
+    "written_at": {
+      "title": "Written At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "clinvar_release",
+    "variation_id",
+    "allele_id",
+    "gene",
+    "name",
+    "variant_type",
+    "classification",
+    "review_status",
+    "stars",
+    "n_submitters",
+    "last_evaluated",
+    "grch38",
+    "hgvs_c",
+    "hgvs_p",
+    "present",
+    "written_at"
+  ],
+  "title": "ClinvarRow",
+  "type": "object"
+}

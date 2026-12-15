@@ -1202,6 +1202,57 @@ def cmd_normalize(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_clinvar(a: argparse.Namespace) -> int:
+    """Fetch ClinVar's weekly bulk file once per release; append what changed for our genes."""
+    from col4a1a2 import clinvar as cv
+    from col4a1a2 import publish
+    from col4a1a2.normalize import REFERENCE
+    from col4a1a2.sources import clinvar as src
+
+    st: Settings = a.settings
+    client = make_client(st)
+    path, release, fetched = src.fetch_variant_summary(client, st.clinvar_bulk_dir)
+    old = jsonl.read(st.clinvar) if st.clinvar.exists() else []
+    newest = max((r["clinvar_release"] for r in old), default="")
+    if newest > release:
+        log.error("clinvar.jsonl already holds release %s, newer than %s; nothing appended", newest, release)
+        return 1
+    rows, n_read = src.gene_rows(path, tuple(sorted(REFERENCE)), release)
+    by_gene = {g: n for g, n in sorted(Counter(r["gene"] for r in rows).items())}
+    # Every gene asked for, so a gene that vanished from the file counts as 0 rather than going unseen.
+    if n_read < src.MIN_ROWS_READ or min(by_gene.get(g, 0) for g in REFERENCE) < src.MIN_ROWS_PER_GENE:
+        # The file has ~9 million rows and our genes thousands: far fewer means a truncated or changed file.
+        log.error("ClinVar %s: %d rows read, %s for our genes; too few to trust, nothing appended",
+                  release, n_read, by_gene)
+        return 1
+    manifest = path.parent / "clinvar_manifest.json"
+    # The diff always runs: a row an earlier run of this release appended folds as unchanged, so a run killed
+    # part-way through its appends is finished by the next. The counts are the release's against the ones
+    # before it, so they read the same whichever run appended the rows.
+    appended, _ = cv.diff(old, rows, release)
+    _, counts = cv.diff([r for r in old if r["clinvar_release"] < release], rows, release)
+    if newest == release and manifest.is_file():
+        earlier = json.loads(manifest.read_text())
+        schemas.validate(manifest, earlier)
+        fetched = fetched or bool(earlier.get("fetched"))
+    for r in appended:
+        jsonl.append(st.clinvar, r)
+    # Requested against resolved: every variants-table row, held back or not.
+    rel = publish.gather(st, include_all=True)
+    cv.annotate(rel.variants, old + appended)
+    matched = dict(sorted(Counter(v["clinvar_match"] for v in rel.variants if v["clinvar_match"]).items()))
+    schemas.write_document(manifest, {
+        "clinvar_release": release, "url": src.VARIANT_SUMMARY, "fetched": fetched, "bytes": path.stat().st_size,
+        "rows_read": n_read, "gene_rows": by_gene, "appended": counts, "variants_requested": len(rel.variants),
+        "variants_matched": matched, "written_at": dt.datetime.now(dt.UTC).isoformat()})
+    print(f"ClinVar {release}: {n_read:,} rows read, {len(rows):,} for our genes ({by_gene})")
+    print("appended: " + ", ".join(f"{k} {v}" for k, v in counts.items()))
+    print(f"variants table: {sum(matched.values())} of {len(rel.variants)} rows matched ({matched})")
+    if len(rel.variants) >= src.MATCH_CHECK_MIN and sum(matched.values()) < len(rel.variants) * src.MIN_MATCHED_SHARE:
+        log.warning("fewer than a fifth of our variants matched ClinVar; check the join before trusting it")
+    return 0
+
+
 def cmd_check(a: argparse.Namespace) -> int:
     from col4a1a2 import check
 
@@ -1262,7 +1313,7 @@ def cmd_list(a: argparse.Namespace) -> int:
 # appends or race on a resume decision, and so `release build` never reads a log
 # another run is halfway through appending; read-only verbs skip it.
 WRITING_VERBS = frozenset({"papers fetch", "papers affiliations", "extractions run", "challenges run",
-                           "variants normalize", "release build"})
+                           "variants normalize", "clinvar fetch", "release build"})
 
 
 class LockHeld(RuntimeError):
@@ -1391,6 +1442,10 @@ def build_parser() -> argparse.ArgumentParser:
     nz.add_argument("--refresh", action="store_true",
                     help="ask Ensembl again, bypassing the HTTP cache, even for queries already answered; "
                          "the new answer is appended and wins")
+
+    clinvar = group("clinvar", "ClinVar's own classifications of our genes' variants (clinvar.jsonl)")
+    verb(clinvar, "clinvar", "fetch", cmd_clinvar, [common],
+         "fetch ClinVar's weekly bulk file and append what changed for COL4A1 and COL4A2")
 
     release = group("release", "the public tables and site")
     pb = verb(release, "release", "build", cmd_publish, [common],

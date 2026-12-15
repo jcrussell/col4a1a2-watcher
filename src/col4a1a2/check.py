@@ -50,7 +50,7 @@ from col4a1a2.extract import rows as rows_mod
 
 LABEL_LOGS = ("labels/record_labels.jsonl", "labels/missed_labels.jsonl", "labels/paper_labels.jsonl")
 APPEND_ONLY = ("ledger.jsonl", "triage.jsonl", "figures.jsonl", "challenges.jsonl", "discovery.jsonl",
-               "extractions.jsonl", "normalized.jsonl", "affiliations.jsonl", *LABEL_LOGS)
+               "extractions.jsonl", "normalized.jsonl", "affiliations.jsonl", "clinvar.jsonl", *LABEL_LOGS)
 TRIAGE_LABELS = "labels/triage.json"
 ALLOW_REWRITE = "COL4A1A2_ALLOW_REWRITE"
 

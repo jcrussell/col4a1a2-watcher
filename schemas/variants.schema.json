@@ -2,6 +2,39 @@
   "additionalProperties": false,
   "description": "One row of variants.jsonl. One variant across every paper that reports it, with counts as a range rather than a merge.",
   "properties": {
+    "clinvar_classification": {
+      "default": "",
+      "description": "ClinVar's own classification of the matched variations, as ClinVar words it; never ours",
+      "title": "Clinvar Classification",
+      "type": "string"
+    },
+    "clinvar_match": {
+      "default": "",
+      "description": "How the variant was matched to ClinVar: coding (the same coding change), position (the same GRCh38 substitution), protein (a variant known only by its protein change, matched to every ClinVar variation with that change), or empty when ClinVar has no record of it",
+      "title": "Clinvar Match",
+      "type": "string"
+    },
+    "clinvar_stars": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "ClinVar's review status as stars (0 to 4), the best among the matched variations; empty when unmatched",
+      "title": "Clinvar Stars"
+    },
+    "clinvar_variation_ids": {
+      "description": "ClinVar VariationIDs matched",
+      "items": {
+        "type": "string"
+      },
+      "title": "Clinvar Variation Ids",
+      "type": "array"
+    },
     "coding_keys": {
       "description": "Every coding-DNA change in the group; several mean different nucleotide changes with the same protein consequence",
       "items": {

@@ -836,6 +836,47 @@ class BatchSubmitting(Row):
     digests: list[str]
 
 
+class ClinvarRow(Row):
+    """One ClinVar variation in COL4A1 or COL4A2, on GRCh38, as one weekly bulk file had it.
+
+    Appended only when the variation is new, changed or gone (`present`
+    false), so the file in order is ClinVar's diff for our genes between the releases fetched
+    (`col4a1a2.clinvar`). ClinVar's words, public domain; no field is ours.
+    """
+
+    clinvar_release: str = Field(description="Last-Modified date of the bulk file, YYYY-MM-DD")
+    variation_id: str
+    allele_id: str
+    gene: str
+    name: str = Field(description="ClinVar's name, e.g. NM_001845.6(COL4A1):c.2263G>A (p.Gly755Arg)")
+    variant_type: str
+    classification: str = Field(description="ClinicalSignificance, as ClinVar words it")
+    review_status: str
+    stars: int = Field(ge=0, le=4)
+    n_submitters: int
+    last_evaluated: str
+    grch38: str = Field(description="chrom:pos:ref/alt in VCF form, forward strand; empty when ClinVar gives none")
+    hgvs_c: str
+    hgvs_p: str
+    present: bool = Field(description="False on the row that records the variation leaving ClinVar's file")
+    written_at: str
+
+
+class ClinvarManifest(Row):
+    """What one `clinvar fetch` run read and wrote, beside the bulk file in data/clinvar/<release>/."""
+
+    clinvar_release: str
+    url: str
+    fetched: bool = Field(description="False when the release was already on disk")
+    bytes: int
+    rows_read: int
+    gene_rows: dict[str, int]
+    appended: dict[str, int] = Field(description="new, changed, unchanged and removed variations")
+    variants_requested: int = Field(description="Rows of the variants table, released and held back alike")
+    variants_matched: dict[str, int] = Field(description="Matched rows by how (coding, position, protein)")
+    written_at: str
+
+
 class NormalizedRow(Row):
     """Ensembl's answer to one normalization query. Append-only; newest per `query_key` wins.
 
@@ -1015,6 +1056,17 @@ class VariantRow(Row):
     pmids: list[str] = Field(description="Every paper in the group")
     pointer_pmids: list[str] = Field(description="Reviews in the group: pointers to the literature, never counts")
     normalization_flags: str = Field(description="Normalization flags raised on any record in the group")
+    clinvar_match: str = Field(default="", description="How the variant was matched to ClinVar: coding (the same "
+                                                       "coding change), position (the same GRCh38 substitution), "
+                                                       "protein (a variant known only by its protein change, "
+                                                       "matched to every ClinVar variation with that change), or "
+                                                       "empty when ClinVar has no record of it")
+    clinvar_variation_ids: list[str] = Field(default_factory=list, description="ClinVar VariationIDs matched")
+    clinvar_classification: str = Field(default="", description="ClinVar's own classification of the matched "
+                                                                "variations, as ClinVar words it; never ours")
+    clinvar_stars: int | None = Field(default=None, description="ClinVar's review status as stars (0 to 4), the "
+                                                                "best among the matched variations; empty when "
+                                                                "unmatched")
 
 
 class LiteratureRow(Row):
@@ -1235,6 +1287,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "review.jsonl": ReviewRow,
     "manifest.json": ManifestRow,
     "normalized.jsonl": NormalizedRow,
+    "clinvar.jsonl": ClinvarRow,
+    "clinvar_manifest.json": ClinvarManifest,
     "evidence.jsonl": EvidenceRow,
     "variants.jsonl": VariantRow,
     "literature.jsonl": LiteratureRow,

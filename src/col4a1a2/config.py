@@ -159,6 +159,16 @@ class Settings:
         return self.curated_dir / "normalized.jsonl"
 
     @property
+    def clinvar(self) -> Path:
+        """ClinVar's rows for our genes, appended when they change: tracked, so `release build` stays offline."""
+        return self.curated_dir / "clinvar.jsonl"
+
+    @property
+    def clinvar_bulk_dir(self) -> Path:
+        """ClinVar's weekly bulk files, one directory per release fetched; beside the snapshots, never among them."""
+        return self.snapshot_root.parent / "clinvar"
+
+    @property
     def affiliations(self) -> Path:
         """Derived first-author countries, one row per (pmid, resolver version)."""
         return self.curated_dir / "affiliations.jsonl"

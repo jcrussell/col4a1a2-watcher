@@ -14,6 +14,8 @@ __pycache__/
 # paid for, and the ledger is the denominator.
 data/raw/
 data/cache/
+# ClinVar's monthly bulk file: public domain, but 450 MB a release and re-fetchable.
+data/clinvar/
 
 # Raw Claude responses. Paid for, so never evicted, but not tracked: thinking
 # can paraphrase article text at length, which puts it on the data/raw/ side of
@@ -36,3 +38,5 @@ data/review/
 # Comparison rows answered outside the API (`col4a1a2-dev subagents import`):
 # they never count, so they are never tracked.
 data/validation/
+# ClinVar bulk files wherever data lives, and their partial downloads
+variant_summary.txt.gz*

@@ -179,7 +179,10 @@ def body(rel, data: Path) -> str:
         "<p>The facts are the papers': cite them from each row's <code>citation</code>, <code>pmid</code> and "
         "<code>doi</code>.</p>"
         "<p>Variant keys come from Ensembl VEP; cite it as "
-        '<a href="https://www.ensembl.org/info/about/publications.html">Ensembl asks</a>.</p>',
+        '<a href="https://www.ensembl.org/info/about/publications.html">Ensembl asks</a>.</p>'
+        "<p>The ClinVar columns are ClinVar's (Landrum et al., NCBI), from the weekly bulk file named in the "
+        "variants notes; ClinVar states its data are not intended for direct diagnostic use or medical "
+        "decision-making without review by a genetics professional.</p>",
         "<p>Cite this release as \u201cCOL4A1/COL4A2 published variant evidence, version "
         f"{escape(__version__)}\u201d{repo}.</p>"))
     return "\n".join(parts)

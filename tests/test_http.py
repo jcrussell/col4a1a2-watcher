@@ -56,3 +56,21 @@ def test_a_stored_answer_is_found_as_the_single_request_would_find_it(tmp_path):
     r = c.peek("https://example.org/one", params={"id": "7"})
     assert r is not None and r.body == b"<article/>" and r.ok
     assert c.peek("https://example.org/one", params={"id": "8"}) is None
+
+
+def test_a_download_to_a_file_lands_whole_or_not_at_all(tmp_path):
+    import httpx
+    import pytest
+
+    from col4a1a2.http import PoliteClient, ResponseTooLarge
+
+    c = PoliteClient("test", tmp_path / "http.sqlite")
+    c._http = httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(200, content=b"x" * 5000)))
+    dest = tmp_path / "bulk.gz"
+    r = c.download("https://example.org/bulk.gz", max_bytes=10_000, dest=dest)
+    assert r.ok and r.body == b"" and dest.read_bytes() == b"x" * 5000
+    dest.unlink()
+    with pytest.raises(ResponseTooLarge):
+        c.download("https://example.org/bulk.gz", max_bytes=1000, dest=dest)
+    assert not dest.exists(), "a body cut short is never renamed into place"
+    assert not (tmp_path / "bulk.gz.part").exists(), "nor left behind"

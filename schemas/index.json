@@ -24,6 +24,16 @@
     "model": "ChallengeRow",
     "schema": "schemas/challenges.schema.json"
   },
+  "clinvar.jsonl": {
+    "format": "jsonl",
+    "model": "ClinvarRow",
+    "schema": "schemas/clinvar.schema.json"
+  },
+  "clinvar_manifest.json": {
+    "format": "json",
+    "model": "ClinvarManifest",
+    "schema": "schemas/clinvar_manifest.schema.json"
+  },
   "comparison_challenges.jsonl": {
     "format": "jsonl",
     "model": "ComparisonChallengeRow",

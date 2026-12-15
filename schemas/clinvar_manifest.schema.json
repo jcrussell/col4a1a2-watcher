@@ -1,0 +1,73 @@
+{
+  "additionalProperties": false,
+  "description": "The whole document clinvar_manifest.json. What one `clinvar fetch` run read and wrote, beside the bulk file in data/clinvar/<release>/.",
+  "properties": {
+    "appended": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "description": "new, changed, unchanged and removed variations",
+      "title": "Appended",
+      "type": "object"
+    },
+    "bytes": {
+      "title": "Bytes",
+      "type": "integer"
+    },
+    "clinvar_release": {
+      "title": "Clinvar Release",
+      "type": "string"
+    },
+    "fetched": {
+      "description": "False when the release was already on disk",
+      "title": "Fetched",
+      "type": "boolean"
+    },
+    "gene_rows": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Gene Rows",
+      "type": "object"
+    },
+    "rows_read": {
+      "title": "Rows Read",
+      "type": "integer"
+    },
+    "url": {
+      "title": "Url",
+      "type": "string"
+    },
+    "variants_matched": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "description": "Matched rows by how (coding, position, protein)",
+      "title": "Variants Matched",
+      "type": "object"
+    },
+    "variants_requested": {
+      "description": "Rows of the variants table, released and held back alike",
+      "title": "Variants Requested",
+      "type": "integer"
+    },
+    "written_at": {
+      "title": "Written At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "clinvar_release",
+    "url",
+    "fetched",
+    "bytes",
+    "rows_read",
+    "gene_rows",
+    "appended",
+    "variants_requested",
+    "variants_matched",
+    "written_at"
+  ],
+  "title": "ClinvarManifest",
+  "type": "object"
+}

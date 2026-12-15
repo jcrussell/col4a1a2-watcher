@@ -73,6 +73,8 @@ class Release:
     reads: dict[str, str] = field(default_factory=dict)
     funnel: dict = field(default_factory=dict)
     geography: dict = field(default_factory=dict)
+    # The ClinVar bulk file the variants table's ClinVar columns come from; empty with no clinvar.jsonl.
+    clinvar_release: str = ""
 
     def selection(self) -> str:
         if self.include_all:
@@ -93,7 +95,19 @@ class Release:
     def variants_note(self) -> str:
         nv, nr = len(self.variants), len(self.evidence) - self.unkeyed()
         grouped = f"{nv:,} distinct {'variant' if nv == 1 else 'variants'} from {nr:,} {'record' if nr == 1 else 'records'}."
-        return " ".join(x for x in (grouped, self.unkeyed_note(), variants_mod.RESIDUAL_RISK) if x)
+        return " ".join(x for x in (grouped, self.unkeyed_note(), self.clinvar_note(), variants_mod.RESIDUAL_RISK) if x)
+
+    def clinvar_note(self) -> str:
+        """How many variants ClinVar knows, from which release; ClinVar's words are its own."""
+        if not self.clinvar_release:
+            return ""
+        nv = len(self.variants)
+        m = sum(1 for v in self.variants if v.get("clinvar_match"))
+        protein = sum(1 for v in self.variants if v.get("clinvar_match") == "protein")
+        return (f"{m:,} of the {nv:,} have a ClinVar record (ClinVar file of {self.clinvar_release}"
+                + (f"; {protein:,} matched on the protein change alone" if protein else "")
+                + f"), and {nv - m:,} have none. The ClinVar column is ClinVar's own classification, shown "
+                "beside the literature; this table derives none.")
 
     def notice(self) -> str:
         n, of = self.n_spot_checked, len(self.evidence)
@@ -202,13 +216,17 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
 
     # Every input that can change a released row dates the release: a commit
     # that only adds challenges changes which records are released.
+    clinvar_rows = jsonl.read_tolerant(st.curated_dir / "clinvar.jsonl", what="clinvar")
     stamps = [r.get("written_at", "") for r in ledger_rows] + [r["written_at"] for r in extractions] \
         + [c.get("written_at", "") for c in challenges.values()] + [a["written_at"] for a in answers.values()] \
-        + [r["written_at"] for r in countries.values()]
+        + [r["written_at"] for r in countries.values()] + [r["written_at"] for r in clinvar_rows]
     rel = Release(evidence=evidence, variants=variants_mod.roll_up(evidence), literature=literature,
                   data_as_of=max(stamps, default="")[:10], include_all=include_all, n_extracted=n_extracted,
                   n_spot_checked=sum(judgments.get(e["record_key"]) == "ok" for e in evidence), verdicts=verdicts,
                   reviews=reviews, reads=reads)
+    from col4a1a2 import clinvar
+
+    rel.clinvar_release = clinvar.annotate(rel.variants, clinvar_rows)
     sets = funnel_mod.paper_sets(fold, rel)
     rel.funnel = funnel_mod.build(fold, texts, rel, sets)
     rel.geography = geography_mod.build(sets, rel, countries)
@@ -276,7 +294,8 @@ def datapackage(rel: Release) -> dict:
                               "Datasets on AWS, supplementary files Europe PMC could not serve",
                      "path": "https://registry.opendata.aws/ncbi-pmc"},
                     {"title": "PubTator 3", "path": "https://www.ncbi.nlm.nih.gov/research/pubtator3/"},
-                    {"title": "ClinVar, for papers its COL4A1/COL4A2 records cite",
+                    {"title": "ClinVar, for papers its COL4A1/COL4A2 records cite and, from its weekly bulk file, its "
+                              "own classifications shown beside the variants table",
                      "path": "https://www.ncbi.nlm.nih.gov/clinvar/"},
                     {"title": "Ensembl VEP, for variant keys and GRCh38 positions (cite as "
                               "https://www.ensembl.org/info/about/publications.html asks)",
@@ -293,7 +312,9 @@ def datapackage(rel: Release) -> dict:
 def licence_notice() -> str:
     """What CC BY covers and what it cannot: one wording for every output."""
     return ("Our data are released under CC BY 4.0; quotes from the papers stay under the original articles' "
-            "copyright, not CC BY.")
+            "copyright, not CC BY. The ClinVar columns are ClinVar's (NCBI, public domain), which states its data "
+            "are not intended for direct diagnostic use or medical decision-making without review by a genetics "
+            "professional.")
 
 
 def readme(rel: Release) -> str:

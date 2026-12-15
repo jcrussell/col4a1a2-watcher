@@ -216,6 +216,19 @@ def test_the_data_date_moves_when_only_challenges_change(world):
     assert publish.gather(st).data_as_of == "2027-01-01" != before
 
 
+def test_the_data_date_moves_when_only_clinvar_changes(world):
+    """ClinVar's rows change the variants table, so they date the release too."""
+    st, _ = world
+    before = publish.gather(st).data_as_of
+    jsonl.append(st.curated_dir / "clinvar.jsonl", {
+        "clinvar_release": "2027-02-01", "variation_id": "1", "allele_id": "1", "gene": "COL4A1",
+        "name": "NM_001845.6(COL4A1):c.1G>A", "variant_type": "single nucleotide variant",
+        "classification": "Pathogenic", "review_status": "reviewed by expert panel", "stars": 3,
+        "n_submitters": 1, "last_evaluated": "", "grch38": "", "hgvs_c": "NM_001845.6:c.1G>A", "hgvs_p": "",
+        "present": True, "written_at": "2027-02-02T00:00:00+00:00"})
+    assert publish.gather(st).data_as_of == "2027-02-02" != before
+
+
 def test_a_placeholder_inside_the_data_is_left_alone(world, tmp_path):
     st, _ = world
     rows = jsonl.read(st.extractions)

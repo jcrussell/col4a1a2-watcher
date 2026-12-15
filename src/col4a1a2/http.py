@@ -270,6 +270,7 @@ class PoliteClient:
         rate_key: str | None = None,
         read_timeout: float | None = None,
         max_attempts: int | None = None,
+        dest: Path | None = None,
     ) -> Response:
         """Stream a large binary body, bounded by size and by wall clock.
 
@@ -290,6 +291,11 @@ class PoliteClient:
         statuses, `ResponseTooLarge` past `max_bytes`, and `DownloadTimeout` past
         `deadline_s`. Never cached: these bodies are large and the caller stores
         what it keeps.
+
+        With `dest`, the body is written there instead of held in memory, for
+        a bulk file of hundreds of megabytes: to a temporary file beside it,
+        renamed into place only once the whole body has arrived, and the
+        returned body is empty.
         """
         req = self._http.build_request("GET", url, params=params)
         full_url = str(req.url)
@@ -303,6 +309,9 @@ class PoliteClient:
             started = time.time()
             chunks: list[bytes] = []
             total = 0
+            part = dest.with_name(dest.name + ".part") if dest else None
+            sink = part.open("wb") if part else None
+            whole = False
             try:
                 with self._http.stream("GET", full_url, timeout=timeout) as r:
                     if r.status_code in RETRYABLE:
@@ -318,7 +327,10 @@ class PoliteClient:
                         r.close()
                         return Response(full_url, r.status_code, dict(r.headers), b"", False, time.time())
                     for chunk in r.iter_bytes():
-                        chunks.append(chunk)
+                        if sink:
+                            sink.write(chunk)
+                        else:
+                            chunks.append(chunk)
                         total += len(chunk)
                         if total > max_bytes:
                             raise ResponseTooLarge(f"GET {full_url}: over {max_bytes} bytes")
@@ -326,6 +338,7 @@ class PoliteClient:
                             raise DownloadTimeout(
                                 f"GET {full_url}: still receiving after {deadline_s:.0f}s ({total} bytes)")
                     status, headers = r.status_code, dict(r.headers)
+                    whole = True
             except httpx.HTTPError as e:
                 failures += 1
                 log.warning("GET %s: %s (attempt %d)", full_url, e, failures)
@@ -333,4 +346,13 @@ class PoliteClient:
                     raise TooManyFailures(f"GET {full_url}: {e}") from e
                 self.limiter._sleep(self._backoff(failures, None))
                 continue
+            finally:
+                # Only a whole body is renamed into place; anything less is deleted, so a failed
+                # bulk download does not leave hundreds of megabytes behind.
+                if sink:
+                    sink.close()
+                    if not whole:
+                        part.unlink(missing_ok=True)
+            if part:
+                part.replace(dest)
             return Response(full_url, status, headers, b"".join(chunks), False, time.time())
