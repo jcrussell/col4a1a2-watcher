@@ -836,6 +836,19 @@ class BatchSubmitting(Row):
     digests: list[str]
 
 
+class BundleMarker(Row):
+    """A supplementary-file bundle fetched whole: written last into its directory under data/cache/, so
+    members without a marker mean an interrupted fetch (`supplements.write_members`)."""
+
+    status: int
+    bytes: int
+    members: int
+    # Markers written before 2026-12-12 have neither of these; they stay valid, read as Europe PMC's.
+    n_unmatched_members: int = 0
+    skip_reason: str | None = None
+    source: str = Field(default="europepmc", description="europepmc or pmc_s3: where the bundle came from")
+
+
 class ClinvarRow(Row):
     """One ClinVar variation in COL4A1 or COL4A2, on GRCh38, as one weekly bulk file had it.
 
@@ -1321,6 +1334,7 @@ SUFFIX_MODELS: dict[str, type[BaseModel]] = {
     RESPONSE_SUFFIX: ApiResponse,
     BATCH_SUFFIX: BatchState,
     SUBMITTING_SUFFIX: BatchSubmitting,
+    ".fetched": BundleMarker,
 }
 
 

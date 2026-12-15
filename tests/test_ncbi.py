@@ -59,3 +59,31 @@ def test_an_error_answered_with_200_is_not_cached():
 
     c = _Client(error=True)
     assert ncbi.pmc_full_texts(c, ["PMC1", "PMC2"], "x@example.org") == {} and c.cache == {}
+
+
+def test_an_article_cut_from_a_batch_reads_as_the_single_lookup_would():
+    """The body scan stores each article of a batch under the single-article request, and `_full_text`
+    then reads that, so a promoted paper's text must not depend on which request fetched it."""
+    from col4a1a2.sources import ncbi
+    from col4a1a2.sources.fulltext import jats_to_text
+
+    art = ('<article article-type="research-article"><front><article-meta>'
+           '<article-id pub-id-type="pmcid">PMC7</article-id><title-group><article-title>A COL4A1 family'
+           '</article-title></title-group><abstract><p>We report c.2263G&gt;A.</p></abstract></article-meta>'
+           '</front><body><sec><title>Results</title><p>The proband carried p.Gly755Arg '
+           '(<xref ref-type="fig" rid="f1">Fig. 1</xref>).</p>'
+           '<table-wrap id="t1"><label>Table 1</label><table><tr><td>c.2263G&gt;A</td><td>de novo</td></tr>'
+           '</table></table-wrap><fig id="f1"><label>Figure 1</label><caption><p>Pedigree.</p></caption>'
+           '<graphic xlink:href="f1.jpg"/></fig></sec></body></article>')
+    root = ('<pmc-articleset xmlns:xlink="http://www.w3.org/1999/xlink" '
+            'xmlns:mml="http://www.w3.org/1998/Math/MathML">{}</pmc-articleset>')
+
+    class Batch(_Client):
+        def request(self, method, url, *, params, cacheable):
+            from col4a1a2.http import Response
+
+            return Response(url, 200, {}, root.format(art + _art(8)).encode(), False, 0.0)
+    out = ncbi.pmc_full_texts(Batch(missing=()), ["PMC7", "PMC8"], "x@example.org")
+    single = jats_to_text(root.format(art).encode())
+    cut = jats_to_text(out["PMC7"])
+    assert cut == single and "p.Gly755Arg" in cut.body and "de novo" in cut.body

@@ -1,0 +1,48 @@
+{
+  "additionalProperties": false,
+  "description": "The whole document *.fetched. A supplementary-file bundle fetched whole: written last into its directory under data/cache/, so",
+  "properties": {
+    "bytes": {
+      "title": "Bytes",
+      "type": "integer"
+    },
+    "members": {
+      "title": "Members",
+      "type": "integer"
+    },
+    "n_unmatched_members": {
+      "default": 0,
+      "title": "N Unmatched Members",
+      "type": "integer"
+    },
+    "skip_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Skip Reason"
+    },
+    "source": {
+      "default": "europepmc",
+      "description": "europepmc or pmc_s3: where the bundle came from",
+      "title": "Source",
+      "type": "string"
+    },
+    "status": {
+      "title": "Status",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "status",
+    "bytes",
+    "members"
+  ],
+  "title": "BundleMarker",
+  "type": "object"
+}

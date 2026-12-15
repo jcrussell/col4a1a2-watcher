@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from io import BytesIO
 from pathlib import Path
 
+from col4a1a2 import schemas
 from col4a1a2.http import DownloadTimeout, PoliteClient, ResponseTooLarge, TooManyFailures
 from col4a1a2.sources.europepmc import BASE
 from col4a1a2.sources.fulltext import FigureRef, SupplementRef
@@ -215,6 +216,9 @@ def fetch_s3_bundle(client: PoliteClient, pmcid: str, *, deadline_s: float = BUN
         return b
     except pmc_s3.ListingUnreadable as e:
         b.skip_reason = f"listing unreadable: {e}"
+        return b
+    except pmc_s3.ListingRefused as e:
+        b.skip_reason = f"listing HTTP {e.status}"
         return b
     if not files:
         b.skip_reason = "no media files"
@@ -424,7 +428,7 @@ def write_members(bundle: Bundle, dest: Path) -> list[Path]:
     if bundle.retry:
         log.info("%s: a member failed in passing; not marked complete, so the next run asks again", bundle.pmcid)
         return written
-    (dest / MARKER).write_text(json.dumps(bundle.summary()), encoding="utf-8")
+    schemas.write_document(dest / MARKER, bundle.summary())
     return written
 
 
@@ -440,7 +444,8 @@ def load_cached(dest: Path) -> Bundle | None:
         return None
     try:
         summary = json.loads(marker.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+        schemas.validate(marker, summary)
+    except (OSError, ValueError):  # pydantic's ValidationError is a ValueError
         return None
     # A marker beside no members would otherwise report a successful bundle with
     # nothing in it: `Bundle.ok` reads only the status, so `_enrich` would

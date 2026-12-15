@@ -51,6 +51,11 @@ class PaperMeta:
 _TAG = re.compile(r"<[^>]+>")
 
 
+# Below this share of PMIDs resolved, a batch lookup is more likely asking the wrong question than
+# meeting a smaller corpus (AGENTS.md: compare what was asked for against what came back).
+MIN_RESOLUTION = 0.5
+
+
 def _plain(s: str | None) -> str | None:
     return _TAG.sub("", html.unescape(s)) if s else s
 
@@ -122,7 +127,7 @@ def search(
 
 
 def lookup_pmids(client: PoliteClient, pmids: list[str], *, chunk: int = 50,
-                 min_resolution: float = 0.5) -> dict[str, PaperMeta]:
+                 min_resolution: float = MIN_RESOLUTION) -> dict[str, PaperMeta]:
     """Europe PMC metadata for a list of PMIDs, keyed by PMID.
 
     **`EXT_ID`, never `PMID`.** Europe PMC does not index a `PMID` field, so a
@@ -185,6 +190,8 @@ def full_text_links(client: PoliteClient, pmids: list[str], *, chunk: int = 50,
             out.setdefault(r["pmid"], [{"site": u.get("site") or "", "availability": u.get("availabilityCode") or ""}
                                        for u in links])
     log.info("Europe PMC full-text links: %d of %d resolved", len(out), len(pmids))
+    if pmids and len(out) < len(pmids) * MIN_RESOLUTION:
+        log.warning("Europe PMC full-text links resolved only %d of %d; check the query field", len(out), len(pmids))
     return out
 
 

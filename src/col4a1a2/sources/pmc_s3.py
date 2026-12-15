@@ -4,7 +4,7 @@
 
 NLM publishes every PMC article version it may share for text mining under a
 prefix named for it (`PMC10009416.1/`), holding the JATS XML, a plain-text
-rendering, a JSON record and, where the licence allows, the PDF, figure images
+rendering, a JSON record and, where the license allows, the PDF, figure images
 and supplementary data files. It is the replacement for the PMC OA web
 service (`oa.fcgi`, now 404), and it is more reliable than Europe PMC's supplement bundle,
 which fails for about one paper in five.
@@ -46,8 +46,23 @@ class ListingUnreadable(RuntimeError):
     """A listing answered 200 with a body that is not S3's XML."""
 
 
+class ListingRefused(RuntimeError):
+    """A listing answered with an error status: a failure to ask, never evidence that PMC holds nothing.
+
+    S3 answers a prefix with no objects with 200 and an empty listing, so only
+    an empty 200 means absent.
+    """
+
+    def __init__(self, pmcid: str, status: int):
+        super().__init__(f"{pmcid}: listing HTTP {status}")
+        self.status = status
+
+
 def listing(client: PoliteClient, pmcid: str) -> list[tuple[str, int]]:
-    """Every object of the newest version of `pmcid`, as (key, size); empty if PMC holds none."""
+    """Every object of the newest version of `pmcid`, as (key, size); empty if PMC holds none.
+
+    Raises `ListingRefused` for an error status, so a refusal is never recorded as an absence.
+    """
     if not _PMCID.match(pmcid):
         raise ValueError(f"not a PMCID: {pmcid!r}")
     objs: dict[int, list[tuple[str, int]]] = {}
@@ -57,8 +72,7 @@ def listing(client: PoliteClient, pmcid: str) -> list[tuple[str, int]]:
         params = {"list-type": "2", "prefix": f"{pmcid}."} | ({"continuation-token": token} if token else {})
         resp = client.get(f"{BASE}/", params=params, ttl=LISTING_TTL_S)
         if not resp.ok:
-            log.info("%s: PMC S3 listing returned HTTP %d", pmcid, resp.status)
-            return []
+            raise ListingRefused(pmcid, resp.status)
         try:
             root = ET.fromstring(resp.body)
         except ET.ParseError as e:

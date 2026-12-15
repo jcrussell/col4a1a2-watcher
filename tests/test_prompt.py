@@ -44,3 +44,12 @@ def test_citation_line_is_built_without_double_periods():
     bare = PaperMeta(pmid=None, pmcid=None, doi=None, title="T", journal=None, pub_year=None,
                      first_pub_date=None, is_open_access=False, abstract=None)
     assert citation(bare) == ""
+
+
+def test_the_challenge_schema_stays_within_the_budget_too():
+    """c3 added `fields_at_issue`; the reviewer's schema is sent with structured outputs as well."""
+    from col4a1a2.extract.challenge import PaperChallenge
+    from col4a1a2.extract.llm import schema_shape
+
+    shape = schema_shape(PaperChallenge)
+    assert shape["properties"] <= 40, f"{shape['properties']} properties; 48 was rejected by the API"

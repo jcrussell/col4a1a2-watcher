@@ -154,6 +154,17 @@ def test_an_unreadable_listing_falls_back_to_europe_pmc():
     assert b.ok and b.source == "europepmc"
 
 
+def test_a_refused_listing_is_recorded_as_a_refusal_not_an_absence():
+    class Refusing(FakeClient):
+        def get(self, url, *, params=None, ttl=None):
+            self.calls.append("LIST")
+            return Response(url, 403, {}, b"AccessDenied", False, time.time())
+    b = sup.fetch_s3_bundle(Refusing(b""), "PMC1")
+    assert b.skip_reason == "listing HTTP 403", "a 403 is a failure to ask, never 'no media files'"
+    b = sup.fetch_bundle(Refusing(_zip({"PMC1/a.csv": b"1"})), "PMC1")
+    assert b.ok and b.source == "europepmc"
+
+
 def test_a_listing_longer_than_a_page_is_followed_to_the_newest_version():
     from col4a1a2.sources import pmc_s3
 

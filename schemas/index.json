@@ -4,6 +4,11 @@
     "model": "BatchState",
     "schema": "schemas/batch.schema.json"
   },
+  "*.fetched": {
+    "format": "json",
+    "model": "BundleMarker",
+    "schema": "schemas/fetched.schema.json"
+  },
   "*.response.json": {
     "format": "json",
     "model": "ApiResponse",
