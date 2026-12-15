@@ -44,7 +44,7 @@ def display_name(code: str) -> str:
 
 
 BORDERS = ("Boundaries follow Natural Earth's de facto depiction and imply no position. Map geometry: Natural Earth, "
-           "public domain, through world-atlas, copyright 2013-2019 Michael Bostock, ISC licence.")
+           "public domain, through world-atlas, copyright 2013-2019 Michael Bostock, ISC license.")
 
 
 def _nice(v: float) -> int:

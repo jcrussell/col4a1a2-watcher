@@ -69,7 +69,7 @@ SOURCES: tuple[Source, ...] = (
            "Variant keys on the reference transcripts, GRCh38 positions, and GRCh37 positions mapped to GRCh38.",
            "Ensembl's disclaimer (checked 2026-11-01): “Ensembl imposes no restrictions on access to, or "
            "use of, the data provided.” No VEP plugin is used.",
-           cite="As Ensembl asks: https://www.ensembl.org/info/about/publications.html",
+           cite="as Ensembl asks: https://www.ensembl.org/info/about/publications.html",
            hosts=("rest.ensembl.org",)),
     Source("pfam", "Pfam", "https://www.ebi.ac.uk/interpro/entry/pfam/",
            "The protein domains drawn along each gene on the Data page, as Ensembl release 116 reports them.",

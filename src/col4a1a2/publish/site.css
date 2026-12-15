@@ -364,5 +364,13 @@ footer .version { overflow-wrap: anywhere; }
   .topnav nav a { padding: 6px 4px; font-size: 0.86em; }
   .theme { padding: 4px; margin-left: 4px; }
 }
+/* Phones: the bar is the links and the toggle alone, and never wider than the screen. */
+@media (max-width: 480px) {
+  .topnav .inner { gap: 4px; padding: 0 8px; }
+  .topnav nav { min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
+  .topnav nav a { padding: 6px 5px; font-size: 0.86em; }
+  .theme { padding: 4px; margin-left: 2px; flex-shrink: 0; }
+}
 .doc .caveat { border-left: 3px solid var(--rule); padding-left: 12px; }
 .doc ul.drawn { color: var(--muted); }
+.doc a { overflow-wrap: anywhere; }
