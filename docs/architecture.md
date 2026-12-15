@@ -8,6 +8,8 @@ flowchart LR
     EPMC["Europe PMC<br/>search · full text · references"]
     PT["PubTator 3<br/>annotations"]
     CV["ClinVar<br/>cited papers"]
+    CVB["ClinVar bulk file<br/>classifications"]
+    S3["PMC on AWS<br/>supplements"]
     EUT["NCBI E-utilities<br/>full-text fallback"]
   end
 
@@ -18,6 +20,7 @@ flowchart LR
   RECS[("data/curated<br/>extractions · challenges · ledger")]
   CHALLENGE["challenges run<br/>adversarial review, batched"]
   NORM["variants normalize<br/>Ensembl VEP"]
+  CVF["clinvar fetch<br/>diff per release"]
   PUBLISH["release build<br/>CI, tracked files only"]
   SITE[("evidence + literature<br/>CSV · JSONL · datapackage · site")]
   REPORT["report (planned)<br/>offline"]
@@ -26,12 +29,14 @@ flowchart LR
   PT --> FETCH
   CV --> FETCH
   EUT --> FETCH
+  S3 --> FETCH
   FETCH --> GATE
   GATE -- keep --> SNAP
   GATE -- skip --> SNAP
   SNAP --> EXTRACT --> RECS
   SNAP --> CHALLENGE --> RECS
   RECS --> NORM --> RECS
+  CVB --> CVF --> RECS
   RECS --> PUBLISH --> SITE
   RECS -.-> REPORT
 ```

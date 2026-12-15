@@ -5,7 +5,7 @@
 # release notes the next tag would get are shown in the run summary.
 # After a deploy, the release job creates the GitHub Release, its notes
 # generated from the commit log by git-cliff (cliff.toml).
-# Confident records only: `--all` is for people inspecting the data and never
+# Complete and partial records only: `--all` is for people inspecting the data and never
 # runs here. No API key and no network beyond installing packages.
 name: publish
 
