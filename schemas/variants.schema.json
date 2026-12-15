@@ -44,7 +44,7 @@
       "type": "array"
     },
     "completeness": {
-      "description": "complete (every record complete), variant_only (no paper's proband count could be settled, so the counts below are empty of evidence), or partial",
+      "description": "The review's grade: complete (every record complete), variant_only (no paper's proband count could be settled, so the counts below are empty of evidence), or partial (anything between, and under --all any variant with held-back records). A count a paper does not state leaves a variant complete; see n_papers_not_stated",
       "title": "Completeness",
       "type": "string"
     },
@@ -105,14 +105,24 @@
       "title": "N Papers",
       "type": "integer"
     },
-    "n_papers_uncounted": {
-      "description": "Papers, not reviews, left out of the proband range: the review could not settle the count, or could not settle n_tested where the paper may be a screen. Read the range as at least",
-      "title": "N Papers Uncounted",
+    "n_papers_not_stated": {
+      "description": "Papers, not reviews, left out of the proband range because they do not state the count; a paper with records of both kinds counts here and in n_papers_unsettled. Read the range as at least",
+      "title": "N Papers Not Stated",
       "type": "integer"
     },
-    "n_papers_uncounted_families": {
-      "description": "As n_papers_uncounted, for the family range",
-      "title": "N Papers Uncounted Families",
+    "n_papers_not_stated_families": {
+      "description": "As n_papers_not_stated, for the family range: mostly cohorts listing carriers without kindreds",
+      "title": "N Papers Not Stated Families",
+      "type": "integer"
+    },
+    "n_papers_unsettled": {
+      "description": "Papers, not reviews, left out of the proband range because the review could not settle the count, or could not settle n_tested where the paper may be a screen. Read the range as at least",
+      "title": "N Papers Unsettled",
+      "type": "integer"
+    },
+    "n_papers_unsettled_families": {
+      "description": "As n_papers_unsettled, for the family range",
+      "title": "N Papers Unsettled Families",
       "type": "integer"
     },
     "n_primary_papers": {
@@ -185,7 +195,7 @@
           "type": "null"
         }
       ],
-      "description": "Most distinct probands in clinical reports: every paper independent, except records a paper says were reported before. Empty when no clinical paper's count was settled",
+      "description": "Most distinct probands in clinical reports: every paper independent, except records a paper says were reported before. Empty when no clinical paper gives a settled count",
       "title": "Probands Max"
     },
     "probands_min": {
@@ -197,7 +207,7 @@
           "type": "null"
         }
       ],
-      "description": "Fewest distinct probands in clinical reports: the largest single paper's count, as if every other report re-described its patients. Empty when no clinical paper's count was settled",
+      "description": "Fewest distinct probands in clinical reports: the largest single paper's count, as if every other report re-described its patients. Empty when no clinical paper gives a settled count",
       "title": "Probands Min"
     },
     "protein_position": {
@@ -255,8 +265,10 @@
     "n_papers",
     "n_primary_papers",
     "completeness",
-    "n_papers_uncounted",
-    "n_papers_uncounted_families",
+    "n_papers_unsettled",
+    "n_papers_not_stated",
+    "n_papers_unsettled_families",
+    "n_papers_not_stated_families",
     "probands_min",
     "probands_max",
     "families_min",

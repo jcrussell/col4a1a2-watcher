@@ -1092,7 +1092,7 @@ Three independent reviews read the diff from v0.3.0. Tests and `check` passed, a
 
 **Unsettled counts published as 0 in the variants table.** Evidence rows published an unsettled count empty, but the per-variant ranges did not. When every clinical record of a variant had `n_families` unsettled, the range came out (0, 0): 46 variants showed "0 families". The 22 `variant_only` rows exported 0 probands, because the fields could not be empty. A screen whose carrier count was unsettled was summed as 0 (8 variants, 31 records). The range fields and `screened_carriers` are now nullable. Each range counts the papers it leaves out (`n_papers_uncounted` for probands, new `n_papers_uncounted_families`, new `n_screens_uncounted`), and a range with nothing settled is empty. A record with an unsettled `n_tested` in a paper that could be a screen (anything but a case report or series) counts in neither range, so a biobank's carriers cannot become clinical probands.
 
-The same check found a second source of false zeros. The extraction schema has no empty value for a count, so 117 records (113 in cohorts) give 0 families beside one or more probands. A proband is a family, so that 0 means "not stated". It is now left out of the family range like an unsettled count. Variants with an empty family range: 119 of 348. Variants whose family range leaves a paper out: 140. Proband ranges are unchanged, apart from being empty for 19 `variant_only` rows. The other 3 `variant_only` rows have no clinical record, so their 0 is true.
+The same check found a second source of false zeros. The extraction schema has no empty value for a count, so 117 records (113 in cohorts) give 0 families beside one or more probands. A proband is a family, so that 0 means "not stated". It is now left out of the family range like an unsettled count, as is a 0 beside an unsettled proband count. Variants with an empty family range: 138 of 348. Variants whose family range leaves a paper out: 163. Proband ranges are unchanged, apart from being empty for 19 `variant_only` rows. The other 3 `variant_only` rows have no clinical record, so their 0 is true.
 
 **A self-contradicting review failed open.** When the reviewer judged a record twice with different verdicts, the first verdict counted. An upheld verdict naming fields at issue was graded complete, so the named counts were published. Both now fail closed: twice and different is `not reviewed`, and upheld with fields is `unverifiable` on those fields. Neither case occurs in the stored reviews; two papers carry junk duplicate keys that match no record.
 
@@ -1133,3 +1133,19 @@ The scan has now covered every open-access reject from 2000 on, and found nothin
 Five matches were checked against ClinVar's own records through E-utilities `esummary`, a separate route from the bulk file (variations 1497859, 374994, 420899, 2581754, 689504). The variant, classification and review status agree for all five. ClinVar's web pages answered automated requests with a bot check, so they were not used.
 
 Machine-matched; the classifications are ClinVar's and none is ours. For research use; not clinical advice.
+
+## Counts the paper does not state (2026-12-15)
+
+The extraction schema has no empty value for most counts, so a count a paper does not give comes back as 0. The variants table already read 0 families beside a proband count as "not stated" (ad58de9), but the evidence table still published those zeros, so the two tables disagreed. Every count column of the 455 released records was checked for the same pattern:
+
+| Column | Zeros that mean "not stated" | Rule |
+|---|---|---|
+| `n_families` | 141 (110 beside probands, 31 beside an unsettled proband count) | 0 beside a proband count that is not 0 |
+| `n_tested` | 28 | every 0: the extraction schema defines 0 as not stated |
+| `n_probands` | none: no record has 0 | — |
+| `n_total_carriers` | none: it already has an empty value | — |
+| `inh_*` | none: they always sum to `n_probands`, and `inh_unknown` holds the "not reported" probands | — |
+
+One rule now sits in `extract/rows.not_stated`. The evidence table publishes those cells empty and names them in a new `not_stated` column, beside `unsettled`, the review's own gaps. In the variants table, `n_papers_uncounted` and `n_papers_uncounted_families` become a pair per range: `n_papers_unsettled*`, the review's gaps, and `n_papers_not_stated*`, the paper's. The completeness pill stays the review's grade. 121 complete records, and 76 complete variants (68 of them with no family range at all), leave a count unstated, and they stay complete. No range, pill or screen count changed: 216 complete, 110 partial and 22 variant-only, as before. A paper that does not state `n_tested` is still read as clinical rather than as a possible screen. No tracked log was rewritten.
+
+Machine-checked; no record was re-read by a person. For research use; not clinical advice.

@@ -96,9 +96,7 @@ def reviewer_verdict(key: str, challenge: dict | None) -> str:
     if any(f[0] == key for f in rep.get("fabricated") or []):
         return "dispute not grounded"
     mine = _verdicts_for(key, challenge)
-    if not mine:
-        return "not reviewed"
-    if len({(v.get("verdict"), tuple(sorted(v.get("fields_at_issue") or []))) for v in mine}) > 1:
+    if not mine or not _consistent(mine):
         return "not reviewed"
     v = mine[0]
     if v.get("verdict") == "unverifiable":
@@ -110,6 +108,11 @@ def reviewer_verdict(key: str, challenge: dict | None) -> str:
 
 def _verdicts_for(key: str, challenge: dict | None) -> list[dict]:
     return [v for v in ((challenge or {}).get("challenge") or {}).get("verdicts") or [] if v.get("record_key") == key]
+
+
+def _consistent(mine: list[dict]) -> bool:
+    """One record's verdicts agree: exactly one (verdict, fields at issue) among them."""
+    return len({(v.get("verdict"), tuple(sorted(v.get("fields_at_issue") or []))) for v in mine}) == 1
 
 
 def is_figure_sourced(variant: dict, grounding: dict) -> bool:
@@ -184,7 +187,7 @@ def fields_at_issue(key: str, challenge: dict | None) -> list[str]:
     verdict is `not reviewed` (`reviewer_verdict`), which holds it back anyway.
     """
     mine = _verdicts_for(key, challenge)
-    if len({(v.get("verdict"), tuple(sorted(v.get("fields_at_issue") or []))) for v in mine}) != 1:
+    if not _consistent(mine):
         return []
     return list(mine[0].get("fields_at_issue") or [])
 
@@ -216,3 +219,45 @@ def is_released(verdict: str, flags: list[str], fields: list[str]) -> bool:
 def unsettled(verdict: str, flags: list[str], fields: list[str]) -> list[str]:
     """The fields a partial record publishes empty: those the review could not settle. None for any other record."""
     return sorted(fields) if completeness(verdict, flags, fields) == "partial" else []
+
+
+# The published count columns each field the review can leave unsettled empties (`COUNT_FIELDS`).
+UNSETTLED_COLUMNS = {"n_probands": ("n_probands", "n_total_carriers"), "n_families": ("n_families",),
+                     "n_tested": ("n_tested",),
+                     "inheritance": ("inh_de_novo_confirmed", "inh_de_novo_assumed", "inh_inherited", "inh_unknown")}
+
+
+def not_stated(record: dict) -> list[str]:
+    """The count columns where a record's 0 means the paper did not state the count.
+
+    The extraction schema has no empty value for most counts, so a count the
+    paper does not give comes back as 0. Two columns read that way:
+
+    - `n_tested`: the extraction schema defines 0 as "not stated"; no study
+      screens nobody.
+    - `n_families`: 0 beside a proband count that is not 0. A proband is a
+      family, so a cohort listing carriers without kindreds did not state
+      them; and a 0 beside a proband count the review left unsettled cannot
+      say there were no families.
+
+    Read `record` after the unsettled columns are emptied. On 2026-12-15 no
+    other count column showed the pattern in the released records: the
+    inheritance counts always sum to the proband count, `n_total_carriers`
+    already has an empty value, and no record has 0 probands
+    (`docs/measurements.md`).
+    """
+    out = []
+    if record.get("n_families") == 0 and record.get("n_probands") != 0:
+        out.append("n_families")
+    if record.get("n_tested") == 0:
+        out.append("n_tested")
+    return out
+
+
+def count_gap(row: dict, column: str) -> str | None:
+    """Why a published evidence row's count column is empty: `not_stated` (the
+    paper does not give it), `unsettled` (the review could not settle it), or
+    None when it holds a count."""
+    if column in (row.get("not_stated") or "").split(", "):
+        return "not_stated"
+    return "unsettled" if row.get(column) is None else None

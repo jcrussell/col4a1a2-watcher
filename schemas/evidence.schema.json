@@ -144,7 +144,7 @@
           "type": "null"
         }
       ],
-      "description": "Kindreds with the variant in this paper; 0 when carriers came from screening a cohort and no family was studied; empty if the review could not settle it",
+      "description": "Kindreds with the variant in this paper; empty if the paper does not state it (see not_stated) or the review could not settle it",
       "title": "N Families"
     },
     "n_probands": {
@@ -168,7 +168,7 @@
           "type": "null"
         }
       ],
-      "description": "Everyone the study screened or sequenced; 0 means not stated; empty if the review could not settle it",
+      "description": "Everyone the study screened or sequenced; empty if the paper does not state it (see not_stated) or the review could not settle it",
       "title": "N Tested"
     },
     "n_total_carriers": {
@@ -186,6 +186,11 @@
     "normalization_flags": {
       "description": "Why normalization disagrees with the paper, comma-separated (c-p-mismatch: VEP's translation of the coding change or coordinates is not the paper's protein change): reference-mismatch, c-p-mismatch, vep-rejected, transcript-other, build-inferred-grch37, build-ambiguous (bare coordinates whose reference base matches both builds), build-from-paper-grch37 or -grch38 (such coordinates placed on the build the paper's other coordinates show), not-normalized; empty if none",
       "title": "Normalization Flags",
+      "type": "string"
+    },
+    "not_stated": {
+      "description": "Count columns published empty because the paper does not state them, comma-separated: n_families (a cohort listing carriers without kindreds) or n_tested. Not a review finding: a complete record can have them",
+      "title": "Not Stated",
       "type": "string"
     },
     "paper_type": {
@@ -330,6 +335,7 @@
     "reviewer_problem",
     "completeness",
     "unsettled",
+    "not_stated",
     "review_flags",
     "extracted_by",
     "prompt_version",

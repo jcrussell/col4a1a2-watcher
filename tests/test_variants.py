@@ -1,9 +1,11 @@
 """The per-variant table: counts are ranges, reviews are pointers, screens are apart."""
 
+from col4a1a2.extract.rows import not_stated
 from col4a1a2.publish.variants import PROTEINS, SCREEN_MIN, protein_position, roll_up
 
 
 def _e(pmid, n=1, fam=1, **kw):
+    """An evidence row as the release publishes it: a 0 that means "not stated" is empty (`rows.not_stated`)."""
     e = {"pmid": pmid, "gene": "COL4A1", "year": "2020", "paper_type": "case_report",
          "variant_key": "NM_001845.6:c.1420G>A", "protein_key": "NP_001836.3:p.Gly474Arg", "key_level": "coding",
          "grch38": "13:110192875:G/A", "variant_type": "missense_glycine", "n_probands": n, "n_families": fam,
@@ -11,7 +13,8 @@ def _e(pmid, n=1, fam=1, **kw):
          "same_family_as_prior_report": False, "functional_evidence": "", "phenotype_systems": "cerebrovascular",
          "normalization_flags": ""}
     e.update(kw)
-    return e
+    absent = not_stated(e)
+    return {**e, **dict.fromkeys(absent), "not_stated": ", ".join(absent)}
 
 
 def test_counts_are_a_range_from_full_overlap_to_independence():
@@ -53,26 +56,49 @@ def test_population_screens_are_counted_apart_from_patients():
 def test_a_count_unsettled_in_every_paper_is_empty_never_zero():
     [v] = roll_up([_e("1", 2, None), _e("2", 1, None)])
     assert (v["families_min"], v["families_max"]) == (None, None)
-    assert v["n_papers_uncounted_families"] == 2 and v["n_papers_uncounted"] == 0
+    assert v["n_papers_unsettled_families"] == 2 and v["n_papers_unsettled"] == 0
     assert (v["probands_min"], v["probands_max"]) == (2, 3)
 
 
 def test_a_family_count_left_out_is_counted_as_left_out():
     [v] = roll_up([_e("1", 2, 1), _e("2", 1, None)])
-    assert (v["families_min"], v["families_max"]) == (1, 1) and v["n_papers_uncounted_families"] == 1
+    assert (v["families_min"], v["families_max"]) == (1, 1) and v["n_papers_unsettled_families"] == 1
 
 
 def test_zero_families_beside_a_proband_means_not_stated():
     [v] = roll_up([_e("1", 3, 0, paper_type="cohort"), _e("2", 1, 1)])
-    assert (v["families_min"], v["families_max"]) == (1, 1) and v["n_papers_uncounted_families"] == 1
+    assert (v["families_min"], v["families_max"]) == (1, 1)
+    assert v["n_papers_not_stated_families"] == 1 and v["n_papers_unsettled_families"] == 0
     [v] = roll_up([_e("1", 3, 0, paper_type="cohort")])
     assert (v["families_min"], v["families_max"]) == (None, None)
+    [v] = roll_up([_e("1", None, 0)])
+    assert (v["families_min"], v["families_max"]) == (None, None), "0 beside an unsettled proband count says nothing"
+    assert v["n_papers_unsettled"] == 1 and v["n_papers_not_stated_families"] == 1
+    [v] = roll_up([_e("1", 0, 0)])
+    assert (v["families_min"], v["families_max"]) == (0, 0), "no probands, no families: a true 0"
+
+
+def test_a_complete_variant_whose_papers_do_not_state_families_stays_complete():
+    [v] = roll_up([_e("1", 3, 0, paper_type="cohort", completeness="complete"), _e("2", 1, 1, completeness="complete")])
+    assert v["completeness"] == "complete", "the pill is the review's; the paper not stating a count is not a review gap"
+    assert v["n_papers_not_stated_families"] == 1 and v["n_papers_unsettled_families"] == 0
+
+
+def test_a_variant_record_with_no_grade_is_not_complete():
+    [v] = roll_up([_e("1", 1, completeness="complete"), _e("2", 1)])
+    assert v["completeness"] == "partial", "a missing grade fails closed"
+
+
+def test_an_unstated_n_tested_is_a_clinical_paper_not_a_possible_screen():
+    [v] = roll_up([_e("1", 1), _e("2", 4, paper_type="cohort")])
+    assert (v["probands_min"], v["probands_max"]) == (4, 5)
+    assert v["n_papers_unsettled"] == 0 and v["n_papers_not_stated"] == 0
 
 
 def test_a_screen_whose_carriers_are_unsettled_is_not_summed_as_zero():
     [v] = roll_up([_e("1", 1), _e("2", None, None, n_tested=SCREEN_MIN * 400)])
     assert v["screened_carriers"] is None and v["n_screens_uncounted"] == 1
-    assert v["n_papers_uncounted"] == 0, "a screen is not a clinical paper the proband range left out"
+    assert v["n_papers_unsettled"] == 0, "a screen is not a clinical paper the proband range left out"
     [v] = roll_up([_e("1", 1), _e("2", None, None, n_tested=SCREEN_MIN * 400), _e("3", 5, n_tested=SCREEN_MIN * 2)])
     assert v["screened_carriers"] == 5 and v["n_screens_uncounted"] == 1
     [v] = roll_up([_e("1", 1)])
@@ -82,7 +108,7 @@ def test_a_screen_whose_carriers_are_unsettled_is_not_summed_as_zero():
 def test_an_unsettled_n_tested_keeps_a_possible_screen_out_of_the_clinical_range():
     [v] = roll_up([_e("1", 1), _e("2", 40, paper_type="cohort", n_tested=None)])
     assert (v["probands_min"], v["probands_max"]) == (1, 1), "40 carriers that may be a biobank's are not probands"
-    assert v["n_papers_uncounted"] == 1 and v["n_papers_uncounted_families"] == 1
+    assert v["n_papers_unsettled"] == 1 and v["n_papers_unsettled_families"] == 1
     [v] = roll_up([_e("1", 1), _e("2", 1, paper_type="case_report", n_tested=None)])
     assert (v["probands_min"], v["probands_max"]) == (1, 2), "a case report is never a screen"
 

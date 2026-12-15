@@ -932,13 +932,12 @@ class EvidenceRow(Row):
                                           "holds every copy-number change, duplications and other gains included")
     n_probands: int | None = Field(description="Unrelated index cases carrying the variant in this paper (one per "
                                                "family); empty if the review could not settle it")
-    n_families: int | None = Field(description="Kindreds with the variant in this paper; 0 when carriers came from "
-                                               "screening a cohort and no family was studied; empty if the review "
-                                               "could not settle it")
+    n_families: int | None = Field(description="Kindreds with the variant in this paper; empty if the paper does "
+                                               "not state it (see not_stated) or the review could not settle it")
     n_total_carriers: int | None = Field(description="All reported carriers including relatives; empty if not stated, "
                                                      "or if the review could not settle n_probands")
-    n_tested: int | None = Field(description="Everyone the study screened or sequenced; 0 means not stated; empty "
-                                             "if the review could not settle it")
+    n_tested: int | None = Field(description="Everyone the study screened or sequenced; empty if the paper does not "
+                                             "state it (see not_stated) or the review could not settle it")
     inh_de_novo_confirmed: int | None = Field(description="Probands whose variant is de novo with both parents "
                                                           "tested; empty, like every inh_ column, if the review "
                                                           "could not settle the inheritance")
@@ -987,6 +986,10 @@ class EvidenceRow(Row):
     unsettled: str = Field(description="Fields the review could not settle, comma-separated (n_probands, "
                                        "n_families, n_tested, inheritance); they are published empty, never 0. "
                                        "Empty for a complete record")
+    not_stated: str = Field(description="Count columns published empty because the paper does not state them, "
+                                        "comma-separated: n_families (a cohort listing carriers without "
+                                        "kindreds) or n_tested. Not a review finding: a complete record can "
+                                        "have them")
     review_flags: str = Field(description="What holds the record back, comma-separated: figure-sourced, "
                                           "ungrounded-quote, disputed, duplicate, title_only or person-rejected; "
                                           "always empty in the default release, only filled under --all")
@@ -1021,19 +1024,26 @@ class VariantRow(Row):
     n_records: int = Field(description="Evidence records in the group")
     n_papers: int = Field(description="Papers reporting the variant, reviews included")
     n_primary_papers: int = Field(description="Papers reporting the variant that are not reviews")
-    completeness: str = Field(description="complete (every record complete), variant_only (no paper's proband "
-                                          "count could be settled, so the counts below are empty of evidence), "
-                                          "or partial")
-    n_papers_uncounted: int = Field(description="Papers, not reviews, left out of the proband range: the review "
-                                                "could not settle the count, or could not settle n_tested where "
-                                                "the paper may be a screen. Read the range as at least")
-    n_papers_uncounted_families: int = Field(description="As n_papers_uncounted, for the family range")
+    completeness: str = Field(description="The review's grade: complete (every record complete), variant_only (no "
+                                          "paper's proband count could be settled, so the counts below are empty "
+                                          "of evidence), or partial (anything between, and under --all any "
+                                          "variant with held-back records). A count a paper does not state leaves "
+                                          "a variant complete; see n_papers_not_stated")
+    n_papers_unsettled: int = Field(description="Papers, not reviews, left out of the proband range because the "
+                                                "review could not settle the count, or could not settle n_tested "
+                                                "where the paper may be a screen. Read the range as at least")
+    n_papers_not_stated: int = Field(description="Papers, not reviews, left out of the proband range because they "
+                                                 "do not state the count; a paper with records of both kinds counts "
+                                                 "here and in n_papers_unsettled. Read the range as at least")
+    n_papers_unsettled_families: int = Field(description="As n_papers_unsettled, for the family range")
+    n_papers_not_stated_families: int = Field(description="As n_papers_not_stated, for the family range: mostly "
+                                                          "cohorts listing carriers without kindreds")
     probands_min: int | None = Field(description="Fewest distinct probands in clinical reports: the largest single "
                                                  "paper's count, as if every other report re-described its "
-                                                 "patients. Empty when no clinical paper's count was settled")
+                                                 "patients. Empty when no clinical paper gives a settled count")
     probands_max: int | None = Field(description="Most distinct probands in clinical reports: every paper "
                                                  "independent, except records a paper says were reported before. "
-                                                 "Empty when no clinical paper's count was settled")
+                                                 "Empty when no clinical paper gives a settled count")
     families_min: int | None = Field(description="As probands_min, for families")
     families_max: int | None = Field(description="As probands_max, for families")
     screened_carriers: int | None = Field(description=f"Carriers found by screening at least {SCREEN_MIN:,} people "

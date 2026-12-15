@@ -140,6 +140,11 @@
     return n == null ? el("td", {class: "num hide-sm unsettled", text: "—", title: "Not settled by the review"})
                      : el("td", {class: "num hide-sm", text: String(n), title: title});
   }
+  // An empty count column, saying why, as rows.count_gap reads it; null when the column holds a count.
+  function gapCell(r, col, cls) {
+    if ((r.not_stated || "").split(", ").indexOf(col) >= 0) return el("td", {class: cls + " unsettled", text: "—", title: "Not stated in the paper"});
+    return r[col] == null ? el("td", {class: cls + " unsettled", text: "—", title: "Not settled by the review"}) : null;
+  }
 
   // ---------------------------------------------------------------- variants
   document.getElementById("va-note").textContent = D.variants_note;
@@ -172,14 +177,19 @@
   }
   function vaRow(r, frag) {
     var dn = r.papers_de_novo_confirmed + r.papers_de_novo_assumed;
-    // Papers whose count is unsettled are left out of a range: "at least". Each range has its own count.
-    function left(n) {
-      return n ? "; " + plural(n, "paper's count", "papers' counts") + " could not be settled and " + (n === 1 ? "is" : "are") + " left out" : "";
+    // Papers with no count are left out of a range: "at least". Each range says why, per cause:
+    // the review could not settle the count, or the paper does not state it.
+    function left(unsettled, absent, many) {
+      var why = [];
+      if (unsettled) why.push(plural(unsettled, "paper's count", "papers' counts") + " could not be settled");
+      if (absent) why.push(plural(absent, "paper does", "papers do") + " not state " + many);
+      return why.length ? "; left out: " + why.join("; ") : "";
     }
-    // A range with no settled count at all is null: a dash, never 0.
-    function rangeCell(lo, hi, nLeft, one, many, cls) {
-      if (lo == null) return el("td", {class: cls + " unsettled", text: "—", title: "No paper's count could be settled"});
-      return el("td", {class: cls, text: (nLeft ? "≥ " : "") + span(lo, hi), title: rangeHint(lo, hi, one, many) + left(nLeft)});
+    // A range with no count at all is null: a dash, never 0, with the reason.
+    function rangeCell(lo, hi, unsettled, absent, one, many, cls) {
+      if (lo == null) return el("td", {class: cls + " unsettled", text: "—",
+        title: !unsettled && absent ? "No paper states " + many : absent ? "No paper's count could be settled or is stated" : "No paper's count could be settled"});
+      return el("td", {class: cls, text: (unsettled || absent ? "≥ " : "") + span(lo, hi), title: rangeHint(lo, hi, one, many) + left(unsettled, absent, many)});
     }
     var screenLeft = r.n_screens_uncounted ? "; " + plural(r.n_screens_uncounted, "screen's count", "screens' counts") + " could not be settled and " + (r.n_screens_uncounted === 1 ? "is" : "are") + " left out" : "";
     var tr = el("tr", {class: "rec"}, [
@@ -191,8 +201,8 @@
         : "Reported, but no paper's proband count could be settled")].filter(Boolean)),
       el("td", {class: "num", text: String(r.n_papers),
                 title: plural(r.n_papers, "paper", "papers") + (r.pointer_pmids.length ? ", " + plural(r.pointer_pmids.length, "review", "reviews") + " not counted" : "")}),
-      rangeCell(r.probands_min, r.probands_max, r.n_papers_uncounted, "proband", "probands", "num"),
-      rangeCell(r.families_min, r.families_max, r.n_papers_uncounted_families, "family", "families", "num hide-sm"),
+      rangeCell(r.probands_min, r.probands_max, r.n_papers_unsettled, r.n_papers_not_stated, "proband", "probands", "num"),
+      rangeCell(r.families_min, r.families_max, r.n_papers_unsettled_families, r.n_papers_not_stated_families, "family", "families", "num hide-sm"),
       r.screened_carriers == null
         ? el("td", {class: "num hide-sm unsettled", text: "—", title: "Screens report this variant, but no screen's count could be settled"})
         : el("td", {class: "num hide-sm", text: (r.screened_carriers && r.n_screens_uncounted ? "≥ " : "") + (r.screened_carriers ? String(r.screened_carriers) : "—"),
@@ -290,10 +300,9 @@
                     title: "Not normalized" + (r.normalization_flags ? " (" + r.normalization_flags + ")" : "") + "; as written in the paper: " + r.as_written}),
       el("td", {class: "hide-sm"}, chips([r.variant_type], G.variant_types).concat(
         [pill(r.completeness, r.unsettled && "Not settled by the review: " + words(r.unsettled))].filter(Boolean))),
-      r.n_probands == null ? el("td", {class: "num unsettled", text: "—", title: "Not settled by the review"})
-                           : el("td", {class: "num", text: String(r.n_probands), title: "Unrelated index cases in this paper"}),
-      count(r.n_families, r.n_families ? "" : "0: carriers came from screening, or no kindreds were described"),
-      r.n_tested === 0 ? el("td", {class: "num hide-sm", text: "—", title: "Not stated"}) : count(r.n_tested, "People screened or sequenced in the study"),
+      gapCell(r, "n_probands", "num") || el("td", {class: "num", text: String(r.n_probands), title: "Unrelated index cases in this paper"}),
+      gapCell(r, "n_families", "num hide-sm") || count(r.n_families, "Kindreds with the variant in this paper"),
+      gapCell(r, "n_tested", "num hide-sm") || count(r.n_tested, "People screened or sequenced in the study"),
       el("td", {class: "hide-sm" + (r.inh_unknown == null ? " unsettled" : ""), text: inheritance(r)}),
       el("td", {class: "hide-sm"}, chips(systems(r.phenotype_systems), G.phenotype_systems, pick("evidence"))),
       el("td", {class: "nowrap", title: r.citation}, [pubmed(r.pmid, shortCite(r))])

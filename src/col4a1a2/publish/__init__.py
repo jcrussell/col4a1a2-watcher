@@ -50,10 +50,6 @@ DESCRIPTION = ("Published COL4A1 and COL4A2 variants and their carriers, machine
 EVIDENCE_COLUMNS = list(schemas.EvidenceRow.model_fields)
 LITERATURE_COLUMNS = list(schemas.LiteratureRow.model_fields)
 VARIANT_COLUMNS = list(schemas.VariantRow.model_fields)
-# The evidence columns each field the review can leave unsettled empties (`challenge.COUNT_FIELDS`).
-UNSETTLED_COLUMNS = {"n_probands": ("n_probands", "n_total_carriers"), "n_families": ("n_families",),
-                     "n_tested": ("n_tested",),
-                     "inheritance": ("inh_de_novo_confirmed", "inh_de_novo_assumed", "inh_inherited", "inh_unknown")}
 
 
 @dataclass
@@ -177,11 +173,15 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
             if not include_all and grade is None:
                 continue
             row = {f: v.get(f) for f in EVIDENCE_COLUMNS if f in v}
-            # A count the review could not settle is published empty, never as the extractor's number.
+            # A count the review could not settle is published empty, never as the extractor's number;
+            # so is a 0 that means the paper did not state the count.
             gaps = rows_mod.unsettled(verdict, flags, fields)
             for f in gaps:
-                for col in UNSETTLED_COLUMNS[f]:
+                for col in rows_mod.UNSETTLED_COLUMNS[f]:
                     row[col] = None
+            absent = rows_mod.not_stated(row)
+            for col in absent:
+                row[col] = None
             if "phenotype_systems" in row:  # one written form, the variants table's: sorted, ", " between
                 row["phenotype_systems"] = ", ".join(sorted(set(phenotype_tokens(row["phenotype_systems"]))))
             row.update({
@@ -195,6 +195,7 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
                 "reviewer_problem": ((verdict_by_key.get(key) or {}).get("problem")
                                      if verdict == "disputed" else None),
                 "completeness": grade or "held_back", "unsettled": ", ".join(gaps),
+                "not_stated": ", ".join(absent),
                 "review_flags": ", ".join(flags),
                 "extracted_by": r.get("model"), "prompt_version": r["prompt_version"],
                 "extracted_at": r["written_at"],

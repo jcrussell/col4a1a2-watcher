@@ -90,6 +90,18 @@ def test_a_partial_record_publishes_its_unsettled_counts_empty_never_zero(world)
     assert p["n_probands"] == 1, "a settled count is kept"
 
 
+def test_a_zero_the_paper_does_not_mean_is_published_empty_and_named(world):
+    st, _ = world
+    v = make_variant(as_written="c.7G>A", n_probands=3, n_families=0, n_tested=0)
+    row = make_extraction_row("1", variants=[v])
+    jsonl.append(st.extractions, {**row, "written_at": "2027-01-01T00:00:00+00:00"})
+    jsonl.append(st.curated_dir / "challenges.jsonl", _challenge(row, {record_key("1", 0, v): "upheld"}))
+    [e] = [e for e in publish.gather(st).evidence if e["pmid"] == "1"]
+    assert e["completeness"] == "complete", "not stated is the paper's gap, not the review's"
+    assert (e["n_families"], e["n_tested"], e["n_probands"]) == (None, None, 3)
+    assert e["not_stated"] == "n_families, n_tested" and e["unsettled"] == ""
+
+
 def test_a_variant_whose_every_proband_count_is_unsettled_is_variant_only():
     from col4a1a2.publish.variants import roll_up
 
@@ -99,12 +111,12 @@ def test_a_variant_whose_every_proband_count_is_unsettled_is_variant_only():
             "inh_inherited": None, "functional_evidence": "", "same_family_as_prior_report": False,
             "phenotype_systems": "", "year": "2020", "normalization_flags": "", "completeness": "partial"}
     [v] = roll_up([{**base, "pmid": "1", "n_probands": None}, {**base, "pmid": "2", "n_probands": None}])
-    assert v["completeness"] == "variant_only" and v["n_papers_uncounted"] == 2
+    assert v["completeness"] == "variant_only" and v["n_papers_unsettled"] == 2
     assert (v["probands_min"], v["probands_max"], v["screened_carriers"]) == (None, None, 0), \
         "no settled count is published empty, never 0; no screen is a true 0"
     assert (v["families_min"], v["families_max"]) == (None, None)
     [v] = roll_up([{**base, "pmid": "1", "n_probands": None}, {**base, "pmid": "2", "n_probands": 3}])
-    assert v["completeness"] == "partial" and v["n_papers_uncounted"] == 1 and v["probands_min"] == 3
+    assert v["completeness"] == "partial" and v["n_papers_unsettled"] == 1 and v["probands_min"] == 3
     [v] = roll_up([{**base, "pmid": "1", "n_probands": 2, "n_families": None, "completeness": "complete"},
                    {**base, "pmid": "2", "n_probands": 3, "n_families": 1, "completeness": "complete"}])
     assert v["completeness"] == "complete" and (v["families_min"], v["families_max"]) == (1, 1), \

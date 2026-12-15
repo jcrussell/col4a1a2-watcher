@@ -92,12 +92,18 @@ def body(rel, data: Path) -> str:
         + _list([x for x in (
                  escape(rel.unkeyed_note()),
                  "Reviews are listed in <code>pointer_pmids</code> and add no proband or family counts.",
-                 ("<code>completeness</code> is <code>partial</code> where some paper's count could not be settled; "
-                  "those papers are left out of the ranges, so read them as at least. "
-                  "<code>n_papers_uncounted</code> and <code>n_papers_uncounted_families</code> say how many for "
-                  "each range, and <code>n_screens_uncounted</code> for <code>screened_carriers</code>. A range "
-                  "no paper could settle is empty, never 0. <code>variant_only</code> means no paper's "
-                  "proband count could be settled: the variant is reported, nothing more."),
+                 ("A range leaves out every paper without a count, so read it as at least. There are two reasons, "
+                  "counted apart: the review could not settle the count (<code>n_papers_unsettled</code>, "
+                  "<code>n_papers_unsettled_families</code>, and <code>n_screens_uncounted</code> for "
+                  "<code>screened_carriers</code>), or the paper does not state it "
+                  "(<code>n_papers_not_stated</code>, <code>n_papers_not_stated_families</code>; mostly cohorts "
+                  "that list carriers without kindreds). A range with no count at all is empty, never 0."),
+                 ("<code>completeness</code> is the review's grade. It is <code>partial</code> where some paper's "
+                  "count could not be settled, and <code>variant_only</code> where no paper's proband count could "
+                  "be settled: the variant is reported, nothing more. A count the paper does not state leaves a "
+                  "variant <code>complete</code>, since the review upheld everything the paper says. In the "
+                  "evidence file, <code>unsettled</code> and <code>not_stated</code> name the empty columns of "
+                  "each kind."),
                  ("To join the evidence file, match <code>variant_id</code> to an evidence row's "
                   "<code>protein_key</code>, or to its <code>variant_key</code> when <code>protein_key</code> is "
                   "empty.")) if x]),

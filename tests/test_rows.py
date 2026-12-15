@@ -135,3 +135,23 @@ def test_the_extractors_own_confidence_never_flags_or_grades_a_record():
     verdict, flags = record_review("k", v, {}, ch)
     assert (verdict, flags) == ("upheld", []), "self-rated confidence is not a flag"
     assert completeness(verdict, flags, []) == "complete", "the checked review settles the counts"
+
+
+def test_a_zero_that_means_not_stated_is_named_and_nothing_else_is():
+    from col4a1a2.extract.rows import count_gap, not_stated
+
+    assert not_stated({"n_probands": 3, "n_families": 0, "n_tested": 0}) == ["n_families", "n_tested"]
+    assert not_stated({"n_probands": None, "n_families": 0, "n_tested": 12}) == ["n_families"], \
+        "0 families beside an unsettled proband count cannot say there were none"
+    assert not_stated({"n_probands": 0, "n_families": 0, "n_tested": 500}) == [], "no probands, no families"
+    assert not_stated({"n_probands": 2, "n_families": None, "n_tested": None}) == [], "unsettled is not not-stated"
+    row = {"n_families": None, "n_tested": None, "n_probands": 4, "not_stated": "n_families"}
+    assert (count_gap(row, "n_families"), count_gap(row, "n_tested"), count_gap(row, "n_probands")) == \
+        ("not_stated", "unsettled", None)
+
+
+def test_the_unsettled_columns_cover_exactly_the_count_fields():
+    from col4a1a2.extract.challenge import COUNT_FIELDS
+    from col4a1a2.extract.rows import UNSETTLED_COLUMNS
+
+    assert set(UNSETTLED_COLUMNS) == {f.value for f in COUNT_FIELDS}

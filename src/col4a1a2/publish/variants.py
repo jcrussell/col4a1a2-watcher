@@ -35,6 +35,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 
+from col4a1a2.extract import rows as rows_mod
 from col4a1a2.extract.schema import phenotype_tokens
 from col4a1a2.schemas import SCREEN_MIN
 
@@ -110,11 +111,12 @@ def unkeyed_note(evidence: list[dict]) -> str:
 
 
 def _range(records: list[dict], field: str) -> tuple[int | None, int | None]:
-    """The low and high count over `records`, leaving out counts the review left unsettled.
+    """The low and high count over `records`, leaving out every empty count.
 
-    An unsettled count is None on a partial record and is never read as 0.
-    With no records the range is a true (0, 0); with records whose counts are
-    all unsettled it is (None, None), published empty.
+    A count is empty where the review could not settle it or the paper does
+    not state it (`rows.count_gap`), and is never read as 0. With no records
+    the range is a true (0, 0); with records whose counts are all empty it is
+    (None, None), published empty.
     """
     settled = [r for r in records if r[field] is not None]
     if records and not settled:
@@ -137,8 +139,12 @@ def _screened(r: dict) -> bool:
 
 
 def _screen_unknown(r: dict) -> bool:
-    """n_tested unsettled where it could be a screen: neither clinical nor screened, so counted in neither."""
-    return r["n_tested"] is None and r["paper_type"] not in _NEVER_SCREENS
+    """n_tested unsettled where it could be a screen: neither clinical nor screened, so counted in neither.
+
+    A paper that does not state n_tested is clinical, as it was when that
+    read as 0: nothing says it screened anyone.
+    """
+    return rows_mod.count_gap(r, "n_tested") == "unsettled" and r["paper_type"] not in _NEVER_SCREENS
 
 
 def _split(recs: list[dict]) -> tuple[list[dict], list[dict], list[dict]]:
@@ -150,32 +156,31 @@ def _split(recs: list[dict]) -> tuple[list[dict], list[dict], list[dict]]:
     return clinical, screened, unknown
 
 
-def _families_stated(r: dict) -> dict:
-    """The record with n_families None where the paper did not state it.
+def _left_out(records: list[dict], field: str, unknown: list[dict]) -> tuple[int, int]:
+    """Papers a range leaves out, as (unsettled, not stated).
 
-    The extraction schema has no empty value for a count, so a cohort listing
-    carriers without kindreds comes back as 0 families beside 1 or more
-    probands. A proband is a family, so that 0 means "not stated" and is left
-    out of the family range like an unsettled count.
+    Unsettled: the review could not settle the count, or the record may be a
+    screen (`_screen_unknown`). Not stated: the paper does not give the count
+    (`rows.not_stated`). A paper with records of both kinds counts in both.
     """
-    if r["n_families"] == 0 and (r["n_probands"] or 0) > 0:
-        return {**r, "n_families": None}
-    return r
-
-
-def _uncounted(records: list[dict], field: str, unknown: list[dict]) -> int:
-    """Papers a range leaves out: an unsettled count, or a record that may be a screen."""
-    return len({r["pmid"] for r in records if r[field] is None} | {r["pmid"] for r in unknown})
+    gaps = [(r["pmid"], rows_mod.count_gap(r, field)) for r in records]
+    unsettled = {p for p, g in gaps if g == "unsettled"} | {r["pmid"] for r in unknown}
+    return len(unsettled), len({p for p, g in gaps if g == "not_stated"})
 
 
 def completeness(recs: list[dict]) -> str:
     """A variant's pill.
 
     complete: every record is. variant_only: no primary paper has a settled
-    proband count, so the ranges carry nothing. partial: anything between.
+    proband count, so the ranges carry nothing. partial: anything between,
+    including, under `--all`, a variant with held-back records. A record with
+    no grade is not complete: the pill fails closed.
+
+    The pill is the review's: a count the paper does not state leaves a
+    complete record complete (`n_papers_not_stated`).
     """
     primary = [r for r in recs if r["paper_type"] != "review"]
-    if all(r.get("completeness", "complete") == "complete" for r in recs):
+    if all(r.get("completeness") == "complete" for r in recs):
         return "complete"
     if primary and not any(r["n_probands"] is not None for r in primary):
         return "variant_only"
@@ -196,8 +201,9 @@ def roll_up(evidence: list[dict]) -> list[dict]:
     for (gene, key), recs in groups.items():
         primary = [r for r in recs if r["paper_type"] != "review"]
         clinical, screens, unknown = _split(recs)
-        stated = [_families_stated(r) for r in clinical]
-        probands, families = _range(clinical, "n_probands"), _range(stated, "n_families")
+        probands, families = _range(clinical, "n_probands"), _range(clinical, "n_families")
+        unsettled_p, absent_p = _left_out(clinical, "n_probands", unknown)
+        unsettled_f, absent_f = _left_out(clinical, "n_families", unknown)
         carriers = [r["n_probands"] for r in screens if r["n_probands"] is not None]
         years = sorted(r["year"] for r in recs if r["year"])
         out.append({
@@ -209,8 +215,8 @@ def roll_up(evidence: list[dict]) -> list[dict]:
             "n_records": len(recs), "n_papers": len({r["pmid"] for r in recs}),
             "n_primary_papers": len({r["pmid"] for r in primary}),
             "completeness": completeness(recs),
-            "n_papers_uncounted": _uncounted(clinical, "n_probands", unknown),
-            "n_papers_uncounted_families": _uncounted(stated, "n_families", unknown),
+            "n_papers_unsettled": unsettled_p, "n_papers_not_stated": absent_p,
+            "n_papers_unsettled_families": unsettled_f, "n_papers_not_stated_families": absent_f,
             "probands_min": probands[0], "probands_max": probands[1],
             "families_min": families[0], "families_max": families[1],
             "screened_carriers": sum(carriers) if carriers or not screens else None,
