@@ -1268,17 +1268,24 @@ def cmd_retractions(a: argparse.Namespace) -> int:
     path = st.curated_dir / withdrawn.RETRACTIONS
     old = jsonl.read(path) if path.exists() else []
     client = make_client(st)
-    found = europepmc.lookup_pmids(client, pmids)
+    # An hour, not the search default of a week: run before a release, this must ask again, yet a run killed
+    # part-way still replays the chunks it already has.
+    found = europepmc.lookup_pmids(client, pmids, ttl=3600)
     appended = withdrawn.changes(old, pmids, found)
     for r in appended:
         jsonl.append(path, r)
     now = withdrawn.fold(old + appended)
     counts = Counter(now[p]["status"] for p in pmids)
+    # Data before index: the rows, then the manifest that dates them.
+    schemas.write_document(st.curated_dir / withdrawn.MANIFEST, {
+        "requested": len(pmids), "resolved": len(found), "statuses": dict(sorted(counts.items())),
+        "appended": len(appended), "network_requests": client.network_requests, "cache_hits": client.cache_hits,
+        "written_at": dt.datetime.now(dt.UTC).isoformat()})
     print(f"Europe PMC: {len(found)} of {len(pmids)} papers extracted resolved "
           f"({client.network_requests} requests, {client.cache_hits} from cache)")
     print("status: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())) + f"; {len(appended)} rows appended")
     for p in pmids:
-        if now[p]["status"] in ("retracted", "concern"):
+        if now[p]["status"] in (withdrawn.RETRACTED, "concern"):
             print(f"  {now[p]['status']:9} PMID {p}: {'; '.join(now[p]['corrections']) or ', '.join(now[p]['pub_types'])}")
     if pmids and len(found) < len(pmids) * europepmc.MIN_RESOLUTION:
         log.warning("Europe PMC resolved only %d of %d PMIDs; check the lookup before trusting the statuses",
@@ -1451,7 +1458,7 @@ def build_parser() -> argparse.ArgumentParser:
     verb(papers, "papers", "affiliations", cmd_affiliations, [common],
          "record each paper's first-author country from the snapshots already fetched (offline)")
     verb(papers, "papers", "retractions", cmd_retractions, [common],
-         "ask Europe PMC which papers with records are retracted (retractions.jsonl); run before a release")
+         "ask Europe PMC which extracted papers are retracted (retractions.jsonl); run before a release")
     verb(papers, "papers", "list", cmd_list, [common, snap_opt],
          "list papers in a snapshot with triage flags (T=gene in title/abstract, C=clinical keyword, "
          "P=PubTator gene+variant, S=PubTator search hit)")

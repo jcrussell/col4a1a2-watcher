@@ -263,6 +263,13 @@ def test_a_retracted_paper_leaves_the_release_and_says_so(world, tmp_path):
     assert lit["1"]["withdrawn"] == "retracted" and lit["1"]["n_records"] == 0 and lit["1"]["status"] == "extracted"
     assert lit["2"]["withdrawn"] == ""
     assert "checked against Europe PMC for 2 of the 2 papers read; 1 is retracted" in rel.selection()
+    schemas.write_document(st.curated_dir / "retractions_manifest.json", {
+        "requested": 2, "resolved": 2, "statuses": {"none": 1, "retracted": 1}, "appended": 0,
+        "network_requests": 1, "cache_hits": 0, "written_at": "2027-03-02T00:00:00+00:00"})
+    assert "checked against Europe PMC on 2027-03-02 for 2 of the 2" in publish.gather(st).selection(), \
+        "the note says when the check ran"
+    jsonl.append(st.curated_dir / "retractions.jsonl", _retraction("2", "concern"))
+    assert "1 carries a journal's expression of concern" in publish.gather(st).selection()
     flags = {e["record_key"]: e["review_flags"] for e in publish.gather(st, include_all=True).evidence}
     assert all("retracted" in flags[k] for k in keys)
     from col4a1a2.publish import funnel

@@ -894,8 +894,8 @@ class RetractionRow(Row):
     """A paper's retraction status as Europe PMC records it, for a paper with extraction records.
 
     Appended the first time a paper is checked and whenever its status changes
-    (`col4a1a2.withdrawn`), so a paper with a row was checked and the file in
-    order is the history. Europe PMC's words: its publication types and
+    (`col4a1a2.withdrawn`); a later miss never overwrites a status Europe PMC
+    gave. A paper with a row was checked, and the file in order is the history. Europe PMC's words: its publication types and
     comment-correction links, nothing of ours.
     """
 
@@ -908,17 +908,41 @@ class RetractionRow(Row):
     written_at: str
 
 
-class SuppressedPaper(Row):
-    pmid: str
-    reason: str = Field(description="Why the paper's records were taken out, e.g. an author's or a patient's "
-                                    "request, briefly; never a person's name")
+class RetractionsManifest(Row):
+    """What the last `papers retractions` run asked Europe PMC and what came back; each run rewrites it."""
+
+    requested: int = Field(description="Extracted papers asked about")
+    resolved: int = Field(description="Of those, how many Europe PMC returned a record for")
+    statuses: dict[str, int] = Field(description="Current status of the papers asked about, by status")
+    appended: int = Field(description="Rows this run appended to retractions.jsonl")
+    network_requests: int
+    cache_hits: int
     written_at: str
+
+
+# A hand-written date must still sort as a date: "data as of" is the newest stamp, compared as text.
+ISO_STAMP = r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$"
+
+
+class SuppressedPaper(Row):
+    pmid: str = Field(pattern=r"^\d+$")
+    reason: str = Field(min_length=1, description="Why the paper's records were taken out, e.g. an author's or a "
+                                                  "patient's request, briefly; never a person's name")
+    written_at: str = Field(pattern=ISO_STAMP, description="When, as an ISO date or timestamp (YYYY-MM-DD...)")
 
 
 class SuppressedDoc(Row):
     """Papers whose records the release leaves out on request: written by a person, read by `release build`."""
 
     papers: list[SuppressedPaper]
+
+    @model_validator(mode="after")
+    def _one_entry_per_paper(self):
+        seen = [p.pmid for p in self.papers]
+        dup = sorted({p for p in seen if seen.count(p) > 1})
+        if dup:
+            raise ValueError(f"a paper is listed more than once: {', '.join(dup)}")
+        return self
 
 
 class NormalizedRow(Row):
@@ -1355,6 +1379,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "clinvar.jsonl": ClinvarRow,
     "clinvar_manifest.json": ClinvarManifest,
     "retractions.jsonl": RetractionRow,
+    "retractions_manifest.json": RetractionsManifest,
     "suppressed.json": SuppressedDoc,
     "evidence.jsonl": EvidenceRow,
     "variants.jsonl": VariantRow,

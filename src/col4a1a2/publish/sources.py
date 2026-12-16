@@ -139,13 +139,12 @@ def page_body(clinvar_release: str = "", model: str = "") -> str:
     parts = [section("about-sources", "What the release draws on", lede, "")]
     from col4a1a2 import __repository__
 
-    ask = (f'<a href="{escape(__repository__)}/issues" rel="noopener">open an issue in the repository</a>'
-           if __repository__ else "contact the repository's maintainer")
+    ask = (f'To report an error, or to ask for a paper\'s records to be removed, <a href="{escape(__repository__)}'
+           '/issues" rel="noopener">open an issue in the repository</a>. ' if __repository__ else "")
     parts.append(section("removal", "Corrections and removal", (
         "<p>Records from a paper Europe PMC lists as retracted are left out of the release, and the Literature "
-        "table says so in <code>withdrawn</code>. To report an error, or to ask for a paper's records to be "
-        f"removed, {ask}. A paper is taken out whole: quotes are the paper's own published words and are never "
-        "edited.</p>"), ""))
+        f"table says so in <code>withdrawn</code>. {ask}A paper is taken out whole: quotes are the paper's own "
+        "published words and are never edited.</p>"), ""))
     for s in data_sources():
         main = f"<p>{escape(s.used_for)}</p><p>{_linked(s.terms)}</p>"
         if s.key == "clinvar" and clinvar_release:

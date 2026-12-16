@@ -4,15 +4,19 @@
       "additionalProperties": false,
       "properties": {
         "pmid": {
+          "pattern": "^\\d+$",
           "title": "Pmid",
           "type": "string"
         },
         "reason": {
           "description": "Why the paper's records were taken out, e.g. an author's or a patient's request, briefly; never a person's name",
+          "minLength": 1,
           "title": "Reason",
           "type": "string"
         },
         "written_at": {
+          "description": "When, as an ISO date or timestamp (YYYY-MM-DD...)",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?(Z|[+-]\\d{2}:\\d{2})?)?$",
           "title": "Written At",
           "type": "string"
         }

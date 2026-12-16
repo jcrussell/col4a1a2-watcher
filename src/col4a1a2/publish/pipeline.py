@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 from html import escape
 
+from col4a1a2 import withdrawn
 from col4a1a2.publish import geography
 from col4a1a2.publish.funnel import VERDICT_LABELS, plural
 
@@ -38,8 +39,8 @@ HELD_BACK = {
     "duplicate": "The reviewer judged it a repeat of another record in the same paper.",
     "person-rejected": ("A person read the paper and judged that this is not a carrier record, or repeats "
                         "another one."),
-    "retracted": "Europe PMC records the paper as retracted.",
-    "removed_on_request": "The paper's records were taken out on request.",
+    withdrawn.RETRACTED: "Europe PMC records the paper as retracted.",
+    withdrawn.SUPPRESSED_FLAG: "The paper's records were taken out on request.",
     "not reviewed": "No review has been run on it yet.",
     "dispute not grounded": ("The reviewer disputed it, but the sentence it quoted is not in the paper, so the "
                              "dispute is not believed and the record is not confirmed either."),
@@ -47,8 +48,8 @@ HELD_BACK = {
 # Each held-back reason's name as a reader sees it: the verdicts' labels, and the flags'.
 REASON_LABELS = {**VERDICT_LABELS, "figure-sourced": "Figure only",
                  "title_only": "Title only", "ungrounded-quote": "Quote not found", "duplicate": "Duplicate",
-                 "person-rejected": "Rejected by a person", "retracted": "Retracted",
-                 "removed_on_request": "Removed on request"}
+                 "person-rejected": "Rejected by a person", withdrawn.RETRACTED: "Retracted",
+                 withdrawn.SUPPRESSED_FLAG: "Removed on request"}
 
 
 def _pct(n: int, base: int) -> str:

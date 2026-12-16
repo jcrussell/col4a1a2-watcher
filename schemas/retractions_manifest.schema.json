@@ -1,0 +1,52 @@
+{
+  "additionalProperties": false,
+  "description": "The whole document retractions_manifest.json. What the last `papers retractions` run asked Europe PMC and what came back; each run rewrites it.",
+  "properties": {
+    "appended": {
+      "description": "Rows this run appended to retractions.jsonl",
+      "title": "Appended",
+      "type": "integer"
+    },
+    "cache_hits": {
+      "title": "Cache Hits",
+      "type": "integer"
+    },
+    "network_requests": {
+      "title": "Network Requests",
+      "type": "integer"
+    },
+    "requested": {
+      "description": "Extracted papers asked about",
+      "title": "Requested",
+      "type": "integer"
+    },
+    "resolved": {
+      "description": "Of those, how many Europe PMC returned a record for",
+      "title": "Resolved",
+      "type": "integer"
+    },
+    "statuses": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "description": "Current status of the papers asked about, by status",
+      "title": "Statuses",
+      "type": "object"
+    },
+    "written_at": {
+      "title": "Written At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "requested",
+    "resolved",
+    "statuses",
+    "appended",
+    "network_requests",
+    "cache_hits",
+    "written_at"
+  ],
+  "title": "RetractionsManifest",
+  "type": "object"
+}

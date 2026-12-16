@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from col4a1a2 import __repository__, __version__, jsonl, normalize, schemas
+from col4a1a2 import withdrawn as withdrawn_mod
 from col4a1a2.config import Settings
 from col4a1a2.extract import rows as rows_mod
 from col4a1a2.extract.challenge import record_key
@@ -86,13 +87,16 @@ class Release:
     model: str = ""
     # The model that triaged each title and abstract.
     triage_model: str = ""
-    # (records matching the model on every field, records judged whole) in the person's sample of published
-    # records (`labels.record_strata`); None with no sample.
-    agreement: tuple[int, int] | None = None
+    # (records matching the model on every field, records judged whole, the day the sample was drawn) in the
+    # person's sample of the records published that day (`labels.record_strata`); None with no sample.
+    agreement: tuple[int, int, str] | None = None
     # Papers whose records are left out, by PMID: retracted or removed_on_request (`col4a1a2.withdrawn`).
     withdrawn: dict[str, str] = field(default_factory=dict)
-    # Of the extracted papers, how many have a retraction status from Europe PMC.
+    # Of the extracted papers, how many have a retraction status from Europe PMC, how many of those carry an
+    # expression of concern, and the day of the last `papers retractions` run (its manifest).
     n_retraction_checked: int = 0
+    n_concern: int = 0
+    retractions_checked_on: str = ""
 
     def selection(self) -> str:
         if self.include_all:
@@ -108,13 +112,18 @@ class Release:
     def withdrawn_note(self) -> str:
         """Which papers' records are left out whatever their review, and how far retractions were checked."""
         extracted = len(self.reads)
-        n_ret = sum(1 for w in self.withdrawn.values() if w == "retracted")
-        n_req = sum(1 for w in self.withdrawn.values() if w == "removed_on_request")
-        checked = (f" Retraction status was checked against Europe PMC for {self.n_retraction_checked:,} of the "
-                   f"{extracted:,} papers read" if self.n_retraction_checked else
+        n_ret = sum(1 for w in self.withdrawn.values() if w == withdrawn_mod.RETRACTED)
+        n_req = sum(1 for w in self.withdrawn.values() if w == withdrawn_mod.SUPPRESSED_FLAG)
+        on = f" on {self.retractions_checked_on}" if self.retractions_checked_on else ""
+        checked = (f" Retraction status was checked against Europe PMC{on} for {self.n_retraction_checked:,} of "
+                   f"the {extracted:,} papers read" if self.n_retraction_checked else
                    " Retraction status has not been checked against Europe PMC")
+        concern = (f" {self.n_concern:,} {'carries' if self.n_concern == 1 else 'carry'} a journal's expression of "
+                   f"concern, which is recorded and does not hold {'its' if self.n_concern == 1 else 'their'} "
+                   "records back." if self.n_concern else "")
         return (checked + (f"; {n_ret:,} {'is' if n_ret == 1 else 'are'} retracted, and none of "
                            f"{'its' if n_ret == 1 else 'their'} records is released" if n_ret else "") + "."
+                + concern
                 + (f" {n_req:,} {'paper was' if n_req == 1 else 'papers were'} removed on request." if n_req else ""))
 
     def unkeyed(self) -> int:
@@ -149,10 +158,10 @@ class Release:
                    if n else "No person has yet read these records against their papers")
         agreed = ""
         if n and self.agreement and self.agreement[1]:
-            k, of_judged = self.agreement
-            agreed = (f". Of {of_judged} records drawn at random from the published set and judged in full, "
-                      f"{k} matched what the developer read on every field. Agreement with a non-specialist "
-                      "reader is not accuracy, which")
+            k, of_judged, drawn = self.agreement
+            agreed = (f". Of {of_judged} {'record' if of_judged == 1 else 'records'} drawn at random on {drawn} "
+                      f"from the records published that day and judged in full, {k} matched what the developer "
+                      "read on every field. Agreement with a non-specialist reader is not accuracy, which")
             checked += agreed
         tail = " has not been measured" if agreed else "; accuracy has not been measured"
         return (f"Machine-extracted from published papers by a large language model (Anthropic's "
@@ -190,8 +199,6 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
 
     countries = AffiliationLog(st.affiliations).current()
     judgments = _judgments(st)
-    from col4a1a2 import withdrawn as withdrawn_mod
-
     retraction_rows = jsonl.read_tolerant(st.curated_dir / withdrawn_mod.RETRACTIONS, what="retractions")
     withdrawn = withdrawn_mod.withdrawn(st.curated_dir, retraction_rows)
 
@@ -273,14 +280,17 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
         + [c.get("written_at", "") for c in challenges.values()] + [a["written_at"] for a in answers.values()] \
         + [r["written_at"] for r in countries.values()] + [r["written_at"] for r in clinvar_rows] \
         + [r["written_at"] for r in retraction_rows] \
-        + [p["written_at"] for p in withdrawn_mod.suppressed(st.curated_dir)]
+        + [p["written_at"] for p in withdrawn_mod.suppressed(st.curated_dir)] \
+        + [m["written_at"] for m in [withdrawn_mod.manifest(st.curated_dir)] if m]
+    statuses = withdrawn_mod.fold(retraction_rows)
     rel = Release(evidence=evidence, variants=variants_mod.roll_up(evidence), literature=literature,
                   data_as_of=max(stamps, default="")[:10], include_all=include_all, n_extracted=n_extracted,
                   n_spot_checked=sum(judgments.get(e["record_key"]) == "ok" for e in evidence), verdicts=verdicts,
                   reviews=reviews, reads=reads, model=st.extract_model, triage_model=st.triage_model,
                   agreement=_agreement(st), withdrawn=withdrawn,
-                  n_retraction_checked=sum(1 for p, r in withdrawn_mod.fold(retraction_rows).items()
-                                           if p in extracted and r["status"] != "unresolved"))
+                  n_retraction_checked=sum(1 for p, r in statuses.items() if p in extracted and r["status"] != "unresolved"),
+                  n_concern=sum(1 for p, r in statuses.items() if p in extracted and r["status"] == "concern"),
+                  retractions_checked_on=((withdrawn_mod.manifest(st.curated_dir) or {}).get("written_at") or "")[:10])
     from col4a1a2 import clinvar
 
     rel.clinvar_release = clinvar.annotate(rel.variants, clinvar_rows)
@@ -290,7 +300,7 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
     return rel
 
 
-def _agreement(st: Settings) -> tuple[int, int] | None:
+def _agreement(st: Settings) -> tuple[int, int, str] | None:
     """The published stratum's records matching the person on every field, of those judged whole; None with no
     sample. One rule with `col4a1a2-dev labels score` (`labels.record_strata`)."""
     from col4a1a2 import labels
@@ -298,7 +308,7 @@ def _agreement(st: Settings) -> tuple[int, int] | None:
     if not (st.labels_dir / labels.SAMPLE).exists():
         return None
     pub = labels.record_strata(st)[0]["published"]
-    return pub["all_fields_correct"], pub["judged_whole"]
+    return pub["all_fields_correct"], pub["judged_whole"], labels.load_sample(st)["written_at"][:10]
 
 
 def _blank_strings(row: dict, model) -> dict:

@@ -510,9 +510,11 @@ def test_the_notice_states_the_agreement_score_derives(world, tmp_path):
     labels.import_labels(st, _file(tmp_path, [_record(keys[0]), _record(keys[1], n_probands=1)]))
     pub = labels.score(st)["records"]["published"]
     rel = publish.gather(st)
-    assert rel.agreement == (pub["all_fields_correct"], pub["judged_whole"]) == (1, 2)
+    drawn = labels.load_sample(st)["written_at"][:10]
+    assert rel.agreement == (pub["all_fields_correct"], pub["judged_whole"], drawn) and rel.agreement[:2] == (1, 2)
     notice = rel.notice()
-    assert "Of 2 records drawn at random from the published set and judged in full, 1 matched" in notice
+    assert (f"Of 2 records drawn at random on {drawn} from the records published that day and judged in full, "
+            "1 matched") in notice, "the figure names the set it describes, which is not today's release"
     assert "is not accuracy, which has not been measured. For research use only; not clinical advice." in notice
 
 

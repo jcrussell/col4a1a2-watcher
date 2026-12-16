@@ -134,6 +134,11 @@
     "model": "RetractionRow",
     "schema": "schemas/retractions.schema.json"
   },
+  "retractions_manifest.json": {
+    "format": "json",
+    "model": "RetractionsManifest",
+    "schema": "schemas/retractions_manifest.schema.json"
+  },
   "review.jsonl": {
     "format": "jsonl",
     "model": "ReviewRow",

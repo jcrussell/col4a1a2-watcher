@@ -1,0 +1,12 @@
+{
+  "requested": 713,
+  "resolved": 707,
+  "statuses": {
+    "none": 707,
+    "unresolved": 6
+  },
+  "appended": 0,
+  "network_requests": 0,
+  "cache_hits": 15,
+  "written_at": "2026-12-16T05:49:33.236796+00:00"
+}

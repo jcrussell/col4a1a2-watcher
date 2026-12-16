@@ -131,7 +131,7 @@ def search(
 
 
 def lookup_pmids(client: PoliteClient, pmids: list[str], *, chunk: int = 50,
-                 min_resolution: float = MIN_RESOLUTION) -> dict[str, PaperMeta]:
+                 min_resolution: float = MIN_RESOLUTION, ttl: float | None = 7 * 86400) -> dict[str, PaperMeta]:
     """Europe PMC metadata for a list of PMIDs, keyed by PMID.
 
     **`EXT_ID`, never `PMID`.** Europe PMC does not index a `PMID` field, so a
@@ -150,7 +150,7 @@ def lookup_pmids(client: PoliteClient, pmids: list[str], *, chunk: int = 50,
         batch = pmids[i : i + chunk]
         query = " OR ".join(f"EXT_ID:{p}" for p in batch)
         found = 0
-        for m in search(client, query, page_size=100):
+        for m in search(client, query, page_size=100, ttl=ttl):
             if not m.pmid:
                 continue  # a PMC-keyed duplicate of a record we want by PMID
             out.setdefault(m.pmid, m)
