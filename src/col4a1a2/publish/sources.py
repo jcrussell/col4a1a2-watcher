@@ -143,8 +143,10 @@ def page_body(clinvar_release: str = "", model: str = "") -> str:
            '/issues" rel="noopener">open an issue in the repository</a>. ' if __repository__ else "")
     parts.append(section("removal", "Corrections and removal", (
         "<p>Records from a paper Europe PMC lists as retracted are left out of the release, and the Literature "
-        f"table says so in <code>withdrawn</code>. {ask}A paper is taken out whole: quotes are the paper's own "
-        "published words and are never edited.</p>"), ""))
+        f"table says so in <code>withdrawn</code>. {ask}A paper removed on request loses all its records, and "
+        "with them its quotes and its share of every count; quotes are the paper's own published words and are "
+        "never edited. The paper stays listed in the Literature table, marked in <code>withdrawn</code>, so the "
+        "count of papers considered still adds up.</p>"), ""))
     for s in data_sources():
         main = f"<p>{escape(s.used_for)}</p><p>{_linked(s.terms)}</p>"
         if s.key == "clinvar" and clinvar_release:

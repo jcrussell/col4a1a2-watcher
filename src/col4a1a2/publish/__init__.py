@@ -538,7 +538,7 @@ def pipeline_page(rel: Release) -> str:
 
 def site(rel: Release) -> str:
     """The Data page: the three tables."""
-    keep = ("pmid", "title", "journal", "first_pub_date", "status", "gate_reason", "n_records")
+    keep = ("pmid", "title", "journal", "first_pub_date", "status", "gate_reason", "n_records", "withdrawn")
     payload = {
         "include_all": rel.include_all, "n_extracted": rel.n_extracted, "verdicts": rel.verdicts,
         "evidence": rel.evidence,

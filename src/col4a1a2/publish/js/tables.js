@@ -374,7 +374,8 @@
       el("td", {class: "nowrap", text: r.first_pub_date}),
       el("td", null, [pubmed(r.pmid, r.title || r.pmid), r.gate_reason ? el("div", {class: "count", text: r.gate_reason}) : null]),
       el("td", {class: "hide-sm", text: r.journal}),
-      el("td", {text: STATUS[r.status] || r.status.replace("dropped:", "dropped: ").replace(/_/g, " "), title: D.statuses[r.status]}),
+      el("td", {text: (STATUS[r.status] || r.status.replace("dropped:", "dropped: ").replace(/_/g, " ")) + (r.withdrawn ? "; " + r.withdrawn.replace(/_/g, " ") : ""),
+                title: D.statuses[r.status] + (r.withdrawn ? " " + C.literature.withdrawn : "")}),
       el("td", {class: "num hide-sm", text: String(r.n_records), title: "Records from this paper in this release"})
     ]));
   }

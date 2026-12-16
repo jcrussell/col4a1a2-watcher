@@ -289,6 +289,25 @@ def test_a_paper_removed_on_request_leaves_the_release(world):
     assert "1 paper was removed on request." in rel.selection()
 
 
+def test_a_withdrawn_paper_is_marked_on_the_page_and_never_an_example(world, tmp_path):
+    st, _ = world
+    led = Ledger(st.curated_dir / "ledger.jsonl")
+    for pmid, date in (("7", "2026-09-01"), ("8", "2026-08-01")):
+        led.record_candidate(pmid=pmid, doi=None, title=f"Paper {pmid}", journal="J", first_pub_date=date,
+                             is_open_access=True, has_pmcid=True, found_by={"pubtator"})
+        led.record_triage(pmid, {"keep": False, "llm_keep": False, "llm_reason": "no",
+                                 "pubtator_gene_linked_variant": False})
+    assert next(e for e in publish.gather(st).funnel["examples"] if e["branch"] == "not_relevant")["pmid"] == "7"
+    schemas.write_document(st.curated_dir / "suppressed.json", {"papers": [
+        {"pmid": "7", "reason": "an author's request", "written_at": "2027-04-01T00:00:00+00:00"}]})
+    rel = publish.gather(st)
+    assert next(e for e in rel.funnel["examples"] if e["branch"] == "not_relevant")["pmid"] == "8", \
+        "a paper removed on request is not shown as the pipeline's example"
+    publish.write(rel, tmp_path / "s")
+    html = (tmp_path / "s" / "data.html").read_text()
+    assert '"withdrawn":"removed_on_request"' in html, "the Literature table carries withdrawn, as the Sources page says"
+
+
 def test_a_protein_only_clinvar_match_is_marked_on_the_page(world, tmp_path):
     st, _ = world
     publish.write(publish.gather(st), tmp_path / "s")

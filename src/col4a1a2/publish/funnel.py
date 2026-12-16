@@ -264,14 +264,18 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
     ]
 
     examples = []
-    pool = {"not_relevant": not_relevant, **{b: [i for i in kept if branch[i] == b] for b in TRIAGE_BRANCHES},
-            "earlier_rule": [i for i in candidates if branch[i] == "earlier_rule"]}
+    # A paper retracted or removed on request is never held up as an example of the pipeline at work.
+    def shown(idents: list[str]) -> list[str]:
+        return [i for i in idents if fold[i].get("pmid") not in rel.withdrawn]
+
+    pool = {"not_relevant": shown(not_relevant), **{b: shown([i for i in kept if branch[i] == b]) for b in TRIAGE_BRANCHES},
+            "earlier_rule": shown([i for i in candidates if branch[i] == "earlier_rule"])}
     for b in ("not_relevant", "model", "keyword", "clinvar", "pubtator_snippet", "pubtator_linked_variant",
               "body_scan", "earlier_rule"):
         if pool.get(b):
             pick = _newest(pool[b], fold, prefer={i for i in pool[b] if fold[i].get("pmid") in published})[0]
             examples.append(_example(pick, fold[pick], b, outcome(pick), quote=b != "keyword"))
-    set_aside = [i for i in candidates if fold[i].get("dropped_at")]
+    set_aside = shown([i for i in candidates if fold[i].get("dropped_at")])
     if set_aside:
         pick = _newest(set_aside, fold)[0]
         examples.append(_example(pick, fold[pick], f"dropped:{fold[pick]['dropped_at']}", outcome(pick), quote=False))
