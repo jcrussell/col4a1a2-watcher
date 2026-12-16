@@ -155,7 +155,7 @@ def _run(tmp_path, monkeypatch, lines, release="2026-12-08"):
     monkeypatch.setattr(src, "MIN_ROWS_READ", 2)
     monkeypatch.setattr(src, "MIN_ROWS_PER_GENE", 1)
     monkeypatch.setattr(cli, "make_client", lambda _st: None)
-    return st, cli.cmd_clinvar(argparse.Namespace(settings=st)), bulk / "clinvar_manifest.json"
+    return st, cli.cmd_clinvar(argparse.Namespace(settings=st, release=None)), bulk / "clinvar_manifest.json"
 
 
 def test_a_gene_missing_from_the_file_stops_the_import(tmp_path, monkeypatch):
@@ -191,3 +191,51 @@ def test_a_run_killed_part_way_through_its_appends_is_finished_by_the_next(tmp_p
     st, rc, manifest = _run(tmp_path, monkeypatch, lines)
     assert rc == 0 and len(st.clinvar.read_text().splitlines()) == 2, "the missing row is appended"
     assert json.loads(manifest.read_text())["appended"] == first["appended"], "counts against the release before"
+
+
+def test_an_antisense_transcript_or_unnamed_locus_beside_a_gene_is_not_a_second_gene(tmp_path):
+    p = _file(tmp_path, [
+        _line("6", "NM_001846.4(COL4A2):c.4099dup (p.Arg1367fs)", gene="COL4A2;COL4A2-AS1"),
+        _line("7", "NM_001846.4(COL4A2):c.1702C>T (p.Arg568Cys)", gene="COL4A2-AS1;COL4A2"),
+        _line("8", "NM_001846.4(COL4A2):c.4795G>A (p.Gly1599Arg)", gene="COL4A2;COL4A2-AS2"),
+        _line("9", "NM_001845.6(COL4A1):c.1A>G (p.Met1Val)", gene="COL4A1;LOC126861856"),
+        _line("10", "NR_000000.1(COL4A2-AS1):n.5A>G", gene="COL4A2-AS1"),
+        _line("11", "GRCh38/hg38 13q34(chr13:110000000-110500000)x1", gene="COL4A1;COL4A2-AS1;COL4A2"),
+        _line("12", "GRCh38/hg38 13q34(chr13:109000000-110500000)x1", gene="IRS2;COL4A1"),
+    ])
+    rows, _ = src.gene_rows(p, ("COL4A1", "COL4A2"), "2026-12-09")
+    assert [(r["variation_id"], r["gene"]) for r in rows] == [
+        ("6", "COL4A2"), ("7", "COL4A2"), ("8", "COL4A2"), ("9", "COL4A1")], \
+        "one gene beside an overlapping element is that gene's; two genes, or none of ours, is neither"
+
+
+def test_a_variation_with_two_grch38_rows_is_said_so(tmp_path, caplog):
+    p = _file(tmp_path, [_line("2", "NM_001845.6(COL4A1):c.2263G>A (p.Gly755Arg)", sig="Pathogenic"),
+                         _line("2", "NM_001845.6(COL4A1):c.2263G>A (p.Gly755Arg)", sig="Likely pathogenic")])
+    rows, _ = src.gene_rows(p, ("COL4A1",), "2026-12-09")
+    assert len(rows) == 1 and "more than one GRCh38 row" in caplog.text
+
+
+def test_a_release_on_disk_is_read_again_without_the_network(tmp_path, monkeypatch):
+    import argparse
+
+    from conftest import make_settings
+
+    from col4a1a2 import cli
+
+    st = make_settings(tmp_path)
+    bulk = st.clinvar_bulk_dir / "2026-12-09"
+    bulk.mkdir(parents=True)
+    _file(bulk, [_line("2", "NM_001845.6(COL4A1):c.2263G>A (p.Gly755Arg)"),
+                 _line("6", "NM_001846.4(COL4A2):c.4099dup (p.Arg1367fs)", gene="COL4A2;COL4A2-AS1")])
+
+    def no_network(*_a, **_k):
+        raise AssertionError("--release must not ask NCBI")
+
+    monkeypatch.setattr(src, "fetch_variant_summary", no_network)
+    monkeypatch.setattr(cli, "make_client", no_network)
+    monkeypatch.setattr(src, "MIN_ROWS_READ", 2)
+    monkeypatch.setattr(src, "MIN_ROWS_PER_GENE", 1)
+    assert cli.cmd_clinvar(argparse.Namespace(settings=st, release="2026-12-09")) == 0
+    assert len(st.clinvar.read_text().splitlines()) == 2
+    assert cli.cmd_clinvar(argparse.Namespace(settings=st, release="2026-12-01")) == 1, "no such release on disk"

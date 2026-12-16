@@ -1215,8 +1215,14 @@ def cmd_clinvar(a: argparse.Namespace) -> int:
     from col4a1a2.sources import clinvar as src
 
     st: Settings = a.settings
-    client = make_client(st)
-    path, release, fetched = src.fetch_variant_summary(client, st.clinvar_bulk_dir)
+    if a.release:
+        # A release already on disk, read again without asking NCBI: after a change to how the file is read.
+        path, release, fetched = st.clinvar_bulk_dir / a.release / "variant_summary.txt.gz", a.release, False
+        if not path.is_file():
+            log.error("no ClinVar file for release %s at %s", a.release, path)
+            return 1
+    else:
+        path, release, fetched = src.fetch_variant_summary(make_client(st), st.clinvar_bulk_dir)
     old = jsonl.read(st.clinvar) if st.clinvar.exists() else []
     newest = max((r["clinvar_release"] for r in old), default="")
     if newest > release:
@@ -1486,8 +1492,10 @@ def build_parser() -> argparse.ArgumentParser:
                          "the new answer is appended and wins")
 
     clinvar = group("clinvar", "ClinVar's own classifications of our genes' variants (clinvar.jsonl)")
-    verb(clinvar, "clinvar", "fetch", cmd_clinvar, [common],
-         "fetch ClinVar's weekly bulk file and append what changed for COL4A1 and COL4A2")
+    cf = verb(clinvar, "clinvar", "fetch", cmd_clinvar, [common],
+              "fetch ClinVar's weekly bulk file and append what changed for COL4A1 and COL4A2")
+    cf.add_argument("--release", help="read again the file of this release (YYYY-MM-DD) already on disk, "
+                                      "without the network")
 
     release = group("release", "the public tables and site")
     pb = verb(release, "release", "build", cmd_publish, [common],

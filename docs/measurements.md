@@ -1183,3 +1183,11 @@ Everything else that reads those columns already handled an empty count: the pro
 To stop a fourth bug of this kind, aggregation now has one home: `rows.settled` and `rows.gaps`, which `_range`, `_left_out` and `_papers` call. `tests/test_variants.py::test_no_aggregate_reads_an_empty_count_as_zero` empties each such column in turn, as unsettled and as not stated, for clinical and screen records. It requires every int aggregate of a variant row to keep its value, become empty, or raise a paired left-out counter. A new aggregate fails the test until it is classified. Run against the old `_papers`, the test fails.
 
 No tracked log was rewritten. Machine-checked; no record was re-read by a person. For research use; not clinical advice.
+
+## ClinVar rows filed with an overlapping element (2026-12-16)
+
+`clinvar fetch` kept a row only if its GeneSymbol was exactly COL4A1 or COL4A2. That was meant to drop rows naming both genes, but it also dropped ordinary variants that ClinVar files with an antisense transcript or unnamed locus listed beside the gene. In the 2026-12-09 file there were 31 GRCh38 rows of that kind: `COL4A2;COL4A2-AS1` (18), `COL4A2;COL4A2-AS2` (11), `COL4A2-AS1;COL4A2` (1) and `COL4A1;LOC126861856` (1), among them a Likely pathogenic COL4A2 c.4099dup. A row is now its gene's when, setting such elements aside, it names exactly one of our genes (`sources.clinvar.gene_of`). A row naming two genes still counts for neither.
+
+`clinvar fetch --release 2026-12-09` re-read the file already on disk, without the network, and appended the 31 rows. Two released variants gained a ClinVar record, NP_001837.2:p.Thr1313ArgfsTer38 (Likely benign) and NP_001837.2:p.Gly1329Arg (Uncertain significance). The variants table now has 225 of 348 matched and 123 with none, up from 223 and down from 125. If a later file had added such an element to a variant already on file, the old filter would also have recorded the variant as having left ClinVar.
+
+A VariationID with more than one GRCh38 row is now logged; the 2026-12-09 file has none. Machine-checked; no record was re-read by a person. For research use; not clinical advice.

@@ -11,7 +11,7 @@ from col4a1a2.sources.ncbi import EUTILS
 
 log = logging.getLogger("col4a1a2")
 
-# ClinVar is revised monthly, so a month-old answer is as good as a new one.
+# ClinVar's citations change slowly, so a month-old answer is as good as a new one.
 TTL_S = 30 * 86400
 # Record ids per elink request. Joined with commas they return one link set for
 # the union, which is all discovery needs, and keep the URL short.
@@ -54,7 +54,7 @@ def cited_pmids(client: PoliteClient, terms: list[str] | tuple[str, ...], email:
 
 # ---------------------------------------------------------------- bulk classifications
 #
-# The monthly bulk file, not per-variant queries (docs/sources.md). One file of
+# The weekly bulk file, not per-variant queries (docs/sources.md). One file of
 # every ClinVar variant, about 450 MB compressed; the rows for our genes are a
 # few thousand. Public domain, as NCBI's databases are.
 
@@ -80,6 +80,10 @@ STARS = {
     "criteria provided, single submitter": 1,
 }
 
+# Symbols ClinVar lists beside a gene for an element overlapping it, not a second gene: an antisense
+# transcript (COL4A2-AS1) or an unnamed locus (LOC126861856). A variant of COL4A2 inside COL4A2-AS2 is
+# filed "COL4A2;COL4A2-AS2", and is a variant of COL4A2.
+_OVERLAPPING = re.compile(r"-AS\d*$|^LOC\d+$")
 _NAME_C = re.compile(r"^(N[MR]_\d+(?:\.\d+)?)\([^)]*\):(c\.[^ ]+)")
 _NAME_P = re.compile(r"\((p\.[^)]+)\)\s*$")
 
@@ -126,17 +130,27 @@ def fetch_variant_summary(client: PoliteClient, root: Path) -> tuple[Path, str, 
     return dest, release, True
 
 
+def gene_of(symbols: str, genes: tuple[str, ...]) -> str | None:
+    """The one gene of `genes` a GeneSymbol cell names, setting aside overlapping elements (`_OVERLAPPING`);
+    None if it names none of them, or more than one gene."""
+    names = [s for s in symbols.split(";") if s and not _OVERLAPPING.search(s)]
+    return names[0] if len(names) == 1 and names[0] in genes else None
+
+
 def gene_rows(path: Path, genes: tuple[str, ...], release: str) -> tuple[list[dict], int]:
     """ClinVar's GRCh38 rows for `genes`, one per variation, and the rows read.
 
     A row naming several genes ("COL4A1;COL4A2", or a deletion spanning both)
-    is kept for neither: it describes a region, not a variant of one gene.
-    Columns are found by header name, since NCBI adds columns over time.
+    is kept for neither: it describes a region, not a variant of one gene. An
+    antisense transcript or unnamed locus listed beside one gene is not a
+    second gene (`gene_of`). Columns are found by header name, since NCBI adds
+    columns over time.
     """
     import csv
     import gzip
 
     out: dict[str, dict] = {}
+    repeated: set[str] = set()
     n = 0
     with gzip.open(path, "rt", encoding="utf-8", newline="") as f:
         reader = csv.reader(f, delimiter="\t")
@@ -150,16 +164,18 @@ def gene_rows(path: Path, genes: tuple[str, ...], release: str) -> tuple[list[di
             raise RuntimeError(f"ClinVar variant_summary lacks columns {missing}; the format has changed")
         for row in reader:
             n += 1
-            if row[col["Assembly"]] != "GRCh38" or row[col["GeneSymbol"]] not in genes:
+            if row[col["Assembly"]] != "GRCh38" or not (gene := gene_of(row[col["GeneSymbol"]], genes)):
                 continue
             name = row[col["Name"]]
             mc, mp = _NAME_C.match(name), _NAME_P.search(name)
             review = row[col["ReviewStatus"]]
             pos, ref, alt = (row[col[h]] for h in ("PositionVCF", "ReferenceAlleleVCF", "AlternateAlleleVCF"))
             vid = row[col["VariationID"]]
+            if vid in out:
+                repeated.add(vid)
             out[vid] = {
                 "clinvar_release": release, "variation_id": vid, "allele_id": row[col["AlleleID"]],
-                "gene": row[col["GeneSymbol"]], "name": name, "variant_type": row[col["Type"]],
+                "gene": gene, "name": name, "variant_type": row[col["Type"]],
                 "classification": row[col["ClinicalSignificance"]], "review_status": review,
                 "stars": STARS.get(review, 0),
                 "n_submitters": int(row[col["NumberSubmitters"]] or 0),
@@ -170,4 +186,8 @@ def gene_rows(path: Path, genes: tuple[str, ...], release: str) -> tuple[list[di
                 "hgvs_p": mp.group(1) if mp else "",
                 "present": True,
             }
+    if repeated:
+        # One GRCh38 row per variation is the file's shape; the last row read is kept, and said so.
+        log.warning("ClinVar %s: %d variations have more than one GRCh38 row, the last kept: %s",
+                    release, len(repeated), ", ".join(sorted(repeated, key=int)[:10]))
     return [out[k] for k in sorted(out, key=int)], n

@@ -14,7 +14,7 @@ __pycache__/
 # paid for, and the ledger is the denominator.
 data/raw/
 data/cache/
-# ClinVar's monthly bulk file: public domain, but 450 MB a release and re-fetchable.
+# ClinVar's weekly bulk file: public domain, but 450 MB a release and re-fetchable.
 data/clinvar/
 
 # Raw Claude responses. Paid for, so never evicted, but not tracked: thinking
