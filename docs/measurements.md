@@ -1164,3 +1164,22 @@ The release-readiness review found 38 variants whose proband and family ranges w
 Those ranges are now empty. On the Data page an empty range shows "No clinical paper reports this variant" where nothing was left out. Screen counts, pills and every other range are unchanged, and no tracked log was rewritten.
 
 Machine-checked; no record was re-read by a person. For research use; not clinical advice.
+
+## Audit: empty counts read as 0 or as "none" (2026-12-16)
+
+The pre-release review of v0.3.0..HEAD found that an unsettled inheritance counted as "no case" in the variants table. It was the third bug of this kind in a week, after `n_papers_uncounted` (2026-12-15) and "no clinical paper is 0–0" (2026-12-15), so every reader of a column the release can publish empty was audited: `n_probands`, `n_total_carriers`, `n_families`, `n_tested` and the four `inh_*` (`rows.UNSETTLED_COLUMNS`, `rows.not_stated`), across `publish/` (Python, JS, templates), `labels.py`, `status.py`, `dev/survey.py` and `extract/`.
+
+Two bugs were found:
+
+| Where | What it did | Effect on the data |
+|---|---|---|
+| `publish/variants._papers` | Counted papers with a case of each kind by truth, so an empty inheritance read as "none" | 28 variants have a paper whose inheritance the review could not settle. 24 of them showed 0 de novo and 0 inherited papers, as if none were reported. Those columns now leave such papers out, a new `n_papers_unsettled_inheritance` counts them, and the Data page shows "≥" |
+| `labels.compare` (the notice's agreement figure) | Scored the extractor's raw counts, including counts the release publishes empty | 10 `n_families` the release publishes as not stated were scored as the extractor's 0, and one was counted as a disagreement. Each record is now read as the release publishes it (`rows.withhold`, shared with `release build`). A field published empty claims nothing, so it is left out (`field_withheld`) and the record is judged on the fields it does claim. The figure goes from 27 to 28 of 41 |
+
+The notice also said the sample was drawn "from the records published that day" without saying what that leaves out. On 2026-12-04 only complete records were published. 1 of today's 149 partial records is among the 41 judged (it was complete then), and the notice now states that count, from the data.
+
+Everything else that reads those columns already handled an empty count: the proband and family ranges, the screen split, the variant pill, `screened_carriers`, the map, the evidence table's cells and sort, and the CSV export. Funnel, pipeline, status and geography count records, never count fields. `derive.py` reads raw extraction values, which are never empty apart from `n_total_carriers`, and it guards that one.
+
+To stop a fourth bug of this kind, aggregation now has one home: `rows.settled` and `rows.gaps`, which `_range`, `_left_out` and `_papers` call. `tests/test_variants.py::test_no_aggregate_reads_an_empty_count_as_zero` empties each such column in turn, as unsettled and as not stated, for clinical and screen records. It requires every int aggregate of a variant row to keep its value, become empty, or raise a paired left-out counter. A new aggregate fails the test until it is classified. Run against the old `_papers`, the test fails.
+
+No tracked log was rewritten. Machine-checked; no record was re-read by a person. For research use; not clinical advice.

@@ -193,6 +193,9 @@
           : absent ? "No paper's count could be settled or is stated" : "No paper's count could be settled"});
       return el("td", {class: cls, text: (unsettled || absent ? "≥ " : "") + span(lo, hi), title: rangeHint(lo, hi, one, many) + left(unsettled, absent, many)});
     }
+    // A paper whose inheritance could not be settled is in neither count: "at least".
+    var atLeast = r.n_papers_unsettled_inheritance ? "≥ " : "";
+    var inhLeft = r.n_papers_unsettled_inheritance ? "; left out: " + plural(r.n_papers_unsettled_inheritance, "paper's inheritance", "papers' inheritance") + " could not be settled" : "";
     var screenLeft = r.n_screens_uncounted ? "; " + plural(r.n_screens_uncounted, "screen's count", "screens' counts") + " could not be settled and " + (r.n_screens_uncounted === 1 ? "is" : "are") + " left out" : "";
     var tr = el("tr", {class: "rec"}, [
       el("td", {class: "gene", text: r.gene}),
@@ -209,9 +212,9 @@
         ? el("td", {class: "num hide-sm unsettled", text: "—", title: "Screens report this variant, but no screen's count could be settled"})
         : el("td", {class: "num hide-sm", text: (r.screened_carriers && r.n_screens_uncounted ? "≥ " : "") + (r.screened_carriers ? String(r.screened_carriers) : "—"),
                     title: r.screened_carriers ? C.variants.screened_carriers + screenLeft : "None from population screens"}),
-      el("td", {class: "num hide-sm", text: String(dn) + (r.papers_de_novo_assumed ? " (" + r.papers_de_novo_assumed + ")" : ""),
-                title: plural(r.papers_de_novo_confirmed, "paper", "papers") + " confirmed de novo, " + r.papers_de_novo_assumed + " assumed"}),
-      el("td", {class: "num hide-sm", text: String(r.papers_inherited), title: plural(r.papers_inherited, "paper reports", "papers report") + " an inherited case"}),
+      el("td", {class: "num hide-sm", text: atLeast + String(dn) + (r.papers_de_novo_assumed ? " (" + r.papers_de_novo_assumed + ")" : ""),
+                title: plural(r.papers_de_novo_confirmed, "paper", "papers") + " confirmed de novo, " + r.papers_de_novo_assumed + " assumed" + inhLeft}),
+      el("td", {class: "num hide-sm", text: atLeast + String(r.papers_inherited), title: plural(r.papers_inherited, "paper reports", "papers report") + " an inherited case" + inhLeft}),
       el("td", {class: "hide-sm"}, chips(systems(r.phenotype_systems), G.phenotype_systems, pick("variants"))),
       el("td", {class: "hide-sm", text: r.first_year === r.last_year ? r.first_year : r.first_year + "–" + r.last_year}),
       clinvarCell(r)

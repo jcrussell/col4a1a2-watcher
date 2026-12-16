@@ -51,8 +51,9 @@ def _print_score(res: dict) -> None:
               f"{r['interval_95'][1]:.0%}); {r['unresolvable']} unresolvable; "
               f"{r['with_abstentions']} with an abstained answer, left out of that rate")
         for fld, n in r["field_correct"].items():
-            ab = r["field_abstained"].get(fld, 0)
-            print(f"    {fld}: {n} right" + (f", {ab} abstained" if ab else ""))
+            ab, wh = r["field_abstained"].get(fld, 0), r["field_withheld"].get(fld, 0)
+            print(f"    {fld}: {n} right" + (f", {ab} abstained" if ab else "")
+                  + (f", {wh} published empty and not scored" if wh else ""))
         print(f"    judgments: {r['judgments']}")
     rc = res["recall"]
     p = "n/a" if rc["recall"] is None else f"{rc['recall']:.1%}"

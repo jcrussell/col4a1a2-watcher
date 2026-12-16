@@ -120,7 +120,7 @@ def _range(records: list[dict], field: str) -> tuple[int | None, int | None]:
     reviews or a possible screen), the range is (None, None), published empty:
     no clinical paper counted anyone, which is not a count of 0.
     """
-    settled = [r for r in records if r[field] is not None]
+    settled = rows_mod.settled(records, field)
     if not settled:
         return None, None
     per_paper: dict[str, int] = defaultdict(int)
@@ -165,9 +165,8 @@ def _left_out(records: list[dict], field: str, unknown: list[dict]) -> tuple[int
     screen (`_screen_unknown`). Not stated: the paper does not give the count
     (`rows.not_stated`). A paper with records of both kinds counts in both.
     """
-    gaps = [(r["pmid"], rows_mod.count_gap(r, field)) for r in records]
-    unsettled = {p for p, g in gaps if g == "unsettled"} | {r["pmid"] for r in unknown}
-    return len(unsettled), len({p for p, g in gaps if g == "not_stated"})
+    unsettled, absent = rows_mod.gaps(records, field)
+    return len(unsettled | {r["pmid"] for r in unknown}), len(absent)
 
 
 def completeness(recs: list[dict]) -> str:
@@ -184,13 +183,23 @@ def completeness(recs: list[dict]) -> str:
     primary = [r for r in recs if r["paper_type"] != "review"]
     if all(r.get("completeness") == "complete" for r in recs):
         return "complete"
-    if primary and not any(r["n_probands"] is not None for r in primary):
+    if primary and not rows_mod.settled(primary, "n_probands"):
         return "variant_only"
     return "partial"
 
 
+# The inheritance columns are emptied together (`rows.UNSETTLED_COLUMNS`).
+INHERITANCE = rows_mod.UNSETTLED_COLUMNS["inheritance"]
+
+
 def _papers(records: list[dict], field: str) -> int:
-    return len({r["pmid"] for r in records if r[field]})
+    """Papers with at least one case of `field`, read from settled records only: an empty count is not "none"."""
+    return len({r["pmid"] for r in rows_mod.settled(records, field) if r[field]})
+
+
+def _papers_unsettled_inheritance(records: list[dict]) -> int:
+    """Papers left out of the inheritance counts because a record's inheritance is empty."""
+    return len(set().union(*(rows_mod.gaps(records, c)[0] for c in INHERITANCE)))
 
 
 def roll_up(evidence: list[dict]) -> list[dict]:
@@ -206,7 +215,7 @@ def roll_up(evidence: list[dict]) -> list[dict]:
         probands, families = _range(clinical, "n_probands"), _range(clinical, "n_families")
         unsettled_p, absent_p = _left_out(clinical, "n_probands", unknown)
         unsettled_f, absent_f = _left_out(clinical, "n_families", unknown)
-        carriers = [r["n_probands"] for r in screens if r["n_probands"] is not None]
+        carriers = [r["n_probands"] for r in rows_mod.settled(screens, "n_probands")]
         years = sorted(r["year"] for r in recs if r["year"])
         out.append({
             "variant_id": key, "gene": gene, "protein_position": protein_position(key),
@@ -222,10 +231,11 @@ def roll_up(evidence: list[dict]) -> list[dict]:
             "probands_min": probands[0], "probands_max": probands[1],
             "families_min": families[0], "families_max": families[1],
             "screened_carriers": sum(carriers) if carriers or not screens else None,
-            "n_screens_uncounted": len({r["pmid"] for r in screens if r["n_probands"] is None}),
+            "n_screens_uncounted": len(rows_mod.gaps(screens, "n_probands")[0]),
             "papers_de_novo_confirmed": _papers(primary, "inh_de_novo_confirmed"),
             "papers_de_novo_assumed": _papers(primary, "inh_de_novo_assumed"),
             "papers_inherited": _papers(primary, "inh_inherited"),
+            "n_papers_unsettled_inheritance": _papers_unsettled_inheritance(primary),
             "records_prior_report": sum(1 for r in primary if r["same_family_as_prior_report"]),
             "papers_functional": _papers(primary, "functional_evidence"),
             "phenotype_systems": ", ".join(sorted({p for r in recs for p in phenotype_tokens(r["phenotype_systems"])})),

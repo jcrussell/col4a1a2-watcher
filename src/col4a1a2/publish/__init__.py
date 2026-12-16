@@ -90,6 +90,8 @@ class Release:
     # (records matching the model on every field, records judged whole, the day the sample was drawn) in the
     # person's sample of the records published that day (`labels.record_strata`); None with no sample.
     agreement: tuple[int, int, str] | None = None
+    # The keys of the records that figure judged whole, to say how many of today's partial records it covers.
+    sampled: frozenset[str] = frozenset()
     # Papers whose records are left out, by PMID: retracted or removed_on_request (`col4a1a2.withdrawn`).
     withdrawn: dict[str, str] = field(default_factory=dict)
     # Of the extracted papers, how many have a retraction status from Europe PMC, how many of those carry an
@@ -151,6 +153,17 @@ class Release:
                 + (" A protein-only match is marked: ClinVar classified a nucleotide change with that protein "
                    "change, not necessarily the paper's." if protein else ""))
 
+    def _unsampled(self) -> str:
+        """How many of this release's partial records the agreement figure judged: a sample drawn before
+        partial records were published covers only those that were complete then and are partial now."""
+        partial = [e["record_key"] for e in self.evidence if e["completeness"] == "partial"]
+        if not partial:
+            return ""
+        n = sum(k in self.sampled for k in partial)
+        many = f"this release's {len(partial)} partial records" if len(partial) > 1 else "this release's partial record"
+        return (f"; none of {many} {'was' if len(partial) == 1 else 'were'} among them" if not n
+                else f"; {n} of {many} {'was' if n == 1 else 'were'} among them")
+
     def notice(self) -> str:
         n, of = self.n_spot_checked, len(self.evidence)
         checked = (f"The developer, who is not a specialist, has read {n} of these {of} "
@@ -161,7 +174,8 @@ class Release:
             k, of_judged, drawn = self.agreement
             agreed = (f". Of {of_judged} {'record' if of_judged == 1 else 'records'} drawn at random on {drawn} "
                       f"from the records published that day and judged in full, {k} matched what the developer "
-                      "read on every field. Agreement with a non-specialist reader is not accuracy, which")
+                      f"read on every field this release publishes{self._unsampled()}. Agreement with a "
+                      "non-specialist reader is not accuracy, which")
             checked += agreed
         tail = " has not been measured" if agreed else "; accuracy has not been measured"
         return (f"Machine-extracted from published papers by a large language model (Anthropic's "
@@ -233,12 +247,7 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
             # A count the review could not settle is published empty, never as the extractor's number;
             # so is a 0 that means the paper did not state the count.
             gaps = rows_mod.unsettled(verdict, flags, fields)
-            for f in gaps:
-                for col in rows_mod.UNSETTLED_COLUMNS[f]:
-                    row[col] = None
-            absent = rows_mod.not_stated(row)
-            for col in absent:
-                row[col] = None
+            absent = rows_mod.withhold(row, gaps)
             if "phenotype_systems" in row:  # one written form, the variants table's: sorted, ", " between
                 row["phenotype_systems"] = ", ".join(sorted(set(phenotype_tokens(row["phenotype_systems"]))))
             row.update({
@@ -283,11 +292,12 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
         + [p["written_at"] for p in withdrawn_mod.suppressed(st.curated_dir)] \
         + [m["written_at"] for m in [withdrawn_mod.manifest(st.curated_dir)] if m]
     statuses = withdrawn_mod.fold(retraction_rows)
+    agreement, sampled = _agreement(st)
     rel = Release(evidence=evidence, variants=variants_mod.roll_up(evidence), literature=literature,
                   data_as_of=max(stamps, default="")[:10], include_all=include_all, n_extracted=n_extracted,
                   n_spot_checked=sum(judgments.get(e["record_key"]) == "ok" for e in evidence), verdicts=verdicts,
                   reviews=reviews, reads=reads, model=st.extract_model, triage_model=st.triage_model,
-                  agreement=_agreement(st), withdrawn=withdrawn,
+                  agreement=agreement, sampled=sampled, withdrawn=withdrawn,
                   n_retraction_checked=sum(1 for p, r in statuses.items() if p in extracted and r["status"] != "unresolved"),
                   n_concern=sum(1 for p, r in statuses.items() if p in extracted and r["status"] == "concern"),
                   retractions_checked_on=((withdrawn_mod.manifest(st.curated_dir) or {}).get("written_at") or "")[:10])
@@ -300,15 +310,17 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
     return rel
 
 
-def _agreement(st: Settings) -> tuple[int, int, str] | None:
-    """The published stratum's records matching the person on every field, of those judged whole; None with no
-    sample. One rule with `col4a1a2-dev labels score` (`labels.record_strata`)."""
+def _agreement(st: Settings) -> tuple[tuple[int, int, str] | None, frozenset[str]]:
+    """The published stratum's records matching the person on every field, of those judged whole, and the keys
+    of those judged whole; (None, empty) with no sample. One rule with `col4a1a2-dev labels score`
+    (`labels.record_strata`)."""
     from col4a1a2 import labels
 
     if not (st.labels_dir / labels.SAMPLE).exists():
-        return None
+        return None, frozenset()
     pub = labels.record_strata(st)[0]["published"]
-    return pub["all_fields_correct"], pub["judged_whole"], labels.load_sample(st)["written_at"][:10]
+    return ((pub["all_fields_correct"], pub["judged_whole"], labels.load_sample(st)["written_at"][:10]),
+            frozenset(pub["judged_whole_keys"]))
 
 
 def _blank_strings(row: dict, model) -> dict:

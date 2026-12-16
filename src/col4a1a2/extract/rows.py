@@ -256,6 +256,24 @@ def not_stated(record: dict) -> list[str]:
     return out
 
 
+def withhold(row: dict, unsettled_fields: list[str]) -> list[str]:
+    """Empty, in place, every count column of `row` the release does not stand behind; return the not-stated ones.
+
+    First the columns of each field the review left unsettled (`unsettled`),
+    then each 0 that means the paper did not state the count (`not_stated`,
+    read after the first step). The release and the spot-check score both read
+    a record through this, so a field the release publishes empty is never
+    scored as the extractor's number.
+    """
+    for f in unsettled_fields:
+        for col in UNSETTLED_COLUMNS[f]:
+            row[col] = None
+    absent = not_stated(row)
+    for col in absent:
+        row[col] = None
+    return absent
+
+
 def count_gap(row: dict, column: str) -> str | None:
     """Why a published evidence row's count column is empty: `not_stated` (the
     paper does not give it), `unsettled` (the review could not settle it), or
@@ -263,3 +281,22 @@ def count_gap(row: dict, column: str) -> str | None:
     if column in (row.get("not_stated") or "").split(", "):
         return "not_stated"
     return "unsettled" if row.get(column) is None else None
+
+
+# Aggregating published rows. An empty count is neither 0 nor "none": anything
+# that sums, counts or tests a count column reads only `settled` rows and
+# reports the rest through `gaps`, so a total over rows with an empty count is
+# read as "at least". Never test a count column for truth directly.
+
+def settled(rows: list[dict], column: str) -> list[dict]:
+    """The rows whose `column` holds a count, 0 included."""
+    return [r for r in rows if r[column] is not None]
+
+
+def gaps(rows: list[dict], column: str) -> tuple[set[str], set[str]]:
+    """The PMIDs of rows whose `column` is empty, as (unsettled, not stated).
+
+    A paper with rows of both kinds is in both.
+    """
+    found = [(r["pmid"], count_gap(r, column)) for r in rows]
+    return {p for p, g in found if g == "unsettled"}, {p for p, g in found if g == "not_stated"}

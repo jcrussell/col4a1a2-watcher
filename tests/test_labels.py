@@ -392,6 +392,31 @@ def test_a_record_listed_twice_is_refused(world, tmp_path):
 # ------------------------------------------------------------------ score and publish
 
 
+def test_a_count_the_release_publishes_empty_is_neither_right_nor_wrong():
+    shown = {"n_probands": 3, "n_families": None, "inh_de_novo_confirmed": 0, "inh_inherited": 0,
+             "same_family_as_prior_report": False}
+    cmp = labels.compare(shown, _record("k", n_probands=3, n_families=1, inh_de_novo_confirmed=0, inh_inherited=0))
+    assert "n_families" not in cmp and all(cmp.values()), "an empty field claims nothing"
+    assert labels.withheld(shown) == ["n_families"]
+
+
+def test_the_score_reads_a_record_as_the_release_publishes_it():
+    v = make_variant(n_probands=3, n_families=0, inh_de_novo_confirmed=1, inh_unknown=2)
+    x = make_extraction_row("7", variants=[v])
+    key = record_key("7", 0, v)
+    rec = labels.Record(key=key, pmid="7", variant=v, extraction=x)
+    shown = labels.published(rec, {})
+    assert shown["n_families"] is None, "0 families beside 3 probands is not stated, published empty"
+    assert shown["inh_de_novo_confirmed"] == 1
+    ch = make_challenge_row("7", text_sha256=x["text_sha256"], records_digest=records_digest_for(x),
+                            challenge={"pmid": "7", "duplicate_record_keys": [], "missed_variants": [], "notes": "",
+                                       "verdicts": [{"record_key": key, "verdict": "unverifiable",
+                                                     "fields_at_issue": ["inheritance"]}]})
+    shown = labels.published(rec, {("7", x["text_sha256"], records_digest_for(x)): ch})
+    assert shown["inh_de_novo_confirmed"] is None and shown["inh_inherited"] is None, "unsettled: published empty"
+    assert shown["n_probands"] == 3
+
+
 def test_score_derives_errors_field_by_field(world, tmp_path):
     st, keys = _ready(world)
     # The second record really has one proband and is inherited: Claude said unknown.
@@ -514,8 +539,20 @@ def test_the_notice_states_the_agreement_score_derives(world, tmp_path):
     assert rel.agreement == (pub["all_fields_correct"], pub["judged_whole"], drawn) and rel.agreement[:2] == (1, 2)
     notice = rel.notice()
     assert (f"Of 2 records drawn at random on {drawn} from the records published that day and judged in full, "
-            "1 matched") in notice, "the figure names the set it describes, which is not today's release"
+            "1 matched what the developer read on every field this release publishes") in notice, \
+        "the figure names the set it describes, which is not today's release"
     assert "is not accuracy, which has not been measured. For research use only; not clinical advice." in notice
+
+
+def test_the_notice_says_how_many_partial_records_the_sample_could_not_have_drawn(world, tmp_path):
+    st, keys = _ready(world)
+    labels.import_labels(st, _file(tmp_path, [_record(keys[0]), _record(keys[1], n_probands=1)]))
+    rel = publish.gather(st)
+    rel.evidence[0]["completeness"] = "partial"
+    rel.sampled = frozenset()
+    assert "; none of this release's partial record was among them." in rel.notice()
+    rel.sampled = frozenset({rel.evidence[0]["record_key"]})
+    assert "; 1 of this release's partial record was among them." in rel.notice()
 
 
 def test_a_record_a_person_rejects_is_held_back_everywhere(world, tmp_path):

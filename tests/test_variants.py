@@ -9,7 +9,7 @@ def _e(pmid, n=1, fam=1, **kw):
     e = {"pmid": pmid, "gene": "COL4A1", "year": "2020", "paper_type": "case_report",
          "variant_key": "NM_001845.6:c.1420G>A", "protein_key": "NP_001836.3:p.Gly474Arg", "key_level": "coding",
          "grch38": "13:110192875:G/A", "variant_type": "missense_glycine", "n_probands": n, "n_families": fam,
-         "n_tested": 0, "inh_de_novo_confirmed": 0, "inh_de_novo_assumed": 0, "inh_inherited": 0,
+         "n_tested": 0, "inh_de_novo_confirmed": 0, "inh_de_novo_assumed": 0, "inh_inherited": 0, "inh_unknown": 0,
          "same_family_as_prior_report": False, "functional_evidence": "", "phenotype_systems": "cerebrovascular",
          "normalization_flags": ""}
     e.update(kw)
@@ -162,3 +162,64 @@ def test_positions_fall_inside_the_drawn_proteins():
     assert protein_position("NM_001845.6:c.4G>A") == 2
     for gene, p in PROTEINS.items():
         assert all(1 <= r["start"] < r["end"] <= p["length"] for r in p["regions"]), gene
+
+
+def test_an_unsettled_inheritance_is_not_counted_as_no_case():
+    [v] = roll_up([_e("1", 1, inh_inherited=1), _e("2", 1, inh_de_novo_confirmed=None, inh_de_novo_assumed=None,
+                                                       inh_inherited=None, inh_unknown=None)])
+    assert v["papers_inherited"] == 1 and v["n_papers_unsettled_inheritance"] == 1
+
+
+# Every int aggregate of a variant row, sorted by how emptying one record's count may change it. An aggregate
+# a count feeds is paired with the counters that say what it left out; one no count feeds never changes. A new
+# aggregate is in none of these, and fails the test below until someone decides which it is.
+_LEFT_OUT = {
+    "probands_min": {"n_papers_unsettled", "n_papers_not_stated"},
+    "probands_max": {"n_papers_unsettled", "n_papers_not_stated"},
+    "families_min": {"n_papers_unsettled_families", "n_papers_not_stated_families"},
+    "families_max": {"n_papers_unsettled_families", "n_papers_not_stated_families"},
+    # A screen whose n_tested is emptied may not be a screen: it leaves both counts, said in n_papers_unsettled.
+    "screened_carriers": {"n_screens_uncounted", "n_papers_unsettled"},
+    "papers_de_novo_confirmed": {"n_papers_unsettled_inheritance"},
+    "papers_de_novo_assumed": {"n_papers_unsettled_inheritance"},
+    "papers_inherited": {"n_papers_unsettled_inheritance"},
+}
+_COUNTERS = set().union(*_LEFT_OUT.values())
+_FIXED = {"n_records", "n_papers", "n_primary_papers", "records_prior_report", "papers_functional", "protein_position"}
+
+
+def _emptied(e: dict, cols: tuple[str, ...], why: str) -> dict:
+    out = {**e, **dict.fromkeys(cols)}
+    if why == "not_stated":
+        out["not_stated"] = ", ".join(cols)
+    return out
+
+
+def test_no_aggregate_reads_an_empty_count_as_zero():
+    """Empty each count the release can publish empty, in one of two records, and every aggregate either keeps its
+    value, or says what it left out, or is itself empty. None may quietly move as if the count were 0."""
+    from col4a1a2.extract.rows import UNSETTLED_COLUMNS
+
+    full = dict(n_tested=5, n_total_carriers=3, inh_de_novo_confirmed=1, inh_de_novo_assumed=1, inh_inherited=1,
+                inh_unknown=0, functional_evidence="yes")
+    screen = dict(full, n_tested=SCREEN_MIN * 10, paper_type="cohort")
+    cases = [(cols, "unsettled") for cols in UNSETTLED_COLUMNS.values()]
+    cases += [(("n_families",), "not_stated"), (("n_tested",), "not_stated")]
+    for kind in (full, screen):
+        base_recs = [_e("1", 3, 2, **kind), _e("2", 2, 1, **kind)]
+        [base] = roll_up(base_recs)
+        ints = {k for k, x in base.items() if isinstance(x, int) and not isinstance(x, bool)}
+        assert ints <= set(_LEFT_OUT) | _COUNTERS | _FIXED, f"classify {ints - set(_LEFT_OUT) - _COUNTERS - _FIXED}"
+        for cols, why in cases:
+            if kind is screen and (cols, why) == (("n_tested",), "not_stated"):
+                # The one designed move: a paper that does not say how many it tested screened nobody, so its
+                # carriers are clinical (`test_an_unstated_n_tested_is_a_clinical_paper_not_a_possible_screen`).
+                continue
+            [after] = roll_up([base_recs[0], _emptied(base_recs[1], cols, why)])
+            for k in _FIXED & ints:
+                assert after[k] == base[k], (cols, why, k)
+            for k, counters in _LEFT_OUT.items():
+                if after[k] == base[k] or after[k] is None:
+                    continue
+                assert any(after[c] > base[c] for c in counters), \
+                    f"{k} moved {base[k]} -> {after[k]} when {cols} was {why}, and nothing says what it left out"

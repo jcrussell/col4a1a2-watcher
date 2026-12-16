@@ -1132,6 +1132,10 @@ class VariantRow(Row):
     papers_de_novo_assumed: int = Field(description="Papers calling at least one case de novo without parental "
                                                     "testing described")
     papers_inherited: int = Field(description="Papers reporting at least one case inherited from a parent")
+    n_papers_unsettled_inheritance: int = Field(description="Papers, reviews excluded, with a record whose "
+                                                            "inheritance the review could not settle, left out of "
+                                                            "papers_de_novo_confirmed, papers_de_novo_assumed and "
+                                                            "papers_inherited. Read those as at least")
     records_prior_report: int = Field(description="Records whose paper says the family was reported before")
     papers_functional: int = Field(description="Papers describing functional work on the variant")
     phenotype_systems: str = Field(description="Organ systems affected in at least one carrier in any paper, "

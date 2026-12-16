@@ -97,7 +97,11 @@ def body(rel, data: Path) -> str:
                   "<code>n_papers_unsettled_families</code>, and <code>n_screens_uncounted</code> for "
                   "<code>screened_carriers</code>), or the paper does not state it "
                   "(<code>n_papers_not_stated</code>, <code>n_papers_not_stated_families</code>; mostly cohorts "
-                  "that list carriers without kindreds). A range with no count at all is empty, never 0."),
+                  "that list carriers without kindreds). A range with no count at all is empty, never 0. "
+                  "Likewise the inheritance columns (<code>papers_de_novo_confirmed</code>, "
+                  "<code>papers_de_novo_assumed</code>, <code>papers_inherited</code>) leave out every paper "
+                  "whose inheritance the review could not settle (<code>n_papers_unsettled_inheritance</code>): "
+                  "read them as at least, not as papers reporting no such case."),
                  ("<code>completeness</code> is the review's grade. It is <code>partial</code> where some paper's "
                   "count could not be settled, and <code>variant_only</code> where no paper's proband count could "
                   "be settled: the variant is reported, nothing more. A count the paper does not state leaves a "

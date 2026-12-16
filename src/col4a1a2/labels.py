@@ -688,12 +688,30 @@ def _abstained(g: dict) -> list[str]:
     return [f for f in g.get("abstained") or () if f not in NOT_ASKED]
 
 
+def published(record: Record, challenges: dict) -> dict:
+    """The record's fields as the release publishes them: each count the checked review left unsettled, and each
+    0 meaning the paper did not state the count, emptied (`rows.withhold`), as `release build` does."""
+    key, v = record.key, record.variant
+    verdict, flags = rows_mod.record_review(key, v, record.extraction.get("grounding") or {},
+                                            rows_mod.challenge_for(record.extraction, challenges))
+    fields = rows_mod.fields_at_issue(key, rows_mod.challenge_for(record.extraction, challenges))
+    out = dict(v)
+    rows_mod.withhold(out, rows_mod.unsettled(verdict, flags, fields))
+    return out
+
+
+def withheld(variant: dict) -> list[str]:
+    """The compared counts the release publishes empty in `variant` (`published`): it claims nothing there."""
+    return [k for k in COUNTS if variant.get(k) is None]
+
+
 def compare(variant: dict, g: dict) -> dict[str, bool]:
-    """Field by field, whether Claude's record says what the person read.
+    """Field by field, whether a record, as the release publishes it (`published`), says what the person read.
     Only meaningful for an `ok` judgment, the only one with fields to compare.
-    A question the person abstained on is left out: there is nothing to compare."""
+    A question the person abstained on is left out: there is nothing to compare. So is a count the release
+    publishes empty (`withheld`): an empty field claims nothing, so it can be neither right nor wrong."""
     out = {"variant": g["variant_ok"]}
-    out.update({k: variant.get(k) == g[k] for k in COUNTS})
+    out.update({k: variant.get(k) == g[k] for k in COUNTS if k not in withheld(variant)})
     out["same_family_as_prior_report"] = bool(variant.get("same_family_as_prior_report")) \
         == g["same_family_as_prior_report"]
     return {k: v for k, v in out.items() if k not in set(g.get("abstained") or ())}
@@ -721,6 +739,7 @@ def record_strata(st: Settings) -> tuple[dict[str, dict], list[tuple[str, str]]]
     s = load_sample(st)
     records = current_records(st)
     by_key = current_verdicts(st, records)
+    challenges = _challenge(st)
     strata = {}
     disagreements = []
     for name in ("published", "unpublished"):
@@ -734,11 +753,16 @@ def record_strata(st: Settings) -> tuple[dict[str, dict], list[tuple[str, str]]]
         right_n: dict[str, int] = {}
         asked_n: dict[str, int] = {}
         abstained_n: dict[str, int] = {}
+        withheld_n: dict[str, int] = {}
         correct = 0
         for k in ok:
-            cmp = compare(records[k].variant, by_key[k])
+            shown = published(records[k], challenges)
+            cmp = compare(shown, by_key[k])
             for f in _abstained(by_key[k]):
                 abstained_n[f] = abstained_n.get(f, 0) + 1
+            for f in withheld(shown):
+                if f not in set(by_key[k].get("abstained") or ()):
+                    withheld_n[f] = withheld_n.get(f, 0) + 1
             for f, right in cmp.items():
                 right_n[f] = right_n.get(f, 0) + right
                 asked_n[f] = asked_n.get(f, 0) + 1
@@ -750,11 +774,14 @@ def record_strata(st: Settings) -> tuple[dict[str, dict], list[tuple[str, str]]]
             "queued": len(s[name]), "reviewed": len(keys), "unresolvable": len(keys) - len(judged),
             "with_abstentions": len(partial),
             "judgments": {j: sum(by_key[k]["judgment"] == j for k in keys) for j in schemas.JUDGMENTS},
-            "all_fields_correct": correct, "judged_whole": len(whole),
+            "all_fields_correct": correct, "judged_whole": len(whole), "judged_whole_keys": sorted(whole),
             "precision": correct / len(whole) if whole else None,
             "interval_95": [round(lo, 3), round(hi, 3)],
             "field_correct": {f: f"{n} of {asked_n[f]}" for f, n in right_n.items()},
             "field_abstained": abstained_n,
+            # Counts the release publishes empty, left out of the comparison rather than scored as the
+            # extractor's number; the record stays judged on the fields the release does claim.
+            "field_withheld": withheld_n,
             "papers": len({by_key[k]["pmid"] for k in keys}),
         }
     return strata, disagreements
@@ -819,7 +846,7 @@ def score(st: Settings) -> dict:
             miss_offered += m["offered"]
             miss_not += not m["offered"]
             reported_real += m["reported"]
-        reported_offered += row.get("n_reported", 0)
+        reported_offered += row["n_reported"]
     total = found + miss_offered + miss_not
     lo, hi = wilson(found, total)
     recall = {"papers_done": len(done), "papers_waiting": len(waiting), "papers_changed": len(changed),

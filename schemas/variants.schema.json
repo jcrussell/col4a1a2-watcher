@@ -125,6 +125,11 @@
       "title": "N Papers Unsettled Families",
       "type": "integer"
     },
+    "n_papers_unsettled_inheritance": {
+      "description": "Papers, reviews excluded, with a record whose inheritance the review could not settle, left out of papers_de_novo_confirmed, papers_de_novo_assumed and papers_inherited. Read those as at least",
+      "title": "N Papers Unsettled Inheritance",
+      "type": "integer"
+    },
     "n_primary_papers": {
       "description": "Papers reporting the variant that are not reviews",
       "title": "N Primary Papers",
@@ -278,6 +283,7 @@
     "papers_de_novo_confirmed",
     "papers_de_novo_assumed",
     "papers_inherited",
+    "n_papers_unsettled_inheritance",
     "records_prior_report",
     "papers_functional",
     "phenotype_systems",
