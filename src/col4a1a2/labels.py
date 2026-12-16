@@ -67,7 +67,7 @@ PAPERS = "paper_labels.jsonl"
 PAGE = "labels-page.json"
 
 # What the person checks, and so what `fields_digest` covers.
-# `record_key` hashes SLIM_FIELDS, which leaves out phenotype_systems.
+# `record_key` hashes `challenge.KEY_FIELDS`, which leaves out phenotype_systems.
 IDENTITY = ("gene", "as_written", "hgvs_c", "hgvs_p")
 COUNTS = ("n_probands", "n_families", "inh_de_novo_confirmed", "inh_inherited")
 FIELDS = (*COUNTS, "phenotype_systems", "same_family_as_prior_report")  # asked only of an `ok` record

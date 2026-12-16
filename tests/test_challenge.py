@@ -41,6 +41,43 @@ def test_record_key_is_stable_and_not_a_list_position():
     assert record_key("1", 0, v) != record_key("1", 0, _variant(n_probands=9))
 
 
+def test_record_key_is_pinned_and_independent_of_the_review_payload(monkeypatch):
+    """Every stored review, label and release row is joined on this key. Its
+    value for a fixed record is pinned, and editing the reviewer's payload
+    (`SLIM_FIELDS`) must not move it."""
+    from col4a1a2.extract import challenge
+    v = {"gene": "COL4A1", "as_written": "c.1537G>A", "hgvs_c": "c.1537G>A", "hgvs_p": "p.Gly513Ser",
+         "variant_type": "missense_glycine", "n_probands": 1, "n_families": 1, "confidence": "high",
+         "evidence_quotes": ["q"]}
+    assert record_key("123", 0, v) == "123:0:373fbda4"
+    monkeypatch.setattr(challenge, "SLIM_FIELDS", ("gene",))
+    assert record_key("123", 0, v) == "123:0:373fbda4"
+
+
+def test_record_keys_of_stored_labels_still_resolve():
+    """The keys a person labelled are the keys the frozen tuple computes."""
+    from pathlib import Path
+
+    from col4a1a2 import jsonl
+    root = Path(__file__).resolve().parents[1] / "data" / "curated"
+    labels = root / "labels" / "record_labels.jsonl"
+    if not labels.exists():
+        pytest.skip("no labels")
+    by_paper: dict[tuple[str, str, str], dict] = {}
+    for x in jsonl.read(root / "extractions.jsonl"):
+        if not x.get("error"):
+            by_paper[(x["pmid"], x["text_sha256"], x["prompt_version"])] = x
+    checked = 0
+    for g in jsonl.read(labels):
+        x = by_paper.get((g["record_key"].split(":")[0], g["text_sha256"], g["prompt_version"]))
+        if x is None:
+            continue
+        keys = {record_key(x["pmid"], i, v) for i, v in enumerate(x["extraction"].get("variants") or [])}
+        assert g["record_key"] in keys, g["record_key"]
+        checked += 1
+    assert checked, "no stored label has its extraction in the curated log"
+
+
 def test_slim_records_attach_provenance_rather_than_asking_for_it():
     recs = slim_records("1", [_variant(), _variant("c.9A>T")], figure_sourced=["c.9A>T"])
     assert "provenance_note" not in recs[0]

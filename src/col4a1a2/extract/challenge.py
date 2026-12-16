@@ -80,11 +80,23 @@ SLIM_FIELDS = (
 )
 # `confidence` should not be here: it is the extractor's self-rating, and the
 # review is meant to judge the record unanchored by it (nothing downstream
-# reads it any more; `rows.review_flags`). It stays because these fields also
-# hash into `record_key`, so dropping it re-keys every record: every stored
-# review and every person's label would go stale, and it needs a challenge
-# prompt bump and a full re-review. Drop it at the next bump that is
-# load-bearing for another reason, with a label migration.
+# reads it any more; `rows.review_flags`). Dropping it changes what the reviewer
+# is sent, so it needs a challenge prompt bump and a full re-review; drop it at
+# the next bump that is load-bearing for another reason.
+
+# The fields `record_key` hashes. Frozen: this is the identity of a record in
+# every stored review, label and release row, so it must not move when the
+# reviewer's payload (`SLIM_FIELDS`) does. Equal to `SLIM_FIELDS` as it stood
+# when the two were separated, `confidence` included; a field a later prompt
+# no longer asks for hashes as null. Never edit this tuple: changing it re-keys
+# every record and makes every person's label stale.
+KEY_FIELDS = (
+    "gene", "as_written", "hgvs_c", "hgvs_p", "transcript_if_stated", "variant_type",
+    "n_probands", "n_families", "n_total_carriers", "n_tested",
+    "inh_de_novo_confirmed", "inh_de_novo_assumed", "inh_inherited", "inh_unknown",
+    "reported_classification", "same_family_as_prior_report", "confidence",
+    "evidence_quotes", "notes",
+)
 
 
 class Verdict(str, Enum):
@@ -182,7 +194,7 @@ def record_key(pmid: str, index: int, variant: dict) -> str:
     Not `as_written` alone either: it is free text the model retypes. Both,
     plus a short content hash.
     """
-    blob = json.dumps({k: variant.get(k) for k in SLIM_FIELDS}, sort_keys=True, ensure_ascii=False)
+    blob = json.dumps({k: variant.get(k) for k in KEY_FIELDS}, sort_keys=True, ensure_ascii=False)
     return f"{pmid}:{index}:{sha256_text(blob)[:8]}"
 
 
