@@ -122,8 +122,7 @@ def _same_numbering(pair: dict) -> bool:
     c = pair.get("c") or ""
     transcript = c.split(":")[0] if ":" in c else ""
     ref = normalize.REFERENCE.get(pair.get("gene") or "")
-    return not transcript or bool(ref and (transcript.split(".")[0] == ref.transcript.split(".")[0]
-                                           or transcript in ref.same_numbering))
+    return not transcript or bool(ref and ref.numbers_like(transcript))
 
 
 def record_match_keys(v: dict, answers: dict, build: str | None = None) -> set[str]:

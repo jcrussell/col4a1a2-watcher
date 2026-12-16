@@ -61,6 +61,11 @@ class Reference:
     # the coding change writes them) and a genomic one on the forward strand.
     strand: int
 
+    def numbers_like(self, accession: str) -> bool:
+        """Whether a transcript or protein accession has the reference's numbering, version aside: the one rule
+        for "same numbering" that matching, flagging and the dev surveys share."""
+        return accession.split(".")[0] in self.same_numbering | {self.protein.split(".")[0]}
+
 
 REFERENCE = {
     "COL4A1": Reference("NM_001845.6", "NP_001836.3", frozenset({"NM_001845", "ENST00000375820"}), -1),
@@ -185,12 +190,12 @@ def reference_keys(hgvs: str | None, gene: str, form: str) -> set[str]:
     (`Reference.same_numbering`, version aside); empty on any other transcript,
     whose positions mean something else.
 
-    A protein change written without an accession ("p.Gly1236Arg") is read as
-    being on the reference protein.
+    A change written without an accession ("c.3715G>A", "p.Gly1236Arg") is
+    read as being on the reference transcript or protein.
     """
     tx, _, change = (hgvs or "").rpartition(":")
     ref = REFERENCE.get(gene)
-    if ref is None or (tx and tx.split(".")[0] not in ref.same_numbering | {ref.protein.split(".")[0]}):
+    if ref is None or (tx and not ref.numbers_like(tx)):
         return set()
     return {k for k in designation_keys(change, gene) if k.split(":", 1)[1].startswith(form + ".")}
 
@@ -458,7 +463,7 @@ def link(v: dict, answers: dict[str, dict], build: str | None = None) -> dict:
     ref = REFERENCE.get(v.get("gene", ""))
     stated = ACCESSION.search(v.get("transcript_if_stated") or "")
     if ref and (v.get("transcript_if_stated") or "").strip() and (
-            not stated or (stated.group(1) != ref.transcript.split(".")[0] and stated.group(1) not in ref.same_numbering)):
+            not stated or not ref.numbers_like(stated.group(1))):
         flags.append("transcript-other")
     for q in queries_for(v, build):
         cols, raised = resolve(v, q, answers.get(query_key(q)))

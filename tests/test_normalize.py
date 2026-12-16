@@ -372,3 +372,17 @@ def test_a_refseq_chromosome_accession_states_its_build():
     assert normalize.query_for(_rec(as_written="NC_000013.10:g.110409638C>T"))["assembly"] == "GRCh37"
     for not_one in ("NC_000013.11:g.110174539dupT", "NC_000012.12:g.110409638C>T", "NC_000013.11:g.110409638C>C"):
         assert normalize.query_for(_rec(as_written=not_one)) is None, not_one
+
+
+def test_one_rule_says_which_accessions_number_like_the_reference():
+    from col4a1a2.dev.survey import _same_numbering
+
+    ref = normalize.REFERENCE["COL4A1"]
+    for acc in ("NM_001845.6", "NM_001845.4", "NM_001845", "ENST00000375820.9", "ENST00000375820", "NP_001836.3"):
+        assert ref.numbers_like(acc), acc
+    for acc in ("NM_000088.4", "ENST00000397799.1", "NM_001846.4"):
+        assert not ref.numbers_like(acc), acc
+    # The survey asks the same question and must get the same answer, versioned Ensembl transcripts included.
+    assert _same_numbering({"gene": "COL4A1", "c": "ENST00000375820.9:c.3706G>A"})
+    assert not _same_numbering({"gene": "COL4A1", "c": "NM_000088.4:c.3706G>A"})
+    assert normalize.reference_keys("c.3715G>A", "COL4A1", "c"), "a bare c. change is on the reference"
