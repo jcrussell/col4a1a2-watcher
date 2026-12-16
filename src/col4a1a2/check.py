@@ -157,11 +157,22 @@ class Checker:
         self.labels(cur, data, identities)
 
         current_ch = self.current_challenges(data["challenges.jsonl"])
-        missing = sorted(i for i, r in fold.items() if r.get("stage") == "challenged" and i not in current_ch)
+        # An index entry pointing at nothing is the error. The ledger's challenge
+        # event does not name the review prompt, so a paper reviewed under an
+        # older one is a backlog for `challenges run`, not a broken index: a
+        # prompt bump must be committable before the corpus is re-reviewed.
+        any_ch = {r["pmid"] for r in data["challenges.jsonl"]}
+        challenged = sorted(i for i, r in fold.items() if r.get("stage") == "challenged" and i not in current_ch)
+        missing = [i for i in challenged if i not in any_ch]
+        older = len(challenged) - len(missing)
         if missing:
             self.add("ERROR", "challenged-without-row", cur / "ledger.jsonl",
-                     f"{len(missing)} papers the ledger calls challenged have no current challenge row, "
+                     f"{len(missing)} papers the ledger calls challenged have no challenge row, "
                      f"e.g. {', '.join(missing[:5])}")
+        if older:
+            self.add("INFO", "challenged-under-older-prompt", cur / "ledger.jsonl",
+                     f"{older} papers were reviewed only under an older review prompt or model; "
+                     f"`challenges run` re-reviews them")
 
         for name in APPEND_ONLY:
             self.append_only(cur / name)

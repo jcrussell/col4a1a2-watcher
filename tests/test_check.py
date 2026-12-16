@@ -140,10 +140,20 @@ def test_a_challenge_of_records_that_changed_is_an_error(world):
     assert "challenge-of-missing-records" in _errors(st, repo, allow_rewrite=False)
 
 
-def test_a_challenged_paper_without_a_current_challenge_is_an_error(world):
+def test_a_challenged_paper_without_a_challenge_row_is_an_error(world):
     st, repo, _ = world
     (st.curated_dir / "challenges.jsonl").write_text("")
     assert "challenged-without-row" in _errors(st, repo, allow_rewrite=True)
+
+
+def test_a_paper_reviewed_under_an_older_prompt_is_backlog_not_an_error(world, monkeypatch):
+    """A review prompt bump must be committable before the corpus is re-reviewed."""
+    from col4a1a2.extract import rows
+    st, repo, _ = world
+    monkeypatch.setattr(rows, "CHALLENGE_PROMPT_VERSION", "c-next")
+    codes = _codes(st, repo, allow_rewrite=False)
+    assert ("INFO", "challenged-under-older-prompt") in codes
+    assert "challenged-without-row" not in {c for lvl, c in codes if lvl == "ERROR"}
 
 
 def test_a_snapshot_without_a_manifest_is_an_error(world):
