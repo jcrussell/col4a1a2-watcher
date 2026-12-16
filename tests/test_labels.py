@@ -503,6 +503,19 @@ def test_publish_states_how_many_published_records_a_person_checked(world, tmp_p
     assert rel.n_spot_checked == 1 and "has read 1 of these 2 records" in rel.notice()
 
 
+def test_the_notice_states_the_agreement_score_derives(world, tmp_path):
+    """The figure is `labels score`'s, from tracked files: never typed into a page."""
+    st, keys = _ready(world)
+    assert "accuracy has not been measured" in publish.gather(st).notice(), "no labels: no figure"
+    labels.import_labels(st, _file(tmp_path, [_record(keys[0]), _record(keys[1], n_probands=1)]))
+    pub = labels.score(st)["records"]["published"]
+    rel = publish.gather(st)
+    assert rel.agreement == (pub["all_fields_correct"], pub["judged_whole"]) == (1, 2)
+    notice = rel.notice()
+    assert "Of 2 records drawn at random from the published set and judged in full, 1 matched" in notice
+    assert "is not accuracy, which has not been measured. For research use only; not clinical advice." in notice
+
+
 def test_a_record_a_person_rejects_is_held_back_everywhere(world, tmp_path):
     st, keys = _ready(world)
     before = publish.gather(st)

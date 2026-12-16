@@ -86,6 +86,9 @@ class Release:
     model: str = ""
     # The model that triaged each title and abstract.
     triage_model: str = ""
+    # (records matching the model on every field, records judged whole) in the person's sample of published
+    # records (`labels.record_strata`); None with no sample.
+    agreement: tuple[int, int] | None = None
     # Papers whose records are left out, by PMID: retracted or removed_on_request (`col4a1a2.withdrawn`).
     withdrawn: dict[str, str] = field(default_factory=dict)
     # Of the extracted papers, how many have a retraction status from Europe PMC.
@@ -144,8 +147,17 @@ class Release:
         checked = (f"The developer, who is not a specialist, has read {n} of these {of} "
                    f"{'record' if of == 1 else 'records'} against {'its paper' if n == 1 else 'their papers'}"
                    if n else "No person has yet read these records against their papers")
+        agreed = ""
+        if n and self.agreement and self.agreement[1]:
+            k, of_judged = self.agreement
+            agreed = (f". Of {of_judged} records drawn at random from the published set and judged in full, "
+                      f"{k} matched what the developer read on every field. Agreement with a non-specialist "
+                      "reader is not accuracy, which")
+            checked += agreed
+        tail = " has not been measured" if agreed else "; accuracy has not been measured"
         return (f"Machine-extracted from published papers by a large language model (Anthropic's "
-                f"{model_name(self.model)}), and reviewed by a second pass of the same model. {checked}; accuracy has not been measured. For research use only; not clinical advice. "
+                f"{model_name(self.model)}), and reviewed by a second pass of the same model. {checked}{tail}. "
+                "For research use only; not clinical advice. "
                 "Every record cites its paper; check the paper before relying on it.")
 
 
@@ -266,7 +278,7 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
                   data_as_of=max(stamps, default="")[:10], include_all=include_all, n_extracted=n_extracted,
                   n_spot_checked=sum(judgments.get(e["record_key"]) == "ok" for e in evidence), verdicts=verdicts,
                   reviews=reviews, reads=reads, model=st.extract_model, triage_model=st.triage_model,
-                  withdrawn=withdrawn,
+                  agreement=_agreement(st), withdrawn=withdrawn,
                   n_retraction_checked=sum(1 for p, r in withdrawn_mod.fold(retraction_rows).items()
                                            if p in extracted and r["status"] != "unresolved"))
     from col4a1a2 import clinvar
@@ -276,6 +288,17 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
     rel.funnel = funnel_mod.build(fold, texts, rel, sets)
     rel.geography = geography_mod.build(sets, rel, countries)
     return rel
+
+
+def _agreement(st: Settings) -> tuple[int, int] | None:
+    """The published stratum's records matching the person on every field, of those judged whole; None with no
+    sample. One rule with `col4a1a2-dev labels score` (`labels.record_strata`)."""
+    from col4a1a2 import labels
+
+    if not (st.labels_dir / labels.SAMPLE).exists():
+        return None
+    pub = labels.record_strata(st)[0]["published"]
+    return pub["all_fields_correct"], pub["judged_whole"]
 
 
 def _blank_strings(row: dict, model) -> dict:

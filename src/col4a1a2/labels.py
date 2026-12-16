@@ -711,12 +711,16 @@ def _supplement_only(r: Record, text: str, regions: list) -> bool:
     return bool(kinds) and kinds <= {"supplement"}
 
 
-def score(st: Settings) -> dict:
+def record_strata(st: Settings) -> tuple[dict[str, dict], list[tuple[str, str]]]:
+    """The sample's record strata, scored field by field, and every field disagreement.
+
+    Tracked files only (the sample, the labels and the extractions), so
+    `release build` can state the figure; recall, which reads the papers'
+    texts, stays in `score`.
+    """
     s = load_sample(st)
     records = current_records(st)
     by_key = current_verdicts(st, records)
-    stale = len(record_labels(st)) - len(by_key)
-
     strata = {}
     disagreements = []
     for name in ("published", "unpublished"):
@@ -746,12 +750,21 @@ def score(st: Settings) -> dict:
             "queued": len(s[name]), "reviewed": len(keys), "unresolvable": len(keys) - len(judged),
             "with_abstentions": len(partial),
             "judgments": {j: sum(by_key[k]["judgment"] == j for k in keys) for j in schemas.JUDGMENTS},
-            "all_fields_correct": correct, "precision": correct / len(whole) if whole else None,
+            "all_fields_correct": correct, "judged_whole": len(whole),
+            "precision": correct / len(whole) if whole else None,
             "interval_95": [round(lo, 3), round(hi, 3)],
             "field_correct": {f: f"{n} of {asked_n[f]}" for f, n in right_n.items()},
             "field_abstained": abstained_n,
             "papers": len({by_key[k]["pmid"] for k in keys}),
         }
+    return strata, disagreements
+
+
+def score(st: Settings) -> dict:
+    s = load_sample(st)
+    records = current_records(st)
+    stale = len(record_labels(st)) - len(current_verdicts(st, records))
+    strata, disagreements = record_strata(st)
 
     # Recall is measured against the person's own blind list: each entry either
     # matched one of Claude's records at import (`found_records`) or is a miss. So a
