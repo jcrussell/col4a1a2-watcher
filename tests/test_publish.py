@@ -245,6 +245,55 @@ def test_the_data_date_moves_when_only_clinvar_changes(world):
     assert publish.gather(st).data_as_of == "2027-02-02" != before
 
 
+def _retraction(pmid, status, written_at="2027-03-01T00:00:00+00:00"):
+    return {"pmid": pmid, "status": status, "pub_types": ["Retracted Publication"] if status == "retracted" else [],
+            "corrections": [], "written_at": written_at}
+
+
+def test_a_retracted_paper_leaves_the_release_and_says_so(world, tmp_path):
+    st, keys = world
+    before = publish.gather(st)
+    assert "Retraction status has not been checked" in before.selection()
+    jsonl.append(st.curated_dir / "retractions.jsonl", _retraction("1", "retracted"))
+    jsonl.append(st.curated_dir / "retractions.jsonl", _retraction("2", "none"))
+    rel = publish.gather(st)
+    assert rel.evidence == [], "paper 1's complete and partial records are both held back"
+    assert rel.data_as_of == "2027-03-01", "a retraction changes the release, so it dates it"
+    lit = {r["pmid"]: r for r in rel.literature}
+    assert lit["1"]["withdrawn"] == "retracted" and lit["1"]["n_records"] == 0 and lit["1"]["status"] == "extracted"
+    assert lit["2"]["withdrawn"] == ""
+    assert "checked against Europe PMC for 2 of the 2 papers read; 1 is retracted" in rel.selection()
+    flags = {e["record_key"]: e["review_flags"] for e in publish.gather(st, include_all=True).evidence}
+    assert all("retracted" in flags[k] for k in keys)
+    from col4a1a2.publish import funnel
+
+    assert ("retracted", 4, 1) in funnel.held_back(rel.reviews), "named among the reasons; sole for the complete one"
+    publish.write(rel, tmp_path / "s")
+    assert "1 is retracted" in (tmp_path / "s" / "data" / "README.txt").read_text()
+
+
+def test_a_paper_removed_on_request_leaves_the_release(world):
+    st, _ = world
+    schemas.write_document(st.curated_dir / "suppressed.json", {"papers": [
+        {"pmid": "1", "reason": "an author's request", "written_at": "2027-04-01T00:00:00+00:00"}]})
+    rel = publish.gather(st)
+    assert rel.evidence == [] and rel.data_as_of == "2027-04-01"
+    assert {r["pmid"]: r["withdrawn"] for r in rel.literature}["1"] == "removed_on_request"
+    assert "1 paper was removed on request." in rel.selection()
+
+
+def test_the_sources_page_says_where_to_report_an_error_or_ask_for_removal(world, tmp_path):
+    from col4a1a2 import __repository__
+
+    st, _ = world
+    publish.write(publish.gather(st), tmp_path / "s")
+    html = (tmp_path / "s" / "sources.html").read_text()
+    assert 'id="removal"' in html and f'href="{__repository__}/issues"' in html
+    assert "ask for a paper's records to be removed" in html
+    footer = (tmp_path / "s" / "index.html").read_text().split("<footer>")[1]
+    assert "/issues" not in footer, "the footer is the license and the version alone"
+
+
 def test_a_placeholder_inside_the_data_is_left_alone(world, tmp_path):
     st, _ = world
     rows = jsonl.read(st.extractions)

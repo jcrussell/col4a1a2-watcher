@@ -1258,6 +1258,34 @@ def cmd_clinvar(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_retractions(a: argparse.Namespace) -> int:
+    """Ask Europe PMC whether any paper with extraction records is retracted; append what is new or changed."""
+    from col4a1a2 import withdrawn
+
+    st: Settings = a.settings
+    pmids = sorted({r["pmid"] for r in rows_mod.latest_extractions(st.extractions, st.extract_model)},
+                   key=lambda p: (len(p), p))
+    path = st.curated_dir / withdrawn.RETRACTIONS
+    old = jsonl.read(path) if path.exists() else []
+    client = make_client(st)
+    found = europepmc.lookup_pmids(client, pmids)
+    appended = withdrawn.changes(old, pmids, found)
+    for r in appended:
+        jsonl.append(path, r)
+    now = withdrawn.fold(old + appended)
+    counts = Counter(now[p]["status"] for p in pmids)
+    print(f"Europe PMC: {len(found)} of {len(pmids)} papers extracted resolved "
+          f"({client.network_requests} requests, {client.cache_hits} from cache)")
+    print("status: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())) + f"; {len(appended)} rows appended")
+    for p in pmids:
+        if now[p]["status"] in ("retracted", "concern"):
+            print(f"  {now[p]['status']:9} PMID {p}: {'; '.join(now[p]['corrections']) or ', '.join(now[p]['pub_types'])}")
+    if pmids and len(found) < len(pmids) * europepmc.MIN_RESOLUTION:
+        log.warning("Europe PMC resolved only %d of %d PMIDs; check the lookup before trusting the statuses",
+                    len(found), len(pmids))
+    return 0
+
+
 def cmd_check(a: argparse.Namespace) -> int:
     from col4a1a2 import check
 
@@ -1318,7 +1346,7 @@ def cmd_list(a: argparse.Namespace) -> int:
 # appends or race on a resume decision, and so `release build` never reads a log
 # another run is halfway through appending; read-only verbs skip it.
 WRITING_VERBS = frozenset({"papers fetch", "papers affiliations", "extractions run", "challenges run",
-                           "variants normalize", "clinvar fetch", "release build"})
+                           "variants normalize", "clinvar fetch", "papers retractions", "release build"})
 
 
 class LockHeld(RuntimeError):
@@ -1422,6 +1450,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="use the keyword triage rule instead of the Haiku gate (offline / no API key)")
     verb(papers, "papers", "affiliations", cmd_affiliations, [common],
          "record each paper's first-author country from the snapshots already fetched (offline)")
+    verb(papers, "papers", "retractions", cmd_retractions, [common],
+         "ask Europe PMC which papers with records are retracted (retractions.jsonl); run before a release")
     verb(papers, "papers", "list", cmd_list, [common, snap_opt],
          "list papers in a snapshot with triage flags (T=gene in title/abstract, C=clinical keyword, "
          "P=PubTator gene+variant, S=PubTator search hit)")

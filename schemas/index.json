@@ -129,6 +129,11 @@
     "model": "RecordLabelRow",
     "schema": "schemas/record_labels.schema.json"
   },
+  "retractions.jsonl": {
+    "format": "jsonl",
+    "model": "RetractionRow",
+    "schema": "schemas/retractions.schema.json"
+  },
   "review.jsonl": {
     "format": "jsonl",
     "model": "ReviewRow",
@@ -138,6 +143,11 @@
     "format": "json",
     "model": "LabelSample",
     "schema": "schemas/sample.schema.json"
+  },
+  "suppressed.json": {
+    "format": "json",
+    "model": "SuppressedDoc",
+    "schema": "schemas/suppressed.schema.json"
   },
   "survey-audit.json": {
     "format": "json",

@@ -1,0 +1,50 @@
+{
+  "additionalProperties": false,
+  "description": "One row of retractions.jsonl. A paper's retraction status as Europe PMC records it, for a paper with extraction records.",
+  "properties": {
+    "corrections": {
+      "description": "Europe PMC's comment-correction links, as '<type> <id or reference>'",
+      "items": {
+        "type": "string"
+      },
+      "title": "Corrections",
+      "type": "array"
+    },
+    "pmid": {
+      "title": "Pmid",
+      "type": "string"
+    },
+    "pub_types": {
+      "description": "Europe PMC's pubType list, verbatim",
+      "items": {
+        "type": "string"
+      },
+      "title": "Pub Types",
+      "type": "array"
+    },
+    "status": {
+      "description": "retracted: a Retracted Publication, or linked to a retraction notice; concern: an expression of concern and no retraction; none: neither; unresolved: Europe PMC returned no record",
+      "enum": [
+        "retracted",
+        "concern",
+        "none",
+        "unresolved"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "written_at": {
+      "title": "Written At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "pmid",
+    "status",
+    "pub_types",
+    "corrections",
+    "written_at"
+  ],
+  "title": "RetractionRow",
+  "type": "object"
+}

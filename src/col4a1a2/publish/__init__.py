@@ -86,6 +86,10 @@ class Release:
     model: str = ""
     # The model that triaged each title and abstract.
     triage_model: str = ""
+    # Papers whose records are left out, by PMID: retracted or removed_on_request (`col4a1a2.withdrawn`).
+    withdrawn: dict[str, str] = field(default_factory=dict)
+    # Of the extracted papers, how many have a retraction status from Europe PMC.
+    n_retraction_checked: int = 0
 
     def selection(self) -> str:
         if self.include_all:
@@ -95,7 +99,20 @@ class Release:
         return (f"{len(self.evidence)} of {self.n_extracted} extracted records. {len(self.evidence) - n_partial} are "
                 "complete: an adversarial review upheld them, every quote was found in the paper and nothing flags "
                 f"them. {n_partial} are partial: the paper plainly reports the variant in its own carriers, but the "
-                "review could not settle a count or the inheritance, which are left empty rather than given as 0.")
+                "review could not settle a count or the inheritance, which are left empty rather than given as 0."
+                + self.withdrawn_note())
+
+    def withdrawn_note(self) -> str:
+        """Which papers' records are left out whatever their review, and how far retractions were checked."""
+        extracted = len(self.reads)
+        n_ret = sum(1 for w in self.withdrawn.values() if w == "retracted")
+        n_req = sum(1 for w in self.withdrawn.values() if w == "removed_on_request")
+        checked = (f" Retraction status was checked against Europe PMC for {self.n_retraction_checked:,} of the "
+                   f"{extracted:,} papers read" if self.n_retraction_checked else
+                   " Retraction status has not been checked against Europe PMC")
+        return (checked + (f"; {n_ret:,} {'is' if n_ret == 1 else 'are'} retracted, and none of "
+                           f"{'its' if n_ret == 1 else 'their'} records is released" if n_ret else "") + "."
+                + (f" {n_req:,} {'paper was' if n_req == 1 else 'papers were'} removed on request." if n_req else ""))
 
     def unkeyed(self) -> int:
         return sum(1 for e in self.evidence if not variants_mod.group_key(e))
@@ -159,6 +176,10 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
 
     countries = AffiliationLog(st.affiliations).current()
     judgments = _judgments(st)
+    from col4a1a2 import withdrawn as withdrawn_mod
+
+    retraction_rows = jsonl.read_tolerant(st.curated_dir / withdrawn_mod.RETRACTIONS, what="retractions")
+    withdrawn = withdrawn_mod.withdrawn(st.curated_dir, retraction_rows)
 
     evidence: list[dict] = []
     verdicts: dict[str, int] = {}
@@ -179,7 +200,7 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
             n_extracted += 1
             key = record_key(r["pmid"], i, v)
             verdict, flags = rows_mod.record_review(key, v, g, challenge, title_only=title_only,
-                                                    judgment=judgments.get(key))
+                                                    judgment=judgments.get(key), withdrawn=withdrawn.get(r["pmid"]))
             verdicts[verdict] = verdicts.get(verdict, 0) + 1
             reviews.append({"pmid": r["pmid"], "verdict": verdict, "flags": flags})
             fields = rows_mod.fields_at_issue(key, challenge)
@@ -228,7 +249,7 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
     for e in evidence:
         released[e["pmid"]] = released.get(e["pmid"], 0) + 1
     extracted = {r["pmid"] for r in extractions}
-    literature = [_literature_row(ident, r, extracted, released) for ident, r in fold.items()]
+    literature = [_literature_row(ident, r, extracted, released, withdrawn) for ident, r in fold.items()]
     literature.sort(key=lambda r: (r["first_pub_date"], r["identity"]), reverse=True)
 
     # Every input that can change a released row dates the release: a commit
@@ -236,11 +257,16 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
     clinvar_rows = jsonl.read_tolerant(st.curated_dir / "clinvar.jsonl", what="clinvar")
     stamps = [r.get("written_at", "") for r in ledger_rows] + [r["written_at"] for r in extractions] \
         + [c.get("written_at", "") for c in challenges.values()] + [a["written_at"] for a in answers.values()] \
-        + [r["written_at"] for r in countries.values()] + [r["written_at"] for r in clinvar_rows]
+        + [r["written_at"] for r in countries.values()] + [r["written_at"] for r in clinvar_rows] \
+        + [r["written_at"] for r in retraction_rows] \
+        + [p["written_at"] for p in withdrawn_mod.suppressed(st.curated_dir)]
     rel = Release(evidence=evidence, variants=variants_mod.roll_up(evidence), literature=literature,
                   data_as_of=max(stamps, default="")[:10], include_all=include_all, n_extracted=n_extracted,
                   n_spot_checked=sum(judgments.get(e["record_key"]) == "ok" for e in evidence), verdicts=verdicts,
-                  reviews=reviews, reads=reads, model=st.extract_model, triage_model=st.triage_model)
+                  reviews=reviews, reads=reads, model=st.extract_model, triage_model=st.triage_model,
+                  withdrawn=withdrawn,
+                  n_retraction_checked=sum(1 for p, r in withdrawn_mod.fold(retraction_rows).items()
+                                           if p in extracted and r["status"] != "unresolved"))
     from col4a1a2 import clinvar
 
     rel.clinvar_release = clinvar.annotate(rel.variants, clinvar_rows)
@@ -258,7 +284,8 @@ def _blank_strings(row: dict, model) -> dict:
     return row
 
 
-def _literature_row(ident: str, r: dict, extracted: set[str], released: dict[str, int]) -> dict:
+def _literature_row(ident: str, r: dict, extracted: set[str], released: dict[str, int],
+                    withdrawn: dict[str, str]) -> dict:
     triage = r.get("triage") or {}
     pmid = r.get("pmid") or ""
     return _blank_strings({
@@ -270,6 +297,7 @@ def _literature_row(ident: str, r: dict, extracted: set[str], released: dict[str
         "gate_reason": triage.get("llm_reason"),
         "status": paper_status(r, extracted=pmid in extracted),
         "n_records": released.get(pmid, 0),
+        "withdrawn": withdrawn.get(pmid, ""),
     }, schemas.LiteratureRow)
 
 

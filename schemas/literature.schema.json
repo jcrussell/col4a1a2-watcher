@@ -80,6 +80,12 @@
       "description": "Title as indexed",
       "title": "Title",
       "type": "string"
+    },
+    "withdrawn": {
+      "default": "",
+      "description": "retracted (Europe PMC records the paper as retracted) or removed_on_request; either way none of its records is released. Empty otherwise",
+      "title": "Withdrawn",
+      "type": "string"
     }
   },
   "required": [

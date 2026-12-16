@@ -229,3 +229,31 @@ def test_check_covers_affiliations(world):
     _commit(repo, "affiliations")
     jsonl.write(path, [_aff()])
     assert "rewritten-log" in _errors(st, repo, allow_rewrite=False)
+
+
+def test_check_covers_retractions_and_removals(world):
+    from col4a1a2.check import APPEND_ONLY
+
+    st, repo, _ = world
+    assert "retractions.jsonl" in APPEND_ONLY
+    path = st.curated_dir / "retractions.jsonl"
+    row = {"pmid": "1", "status": "none", "pub_types": ["Journal Article"], "corrections": [],
+           "written_at": "2026-12-16T00:00:00+00:00"}
+    jsonl.append(path, row)
+    assert _errors(st, repo, allow_rewrite=False) == set()
+    jsonl.append(path, {**row, "pmid": "999"})
+    assert "dangling-pmid" in _errors(st, repo, allow_rewrite=False)
+    jsonl.write(path, [row])
+    _git(repo, "add", "data/curated")
+    _commit(repo, "retractions")
+    jsonl.write(path, [{**row, "status": "retracted"}])
+    assert "rewritten-log" in _errors(st, repo, allow_rewrite=False)
+    jsonl.write(path, [row])
+
+    doc = st.curated_dir / "suppressed.json"
+    schemas.write_document(doc, {"papers": [{"pmid": "1", "reason": "asked", "written_at": "2026-12-16"}]})
+    assert _errors(st, repo, allow_rewrite=False) == set()
+    schemas.write_document(doc, {"papers": [{"pmid": "999", "reason": "asked", "written_at": "2026-12-16"}]})
+    assert "dangling-pmid" in _errors(st, repo, allow_rewrite=False)
+    doc.write_text('{"papers": [{"pmid": "1"}]}')
+    assert "invalid-document" in _errors(st, repo, allow_rewrite=False)

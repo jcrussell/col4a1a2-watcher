@@ -11,8 +11,8 @@ Tracked files (always):
 - every line parses and validates; no torn last line;
 - keyed caches carry no byte-identical duplicate rows (a re-run with
   `--no-llm-cache` is a same-key row with a newer `written_at`, and allowed);
-- foreign keys: triage, challenge, affiliation and label PMIDs are ledger
-  identities, and every paper the ledger calls challenged has a current
+- foreign keys: triage, challenge, affiliation, retraction, suppression and
+  label PMIDs are ledger identities, and every paper the ledger calls challenged has a current
   challenge row;
 - a derived affiliation row that repeats the row before it for its key is a
   WARN: the writer appends only on change;
@@ -50,8 +50,10 @@ from col4a1a2.extract import rows as rows_mod
 
 LABEL_LOGS = ("labels/record_labels.jsonl", "labels/missed_labels.jsonl", "labels/paper_labels.jsonl")
 APPEND_ONLY = ("ledger.jsonl", "triage.jsonl", "figures.jsonl", "challenges.jsonl", "discovery.jsonl",
-               "extractions.jsonl", "normalized.jsonl", "affiliations.jsonl", "clinvar.jsonl", *LABEL_LOGS)
+               "extractions.jsonl", "normalized.jsonl", "affiliations.jsonl", "clinvar.jsonl", "retractions.jsonl",
+               *LABEL_LOGS)
 TRIAGE_LABELS = "labels/triage.json"
+SUPPRESSED = "suppressed.json"
 ALLOW_REWRITE = "COL4A1A2_ALLOW_REWRITE"
 
 
@@ -122,6 +124,7 @@ class Checker:
         cur = self.st.curated_dir
         data = {name: self.rows(cur / name) for name in APPEND_ONLY}
         labels = self.document(cur / TRIAGE_LABELS) if (cur / TRIAGE_LABELS).exists() else None
+        suppressed = self.document(cur / SUPPRESSED) if (cur / SUPPRESSED).exists() else None
 
         fold = fold_rows(data["ledger.jsonl"])
         identities = set(fold)
@@ -133,7 +136,8 @@ class Checker:
         self.duplicates(cur / "affiliations.jsonl", data["affiliations.jsonl"])
         self.no_op_appends(cur / "affiliations.jsonl", data["affiliations.jsonl"])
 
-        for name in ("triage.jsonl", "challenges.jsonl", "affiliations.jsonl"):
+        self.duplicates(cur / "retractions.jsonl", data["retractions.jsonl"])
+        for name in ("triage.jsonl", "challenges.jsonl", "affiliations.jsonl", "retractions.jsonl"):
             orphans = sorted({r["pmid"] for r in data[name]} - identities)
             if orphans:
                 self.add("ERROR", "dangling-pmid", cur / name,
@@ -142,6 +146,11 @@ class Checker:
             orphans = sorted(set(labels.get("labels", {})) - identities)
             if orphans:
                 self.add("ERROR", "dangling-pmid", cur / TRIAGE_LABELS,
+                         f"{len(orphans)} PMIDs not in the ledger, e.g. {', '.join(orphans[:5])}")
+        if suppressed:
+            orphans = sorted({p["pmid"] for p in suppressed["papers"]} - identities)
+            if orphans:
+                self.add("ERROR", "dangling-pmid", cur / SUPPRESSED,
                          f"{len(orphans)} PMIDs not in the ledger, e.g. {', '.join(orphans[:5])}")
 
         self.labels(cur, data, identities)

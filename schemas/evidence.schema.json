@@ -249,7 +249,7 @@
       "type": "string"
     },
     "review_flags": {
-      "description": "What holds the record back, comma-separated: figure-sourced, ungrounded-quote, disputed, duplicate, title_only or person-rejected; always empty in the default release, only filled under --all",
+      "description": "What holds the record back, comma-separated: figure-sourced, ungrounded-quote, disputed, duplicate, title_only, person-rejected, retracted or removed_on_request; always empty in the default release, only filled under --all",
       "title": "Review Flags",
       "type": "string"
     },

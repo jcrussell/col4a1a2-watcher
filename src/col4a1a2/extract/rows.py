@@ -148,7 +148,8 @@ PERSON_REJECTS = frozenset({"not_a_carrier_record", "duplicate"})
 
 
 def record_review(key: str, variant: dict, grounding: dict, challenge: dict | None, *,
-                  title_only: bool = False, judgment: str | None = None) -> tuple[str, list[str]]:
+                  title_only: bool = False, judgment: str | None = None,
+                  withdrawn: str | None = None) -> tuple[str, list[str]]:
     """A record's checked review verdict and its flags, as `status` and `release build` both see them.
 
     `title_only` is a paper with neither full text nor abstract. Its quotes
@@ -158,6 +159,10 @@ def record_review(key: str, variant: dict, grounding: dict, challenge: dict | No
     `judgment` is a person's current label on the record, if it has one
     (`labels.current_verdicts`). A person who read the paper and found no
     carrier record there outranks both models, so the record is held back.
+
+    `withdrawn` is `retracted` or `removed_on_request` for a paper the release
+    leaves out (`col4a1a2.withdrawn`); it becomes the record's flag, so the
+    record is held back and says why.
     """
     verdict = reviewer_verdict(key, challenge)
     duplicate = key in (((challenge or {}).get("report") or {}).get("duplicates") or [])
@@ -166,6 +171,8 @@ def record_review(key: str, variant: dict, grounding: dict, challenge: dict | No
         flags.append("title_only")
     if judgment in PERSON_REJECTS:
         flags.append("person-rejected")
+    if withdrawn:
+        flags.append(withdrawn)
     return verdict, flags
 
 

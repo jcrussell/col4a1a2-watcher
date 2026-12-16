@@ -1,0 +1,45 @@
+{
+  "$defs": {
+    "SuppressedPaper": {
+      "additionalProperties": false,
+      "properties": {
+        "pmid": {
+          "title": "Pmid",
+          "type": "string"
+        },
+        "reason": {
+          "description": "Why the paper's records were taken out, e.g. an author's or a patient's request, briefly; never a person's name",
+          "title": "Reason",
+          "type": "string"
+        },
+        "written_at": {
+          "title": "Written At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pmid",
+        "reason",
+        "written_at"
+      ],
+      "title": "SuppressedPaper",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The whole document suppressed.json. Papers whose records the release leaves out on request: written by a person, read by `release build`.",
+  "properties": {
+    "papers": {
+      "items": {
+        "$ref": "#/$defs/SuppressedPaper"
+      },
+      "title": "Papers",
+      "type": "array"
+    }
+  },
+  "required": [
+    "papers"
+  ],
+  "title": "SuppressedDoc",
+  "type": "object"
+}

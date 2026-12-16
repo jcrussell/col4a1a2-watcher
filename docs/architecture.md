@@ -21,6 +21,7 @@ flowchart LR
   CHALLENGE["challenges run<br/>adversarial review, batched"]
   NORM["variants normalize<br/>Ensembl VEP"]
   CVF["clinvar fetch<br/>diff per release"]
+  RET["papers retractions<br/>Europe PMC, before a release"]
   PUBLISH["release build<br/>CI, tracked files only"]
   SITE[("evidence + literature<br/>CSV · JSONL · datapackage · site")]
   REPORT["report (planned)<br/>offline"]
@@ -37,6 +38,7 @@ flowchart LR
   SNAP --> CHALLENGE --> RECS
   RECS --> NORM --> RECS
   CVB --> CVF --> RECS
+  EPMC --> RET --> RECS
   RECS --> PUBLISH --> SITE
   RECS -.-> REPORT
 ```
@@ -52,6 +54,8 @@ Rejected candidates are still recorded in the snapshot and the ledger, with the 
 **`challenges run`** asks a second model call to refute each extracted record, and verifies the reviewer's own output before storing it: a disputed verdict must cite a sentence that grounds against the paper text, or it is recorded as fabricated rather than believed.
 
 **`clinvar fetch`** downloads ClinVar's weekly bulk file once per release into the untracked `data/clinvar/<release>/` and appends to the tracked `data/curated/clinvar.jsonl` each COL4A1 or COL4A2 variation that is new, changed or gone, with a schema-checked `clinvar_manifest.json` beside the file counting rows read, rows appended and variants matched against variants requested. `release build` shows ClinVar's classification beside the variants table and derives none.
+
+**`papers retractions`** asks Europe PMC, by PMID, about every paper with extraction records, and appends to the tracked `data/curated/retractions.jsonl` each paper's status the first time it is checked and whenever it changes: retracted (a Retracted Publication, or linked to a retraction notice), an expression of concern, neither, or unresolved. `release build` holds back every record of a retracted paper, and of a paper listed in the hand-written `data/curated/suppressed.json` (removal on request), flagging each `retracted` or `removed_on_request` (`col4a1a2.withdrawn`). The literature table keeps the paper and says which, in `withdrawn`.
 
 **`release build`** builds the published tables, `datapackage.json`, `funnel.json`, `geography.json` and the static site from tracked files alone, so CI can run it from a checkout, and the same commit always builds the same bytes. The site explains itself to data users; what each page and file holds is there, not here. By default it releases complete and partial records (`extract.rows.completeness`); `--all` is for inspection and CI never passes it.
 
@@ -72,7 +76,7 @@ Bootstrap and monthly refresh run the same code; only the date window differs.
 | `data/clinvar/<release>/` | no | ClinVar's bulk file (about 450 MB) and the manifest of the `clinvar fetch` run that read it. Public domain, but large; the rows for our genes are in `data/curated/clinvar.jsonl`. |
 | `data/review/` | no | The review page's data from `col4a1a2-dev labels export`: evidence quotes with a paragraph of context each, never whole articles. |
 | `data/validation/` | no | What `col4a1a2-dev subagents import` and `survey` write: comparison rows answered outside the API, and the survey audit. Never counted. |
-| `data/curated/` | yes | `labels/` (a person's labels: `triage.json`, the hand-assigned triage labels; `sample.json`, the review sample, drawn once; and the append-only `record_labels.jsonl`, `paper_labels.jsonl` and `missed_labels.jsonl`), and the append-only logs `extractions.jsonl`, `triage.jsonl`, `figures.jsonl`, `challenges.jsonl`, `discovery.jsonl`, `normalized.jsonl`, `clinvar.jsonl` (ClinVar's rows for our genes), `affiliations.jsonl` (derived first-author countries, never the affiliation strings) and `ledger.jsonl`. The logs use a union merge driver and are folded by `written_at`, so line order never changes the result. |
+| `data/curated/` | yes | `labels/` (a person's labels: `triage.json`, the hand-assigned triage labels; `sample.json`, the review sample, drawn once; and the append-only `record_labels.jsonl`, `paper_labels.jsonl` and `missed_labels.jsonl`), and the append-only logs `extractions.jsonl`, `triage.jsonl`, `figures.jsonl`, `challenges.jsonl`, `discovery.jsonl`, `normalized.jsonl`, `clinvar.jsonl` (ClinVar's rows for our genes), `retractions.jsonl` (Europe PMC's retraction status of each paper with records, on change), `affiliations.jsonl` (derived first-author countries, never the affiliation strings) and `ledger.jsonl`; and `suppressed.json`, the papers a person took out on request, with a reason. The logs use a union merge driver and are folded by `written_at`, so line order never changes the result. |
 | `schemas/` | yes | JSON Schema for every artefact, exported from `schemas.py` and checked against it by the tests. |
 | `_site/` | no | The release `release build` builds; CI builds its own and deploys it. |
 

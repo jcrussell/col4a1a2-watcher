@@ -31,6 +31,8 @@ In place:
 
 - ClinVar's own classifications beside the variants table, from its weekly bulk file, appended to `data/curated/clinvar.jsonl` as a diff (`clinvar fetch`).
 
+- Retracted papers leave the release (`papers retractions`, Europe PMC's markers, recorded on change), and so do papers removed on request (`data/curated/suppressed.json`); the Sources page says where to ask.
+
 Not yet: enough labels to state precision, the deduplication signals that would narrow the ranges, and `report`.
 
 ## Milestones
@@ -54,6 +56,7 @@ Not yet: enough labels to state precision, the deduplication signals that would 
 - **Deduplication reports ranges, not verdicts.** The variants table brackets overlap between papers; the signals that would narrow a range (allele frequency, author and centre overlap, resolved prior-report claims) are designed in `docs/methods.md` and not built.
 - **14 papers were never triaged.** An early `--oa-only` fetch found them through PubTator and set them aside for having no open full text; no search since has returned them, so no later fetch cleared the mark. Their titles suggest little is lost (GWAS, omics, two from before 1995), but nobody has assessed them. The release lists them as `dropped:oa_filter`.
 - Reviews contribute pointers, never counts, by design.
+- **Article licences are not recorded.** `sources/fulltext.py` drops the JATS `<license>` element at parse time, so the release cannot say which quotes come from CC BY text and which from an abstract the publisher owns; about 90 published records come from papers that are not open access, 59 of them from the abstract alone. Next: keep the licence as an `article_license` column, quote only text whose licence permits it (abstracts under a length cap), and check publishers' text-and-data-mining reservations. Re-parsing the snapshots is local and costs no model spend, but changes each text's hash and so re-keys extraction; plan it with the next prompt change. Raised by the stress test of 2026-12-16, with renaming "complete" (a model review upheld it, which a reader can take for "verified").
 - **The reviewer still sees the extractor's `confidence`.** It is retired from grading but stays in `challenge.SLIM_FIELDS`, because `record_key` and the records digest hash what the reviewer is sent, so dropping it re-keys every person's label. Before the next review prompt bump, give `record_key` its own frozen field tuple, separate from the payload, and drop `confidence` from the payload in the same re-review.
 
 ## Later, optional

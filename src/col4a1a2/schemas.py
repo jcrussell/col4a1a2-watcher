@@ -890,6 +890,37 @@ class ClinvarManifest(Row):
     written_at: str
 
 
+class RetractionRow(Row):
+    """A paper's retraction status as Europe PMC records it, for a paper with extraction records.
+
+    Appended the first time a paper is checked and whenever its status changes
+    (`col4a1a2.withdrawn`), so a paper with a row was checked and the file in
+    order is the history. Europe PMC's words: its publication types and
+    comment-correction links, nothing of ours.
+    """
+
+    pmid: str
+    status: Literal["retracted", "concern", "none", "unresolved"] = Field(
+        description="retracted: a Retracted Publication, or linked to a retraction notice; concern: an expression "
+                    "of concern and no retraction; none: neither; unresolved: Europe PMC returned no record")
+    pub_types: list[str] = Field(description="Europe PMC's pubType list, verbatim")
+    corrections: list[str] = Field(description="Europe PMC's comment-correction links, as '<type> <id or reference>'")
+    written_at: str
+
+
+class SuppressedPaper(Row):
+    pmid: str
+    reason: str = Field(description="Why the paper's records were taken out, e.g. an author's or a patient's "
+                                    "request, briefly; never a person's name")
+    written_at: str
+
+
+class SuppressedDoc(Row):
+    """Papers whose records the release leaves out on request: written by a person, read by `release build`."""
+
+    papers: list[SuppressedPaper]
+
+
 class NormalizedRow(Row):
     """Ensembl's answer to one normalization query. Append-only; newest per `query_key` wins.
 
@@ -1004,7 +1035,8 @@ class EvidenceRow(Row):
                                         "kindreds) or n_tested. Not a review finding: a complete record can "
                                         "have them")
     review_flags: str = Field(description="What holds the record back, comma-separated: figure-sourced, "
-                                          "ungrounded-quote, disputed, duplicate, title_only or person-rejected; "
+                                          "ungrounded-quote, disputed, duplicate, title_only, person-rejected, "
+                                          "retracted or removed_on_request; "
                                           "always empty in the default release, only filled under --all")
     extracted_by: str = Field(description="The model that extracted the record")
     prompt_version: str = Field(description="Version of the extraction prompt")
@@ -1120,6 +1152,9 @@ class LiteratureRow(Row):
                                     "not_relevant, not_triaged or dropped:<reason>; each is defined with the "
                                     "release's list of statuses")
     n_records: int = Field(description="Evidence rows from this paper in this release")
+    withdrawn: str = Field(default="", description="retracted (Europe PMC records the paper as retracted) or "
+                                                   "removed_on_request; either way none of its records is released. "
+                                                   "Empty otherwise")
 
 
 class AffiliationRow(Row):
@@ -1319,6 +1354,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "normalized.jsonl": NormalizedRow,
     "clinvar.jsonl": ClinvarRow,
     "clinvar_manifest.json": ClinvarManifest,
+    "retractions.jsonl": RetractionRow,
+    "suppressed.json": SuppressedDoc,
     "evidence.jsonl": EvidenceRow,
     "variants.jsonl": VariantRow,
     "literature.jsonl": LiteratureRow,
