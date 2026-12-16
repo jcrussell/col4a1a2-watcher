@@ -135,7 +135,9 @@ class Release:
         return (f"{m:,} of the {nv:,} have a ClinVar record (ClinVar file of {self.clinvar_release}"
                 + (f"; {protein:,} matched on the protein change alone" if protein else "")
                 + f"), and {nv - m:,} have none. The ClinVar column is ClinVar's own classification, shown "
-                "beside the literature; this table derives none.")
+                "beside the literature; this table derives none."
+                + (" A protein-only match is marked: ClinVar classified a nucleotide change with that protein "
+                   "change, not necessarily the paper's." if protein else ""))
 
     def notice(self) -> str:
         n, of = self.n_spot_checked, len(self.evidence)

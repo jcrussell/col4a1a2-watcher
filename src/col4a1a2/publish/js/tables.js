@@ -161,7 +161,7 @@
     {key: "inherited", label: "Inherited", cls: "num hide-sm", fields: ["papers_inherited"], value: function (r) { return r.papers_inherited; }},
     {key: "pheno", label: "Phenotypes", cls: "hide-sm", fields: ["phenotype_systems"], value: function (r) { return r.phenotype_systems; }},
     {key: "years", label: "Reported", cls: "hide-sm", help: "Years of the earliest and latest report.", value: function (r) { return r.first_year; }},
-    {key: "clinvar", label: "ClinVar", cls: "hide-sm", help: "ClinVar's own classification of the matched variation, as ClinVar words it, with its review stars. It is ClinVar's, shown beside the literature; nothing here derives a classification. A dash: ClinVar has no record of this variant.", value: function (r) { return r.clinvar_classification; }}
+    {key: "clinvar", label: "ClinVar", cls: "hide-sm", help: "ClinVar's own classification of the matched variation, as ClinVar words it, with its review stars. It is ClinVar's, shown beside the literature; nothing here derives a classification. A dagger (†): the paper gives only the protein change, and ClinVar's classification is of a nucleotide change with that protein change, which may not be the paper's. A dash: ClinVar has no record of this variant.", value: function (r) { return r.clinvar_classification; }}
   ];
   // ClinVar's words, shortened for the cell; the full wording is its title.
   var CV_SHORT = {"Pathogenic": "P", "Likely pathogenic": "LP", "Pathogenic/Likely pathogenic": "P/LP",
@@ -171,8 +171,9 @@
     if (!r.clinvar_match) return el("td", {class: "hide-sm unsettled", text: "—", title: "No ClinVar record of this variant"});
     var short = r.clinvar_classification.split("; ").map(function (c) { return CV_SHORT[c] || c; }).join("; ");
     var stars = r.clinvar_stars == null ? "" : " " + "★".repeat(r.clinvar_stars) + "☆".repeat(4 - r.clinvar_stars);
-    var how = r.clinvar_match === "protein" ? " (matched on the protein change only)" : "";
-    return el("td", {class: "hide-sm clinvar", text: short + stars,
+    var protein = r.clinvar_match === "protein";
+    var how = protein ? " (matched on the protein change only: the classification is of a nucleotide change with this protein change, which may not be the paper's)" : "";
+    return el("td", {class: "hide-sm clinvar", text: (protein ? "† " : "") + short + stars,
                      title: "ClinVar: " + r.clinvar_classification + how + "; " + plural(r.clinvar_variation_ids.length, "variation", "variations")});
   }
   function vaRow(r, frag) {
@@ -228,7 +229,7 @@
         if (i) cv.appendChild(document.createTextNode(", "));
         cv.appendChild(el("a", {href: "https://www.ncbi.nlm.nih.gov/clinvar/variation/" + encodeURIComponent(id) + "/", rel: "noopener", text: id}));
       });
-      if (r.clinvar_match) cv.appendChild(document.createTextNode(" — " + r.clinvar_classification + (r.clinvar_match === "protein" ? " (same protein change; the nucleotide change may differ)" : "")));
+      if (r.clinvar_match) cv.appendChild(document.createTextNode(" — " + r.clinvar_classification + (r.clinvar_match === "protein" ? " (†: classified for a nucleotide change with the same protein change, which may not be the paper's)" : "")));
       v.item("ClinVar", r.clinvar_match ? cv : "", V.clinvar_classification);
       var d = details();
       d.item("Reported before", r.records_prior_report ? plural(r.records_prior_report, "record says", "records say") + " the family was reported before" : "", V.records_prior_report);

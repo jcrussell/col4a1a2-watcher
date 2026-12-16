@@ -282,6 +282,13 @@ def test_a_paper_removed_on_request_leaves_the_release(world):
     assert "1 paper was removed on request." in rel.selection()
 
 
+def test_a_protein_only_clinvar_match_is_marked_on_the_page(world, tmp_path):
+    st, _ = world
+    publish.write(publish.gather(st), tmp_path / "s")
+    html = (tmp_path / "s" / "data.html").read_text()
+    assert '(protein ? "† " : "")' in html and "A dagger (†)" in html
+
+
 def test_the_sources_page_says_where_to_report_an_error_or_ask_for_removal(world, tmp_path):
     from col4a1a2 import __repository__
 
