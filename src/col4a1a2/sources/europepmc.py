@@ -82,7 +82,8 @@ def _to_meta(r: dict) -> PaperMeta:
              if x.get("affiliation")]
             for a in ((r.get("authorList") or {}).get("author") or [])
         ],
-        extra={"pubType": r.get("pubTypeList", {}).get("pubType") if isinstance(r.get("pubTypeList"), dict) else None,
+        extra={"record_source": r.get("source"),
+               "pubType": r.get("pubTypeList", {}).get("pubType") if isinstance(r.get("pubTypeList"), dict) else None,
                # "Retraction in", "Expression of concern in", "Erratum in", ...: how `withdrawn` reads a retraction.
                "corrections": [f"{c.get('type') or ''} {c.get('id') or c.get('reference') or ''}".strip()
                                for c in ((r.get("commentCorrectionList") or {}).get("commentCorrection") or [])
@@ -139,22 +140,29 @@ def lookup_pmids(client: PoliteClient, pmids: list[str], *, chunk: int = 50,
     paper. A wrong field fails silently: the query succeeds, resolves almost
     nothing, and the caller fills in every miss.
 
-    Two details. `EXT_ID` matches PMC-sourced records as well as MED ones --
+    Three details. `EXT_ID` matches PMC-sourced records as well as MED ones --
     which can come back `source=PMC, pmid=null` -- so records without a PMID are
-    dropped rather than keyed wrongly. And the resolution rate is checked per
-    chunk and logged, comparing what was asked for against what came back,
-    since nothing else would notice a collapse.
+    dropped rather than keyed wrongly. Where a PMC-sourced record does carry the
+    PMID, the MED record wins whichever arrives first: it is PubMed's, and the
+    one that carries the publication types and correction links a retraction
+    is read from, so a sparser duplicate cannot un-retract a paper. And the
+    resolution rate is checked per chunk and logged, comparing what was asked
+    for against the distinct PMIDs that came back, since nothing else would
+    notice a collapse.
     """
     out: dict[str, PaperMeta] = {}
     for i in range(0, len(pmids), chunk):
         batch = pmids[i : i + chunk]
         query = " OR ".join(f"EXT_ID:{p}" for p in batch)
-        found = 0
+        got: set[str] = set()
         for m in search(client, query, page_size=100, ttl=ttl):
             if not m.pmid:
                 continue  # a PMC-keyed duplicate of a record we want by PMID
-            out.setdefault(m.pmid, m)
-            found += 1
+            prev = out.get(m.pmid)
+            if prev is None or (m.extra.get("record_source") == "MED" and prev.extra.get("record_source") != "MED"):
+                out[m.pmid] = m
+            got.add(m.pmid)
+        found = len(got)
         if batch and found < len(batch) * min_resolution:
             log.warning("Europe PMC PMID lookup resolved only %d of %d; "
                         "check the query field", found, len(batch))

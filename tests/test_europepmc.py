@@ -36,7 +36,7 @@ class FakeClient:
         q = (params or {}).get("query", "")
         self.queries.append(q)
         ids = {part.split(":", 1)[1] for part in q.split(" OR ") if ":" in part}
-        hits = [r for r in self.records if (r.get("id") or r.get("pmid")) in ids]
+        hits = [r for r in self.records if r.get("id") in ids or r.get("pmid") in ids]
         return FakeResponse({"resultList": {"result": hits}, "hitCount": len(hits)})
 
 
@@ -83,6 +83,17 @@ def test_a_pmc_keyed_duplicate_does_not_displace_the_med_record():
     out = lookup_pmids(c, ["999", "PMC999"], min_resolution=0.0)
     assert set(out) == {"999"}
     assert out["999"].source == "europepmc"
+
+
+def test_a_pmc_record_carrying_the_pmid_never_displaces_pubmed_s(caplog):
+    """A PMC-sourced duplicate with the PMID but without PubMed's publication types and correction links,
+    arriving first, would otherwise read a retracted paper as not retracted."""
+    sparse = {"id": "PMC7", "pmid": "7", "source": "PMC", "title": "dup", "isOpenAccess": "Y", "pmcid": "PMC7"}
+    med = _med("7", pubTypeList={"pubType": ["Retracted Publication"]})
+    for order in ([sparse, med], [med, sparse]):
+        out = lookup_pmids(FakeClient(order), ["7"])
+        assert out["7"].extra["pubType"] == ["Retracted Publication"], order
+    assert "resolved only" not in caplog.text, "two records of one paper are one paper resolved"
 
 
 def test_a_low_resolution_chunk_warns(caplog):
