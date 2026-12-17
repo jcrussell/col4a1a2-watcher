@@ -804,7 +804,11 @@ def test_coverage_by_year_sums_to_the_funnel_and_keeps_undated_papers(world, tmp
     assert sum(r["records_published"] for r in rows) == len(rel.evidence) == 2
     publish.write(rel, tmp_path / "s")
     html = (tmp_path / "s" / "pipeline.html").read_text()
-    assert "<h3>Coverage by year</h3>" in html and '<th scope="row">Not dated</th>' in html
+    assert '<th scope="row">Not dated</th>' in html
+    years, rule, geo = (html.index(x) for x in ('<section id="years"><h2>Coverage by year</h2>', "<hr>", '<section id="geo">'))
+    details = html.index('<details class="details"')
+    assert details < years < rule < geo and html.count("</details>", details, years) == html.count("<details", details, years), \
+        "above the map with a rule between them, and outside the details"
     assert '<th scope="row">2023–2025</th>' in html, "the years before the first record are one row of the table"
     assert "Not drawn: 0 papers read from 2023–2025" in html, "and no column, since several years are not one"
     assert html.count('<div class="yc"') == 2, "one column for 2026 and one for the undated papers"

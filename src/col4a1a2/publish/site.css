@@ -213,7 +213,8 @@ footer .version { overflow-wrap: anywhere; }
   font: 0.84em/1.5 var(--mono); }
 
 /* Pipeline page: one panel per unit, each stage a bar measured against the panel's base. */
-.pipeline > *:not(footer):not(.panel):not(.details):not(#geo) { max-width: var(--measure); }
+.pipeline > *:not(footer):not(.panel):not(.details):not(#geo):not(#years):not(hr) { max-width: var(--measure); }
+.pipeline > hr { border: 0; border-top: 1px solid var(--rule); margin: 28px 0; }
 .pipeline .caption { color: var(--muted); font-size: 0.92em; margin: 0 0 14px; max-width: var(--measure); }
 .pipeline .terms { margin: 0 0 14px; max-width: var(--measure); font-size: 0.95em; }
 .pipeline .terms dt { font-weight: 700; }
@@ -313,7 +314,7 @@ footer .version { overflow-wrap: anywhere; }
   overflow: hidden; margin: 0 0 4px; }
 .stack span { position: absolute; left: 0; top: 0; bottom: 0; }
 .s-read { background: var(--bin3); } .s-in { background: var(--bin5); } .s-found { background: var(--bin1); }
-.yearcols { display: flex; align-items: flex-end; gap: 3px; max-width: 46rem; margin: 6px 0 4px;
+.yearcols { display: flex; align-items: flex-end; gap: 3px; margin: 6px 0 4px;
   border-bottom: 1px solid var(--rule); padding-bottom: 1.5em; }
 .yc { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 2px; position: relative; }
 .yc b { font-weight: 400; font-size: 0.72em; color: var(--muted); text-align: center; line-height: 1.5;

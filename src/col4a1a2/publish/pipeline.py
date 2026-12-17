@@ -170,7 +170,8 @@ def _year_columns(shown: list[dict]) -> str:
 
 
 def _years(rows: list[dict]) -> str:
-    """Coverage by year: a column chart of the papers read, and every count in a table behind a disclosure.
+    """Coverage by year, a section of its own: a column chart of the papers read, and every count in a table
+    behind a disclosure.
 
     Drawn from heights alone, so it reads with scripts off.
     """
@@ -184,14 +185,14 @@ def _years(rows: list[dict]) -> str:
         nums = "".join(f'<td class="num">{r[f]:,}</td>' if r[f] else '<td class="num empty">0</td>'
                        for f in YEAR_COUNTS)
         body.append(f'<tr><th scope="row">{escape(r["name"])}</th>{nums}</tr>')
-    return ('<h3>Coverage by year</h3>'
+    return ('<section id="years"><h2>Coverage by year</h2>'
             f'<p class="caption">{escape(YEARS_CAPTION)}</p><p class="geo-legend year-key">{key}</p>'
             f'{_year_columns(shown)}{note}'
             '<details class="year-numbers"><summary>Every year in numbers</summary>'
             '<div class="wrap"><table class="years"><thead><tr><th>Year</th>'
             '<th class="num">Found</th><th class="num">Read in full</th><th class="num">Abstract only</th>'
             '<th class="num">Title only</th><th class="num">Records</th><th class="num">Published records</th>'
-            f'</tr></thead><tbody>{"".join(body)}</tbody></table></div></details>')
+            f'</tr></thead><tbody>{"".join(body)}</tbody></table></div></details></section>')
 
 
 DEFAULT_SET = "published"  # the map opens on it, and the funnel opens its box
@@ -329,9 +330,10 @@ def body(rel) -> str:
         '"sole reason" counts the records that clearing that one reason would release.</p>'
         '<div class="wrap"><table><thead><tr><th>Reason</th><th>Meaning</th><th class="num">Records</th>'
         f'<th class="num">Sole reason</th></tr></thead><tbody>{held}</tbody></table></div>'),
-        _years(f["coverage_by_year"]),
     ]
     out.append('<details class="details" id="details"><summary>The details</summary>'
                + "".join(details) + "</details>")
+    out.append(_years(f["coverage_by_year"]))
+    out.append("<hr>")
     out.append(_geo(rel))
     return "\n".join(out)
