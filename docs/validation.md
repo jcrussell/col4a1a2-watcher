@@ -13,6 +13,7 @@ The tools live in `col4a1a2-dev`, not in the pipeline's CLI, because they measur
 | 5. Survey coverage | three published surveys' variant tables | `survey` | 2026-12-03 |
 | 6. A person's labels | one non-specialist reader | `labels` and the review page | 2026-12-05, 2026-12-08 |
 | 7. Open copies of papers not read in full | Europe PMC's full-text link lists | `opencopies` | 2026-12-12 |
+| 9. Other people's reviews | reference lists of two systematic reviews | one-off | 2026-12-22 |
 
 ## 1. What the API approach misses (2026-11-04)
 
@@ -117,3 +118,17 @@ uv run col4a1a2-dev survey        # data/validation/survey/survey-audit.json
 The API produces every row that counts. Claude Code subagents audit and calibrate it: they answered the same prompts to measure reproducibility (section 2), reviewed the same records to find where the reviewer's policy was unstated (section 3), and set the gate the API's review had to pass (section 4). Their answers are imported, if at all, under their own label into the gitignored `data/validation/`, never into the curated logs, so they never reach the ledger, a released record or the release. `col4a1a2-dev subagents import` refuses the configured model's name, and a refutation whose quote does not ground is counted as fabricated whoever wrote it.
 
 Why: a subagent has no usage, archived response or effort setting, its served model is what the session reported, and two subagents are the same model as the API. Agreement between them measures reproducibility and finds gaps in instructions; it does not establish that either is right. That takes outside references: published surveys (section 5) and a person (section 6).
+
+## 9. Two systematic reviews (2026-12-22)
+
+**Question.** Do we miss papers that specialists reviewing the same disease cite?
+
+**Method.** The most recent review, Bonaventura et al. (42508350, *Pediatric Neurology*, July 2026; 99 articles, 367 patients), publishes no reference list that Europe PMC or PubMed carries, and its data are available from the authors on request, so it was checked only on the 16 references its preview page shows, matched by title. An earlier one, Gasparini et al. (39016117, *American Journal of Medical Genetics C*, 2024; 685 individuals), has an open reference list in Europe PMC, and all 88 references with a PMID were looked up in the ledger. Four requests, no Claude calls.
+
+**Result.** Of the 16 visible Bonaventura references, 15 concern these genes, and all 15 are in the ledger. Most were read from an abstract or a title and gave no released record. Of Gasparini's 88, 62 were read, 4 were rejected by triage (a mouse study, a common-SNP study and two reviews) and 22 are not in the ledger. By title, those 22 are guidelines, other genes, methods and general cohorts. Two of the cohorts might list a carrier in a table: 28135719, whose full text in Europe PMC does not name either gene, and 34169787, which has no full text there and was not checked further.
+
+Bonaventura's search closed on 1 July 2024. Of the 209 papers with a released record, 49 were first published after that, with 102 records and 72 variants no earlier paper here reports.
+
+**Limits.** 16 references are the ones a preview page chose to show, not a sample. A reference list is not a list of included studies. A paper first published near the closing date may still be in the review.
+
+**Decision.** The full diff waits for the list of 99, which the authors have been asked for. It would mostly measure the closed-access gap (section 5). Nothing here suggests a gap in discovery.

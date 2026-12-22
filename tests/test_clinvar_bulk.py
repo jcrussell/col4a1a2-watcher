@@ -58,7 +58,7 @@ def test_a_release_appends_only_what_changed_and_what_left():
     new[1]["classification"] = "Likely pathogenic"
     new.append({k: v for k, v in _row("4", "2026-12-09").items() if k != "written_at"})
     out, counts = clinvar.diff(old, new, "2026-12-09")
-    assert counts == {"new": 1, "changed": 1, "unchanged": 1, "removed": 1}
+    assert counts == {"new": 1, "changed": 1, "extended": 0, "reread": 0, "unchanged": 1, "removed": 1}
     assert [(r["variation_id"], r["present"]) for r in out] == [("2", True), ("4", True), ("3", False)]
     current = clinvar.fold(old + out)
     assert sorted(current) == ["1", "2", "4"] and current["2"]["classification"] == "Likely pathogenic"
@@ -96,12 +96,12 @@ def test_annotate_adds_clinvars_words_and_its_best_stars():
             _row("11", release="2026-12-09", hgvs_c="NM_001845.6:c.2263G>A", classification="Likely pathogenic")]
     va = [_variant(), _variant(variant_id="NP_001836.3:p.Gly1Arg", coding_keys=["NM_001845.6:c.1G>A"], grch38=[])]
     assert clinvar.annotate(va, rows) == "2026-12-09"
-    assert va[0]["clinvar_variation_ids"] == ["10", "11"] and va[0]["clinvar_stars"] == 3
-    assert va[0]["clinvar_classification"] == "Pathogenic; Likely pathogenic"
-    assert (va[1]["clinvar_match"], va[1]["clinvar_classification"], va[1]["clinvar_stars"]) == ("", "", None)
+    assert va[0]["clinvar"] == {"match": "coding", "variation_ids": ["10", "11"],
+                                "classification": "Pathogenic; Likely pathogenic", "stars": 3}
+    assert va[1]["clinvar"] is None
     gone = rows + [_row("10", release="2026-12-09", present=False, written_at="2026-12-09T01:00:00+00:00")]
     clinvar.annotate(va, gone)
-    assert va[0]["clinvar_variation_ids"] == ["11"], "a variation ClinVar dropped is not shown"
+    assert va[0]["clinvar"]["variation_ids"] == ["11"], "a variation ClinVar dropped is not shown"
 
 
 def _bulk_client(tmp_path, head_lm, get_lm, body=b"gz"):
@@ -152,6 +152,7 @@ def _run(tmp_path, monkeypatch, lines, release="2026-12-08"):
     bulk.mkdir(parents=True, exist_ok=True)
     path = _file(bulk, lines)
     monkeypatch.setattr(src, "fetch_variant_summary", lambda client, root: (path, release, True))
+    monkeypatch.setattr(src, "fetch_companions", lambda client, directory: None)
     monkeypatch.setattr(src, "MIN_ROWS_READ", 2)
     monkeypatch.setattr(src, "MIN_ROWS_PER_GENE", 1)
     monkeypatch.setattr(cli, "make_client", lambda _st: None)
@@ -234,8 +235,163 @@ def test_a_release_on_disk_is_read_again_without_the_network(tmp_path, monkeypat
 
     monkeypatch.setattr(src, "fetch_variant_summary", no_network)
     monkeypatch.setattr(cli, "make_client", no_network)
+    monkeypatch.setattr(src, "fetch_companions", lambda client, directory: None)
     monkeypatch.setattr(src, "MIN_ROWS_READ", 2)
     monkeypatch.setattr(src, "MIN_ROWS_PER_GENE", 1)
     assert cli.cmd_clinvar(argparse.Namespace(settings=st, release="2026-12-09")) == 0
     assert len(st.clinvar.read_text().splitlines()) == 2
     assert cli.cmd_clinvar(argparse.Namespace(settings=st, release="2026-12-01")) == 1, "no such release on disk"
+
+
+CITED = "#AlleleID\tVariationID\trs\tnsv\tcitation_source\tcitation_id\torganization_ids\n"
+SUBMITTED = ("##Overview of the file\n#VariationID:   the identifier\n"
+             "#VariationID\tClinicalSignificance\tDateLastEvaluated\tDescription\tReviewStatus\tSubmitter\tSCV\n")
+ABSENT = "This variant has not been reported in the literature in individuals affected with COL4A1-related conditions."
+
+
+def _companions(directory, cited=(), submitted=()):
+    (directory / src.CITATIONS).write_text(CITED + "".join(f"9\t{v}\t1\t\t{s}\t{i}\t1\n" for v, s, i in cited))
+    with gzip.open(directory / src.SUBMISSIONS, "wt", encoding="utf-8") as f:
+        f.write(SUBMITTED)
+        for v, date, comment, lab, scv in submitted:
+            f.write(f"{v}\tUncertain significance\t{date}\t{comment}\tcriteria provided\t{lab}\t{scv}\n")
+
+
+def test_citations_name_their_own_kind_and_a_row_of_another_variation_is_read_past(tmp_path):
+    _companions(tmp_path, cited=[("2", "PubMed", "111"), ("2", "PubMedCentral", "4544753"),
+                                 ("2", "NCBIBookShelf", "NBK7046"), ("8", "PubMed", "5")])
+    assert src.citations(tmp_path / src.CITATIONS, {"2"}) == ({"2": ["NBK7046", "PMC4544753", "PMID:111"]}, 4)
+
+
+def test_a_submission_keeps_facts_and_one_sentence_never_the_comment(tmp_path):
+    _companions(tmp_path, submitted=[
+        ("2", "Jun 20, 2024", f'"This changes glycine. {ABSENT} Rare (Gould et al., 2005; PMIDs: 15905400, 26686511).',
+         "A Lab", "SCV2.4"),
+        ("2", "-", ABSENT, "OMIM", "SCV1.1"), ("8", "-", "-", "A Lab", "SCV3.1")])
+    got, n = src.submissions(tmp_path / src.SUBMISSIONS, {"2"})
+    omim, lab = got["2"]
+    assert n == 3 and list(got) == ["2"]
+    assert (lab["scv"], lab["evaluated"], lab["unreported"]) == ("SCV2", "2024-06-20", ABSENT)
+    assert lab["pmids"] == ["15905400", "26686511"] and lab["named"] == ["Gould 2005"]
+    assert "glycine" not in str(lab), "the rest of the comment is not kept"
+    assert omim["submitter"] == "OMIM" and omim["unreported"] == "" and omim["evaluated"] == ""
+
+
+def test_only_a_statement_about_the_literature_is_an_unreported_one():
+    for s in (ABSENT, "Has not been previously published as pathogenic or benign to our knowledge",
+              "To our knowledge, no occurrence of c.5G>A in individuals affected with Porencephaly 1 has been reported.",
+              "To our knowledge, this variant has not been previously reported in the relevant scientific literature.",
+              "The variant has not been previously reported in individuals with porencephaly 1."):
+        assert src.unreported(f"A first sentence. {s}") == s
+    for s in ("This variant was not reported in population-based cohorts in gnomAD.",
+              "It had not been previously curated by ICSL or reported in the Human Gene Mutation Database (HGMD).",
+              "This variant has not been reported in a large population database, indicating this variant is rare.",
+              "No published functional evidence has been identified for this variant;",
+              "It has not been reported in individuals with COL4A1-related disorders in the databases available.",
+              "The currently available literature is not sufficient to establish an association.",
+              "This variant has been reported in the literature in individuals affected with stroke.",
+              ("This variant has been reported in the literature in affected individuals (PMID: 1), but has not been "
+               "reported in association with stroke."),
+              "This gene has not been reported in association with autism.",
+              "Functional studies have not been published in the peer-reviewed literature.",
+              "This variant has not been reported in the literature in the homozygous state."):
+        assert src.unreported(s) == "", s
+
+
+def test_a_report_in_clinvar_itself_leaves_the_statement_standing():
+    s = "It has not been reported in the medical literature but has been reported in the ClinVar database."
+    assert src.unreported(s) == s
+
+
+def test_papers_named_without_a_pmid_are_read_in_the_forms_laboratories_use():
+    assert src.named("Seen (Tan_2019, Labelle-Dumais_2011), Kiss2019, Aref2024[article] and (Gould 2005); van der "
+                     "Knaap et al., 2006.") == ["Aref 2024", "Gould 2005", "Kiss 2019", "Labelle-Dumais 2011",
+                                                "Tan 2019", "van der Knaap 2006"]
+
+
+def test_a_list_of_pmids_goes_on_past_a_paper_named_by_author():
+    assert src._pmids("(PMID: 29114093, 34382650, Kiss2019, 22914737, Aref2024[article], 30518145) in 2021, 7654321"
+                      ) == ["22914737", "29114093", "30518145", "34382650"]
+
+
+def test_observed_papers_are_those_a_comment_says_report_this_variant():
+    assert src.observed("This missense change has been observed in individual(s) with stroke (PMID: 31719132). A "
+                        "different missense change at this codon has been reported (PMID: 22222222). Classified by "
+                        "ACMG guidelines as published (PMID: 25741868). It affects glycine (PMID: 7695699)."
+                        ) == ["31719132"]
+
+
+def test_a_better_parser_is_not_a_change_in_clinvar():
+    sub = {"scv": "SCV1", "submitter": "L", "pmids": [], "named": [], "unreported": ""}
+    old = [_row("1", citations=[], submissions=[sub])]
+    new = [{**old[0], "submissions": [{**sub, "named": ["Tan 2019"], "observed": []}]}]
+    assert clinvar.diff(old, new, "2026-12-16")[1]["reread"] == 1
+    new[0]["submissions"][0]["submitter"] = "M"
+    assert clinvar.diff(old, new, "2026-12-16")[1]["changed"] == 1
+
+
+def test_citations_that_no_longer_join_are_refused(tmp_path, monkeypatch):
+    bulk = tmp_path / "bulk" / "2026-12-08"
+    bulk.mkdir(parents=True)
+    _companions(bulk, cited=[("VCV2", "PubMed", "1"), ("VCV5", "PubMed", "2")],
+                submitted=[("2", "-", "-", "A Lab", "SCV1.1"), ("5", "-", "-", "A Lab", "SCV2.1")])
+    st, rc, _ = _run(tmp_path, monkeypatch, [
+        _line("2", "NM_001845.6(COL4A1):c.2263G>A (p.Gly755Arg)"),
+        _line("5", "NM_001846.4(COL4A2):c.4165-1G>A", gene="COL4A2")])
+    assert rc == 1 and not st.clinvar.exists(), "no citation at all would read as every paper uncited"
+
+
+def test_a_companion_without_its_columns_is_refused(tmp_path):
+    import pytest
+
+    (tmp_path / src.CITATIONS).write_text("#AlleleID\tVariationID\n9\t2\n")
+    with pytest.raises(RuntimeError, match="lacks columns"):
+        src.citations(tmp_path / src.CITATIONS, {"2"})
+
+
+def test_companions_are_downloaded_once_and_keep_their_date(tmp_path):
+    lm = "Tue, 08 Dec 2026 22:04:57 GMT"
+    c, gets = _bulk_client(tmp_path, lm, lm)
+    want = {name: "2026-12-08" for name in src.COMPANIONS}
+    assert src.fetch_companions(c, tmp_path) == want and len(gets) == 2
+    assert src.fetch_companions(c, tmp_path) == want and len(gets) == 2
+
+
+def test_reading_a_new_field_extends_a_row_and_is_not_a_change_in_clinvar():
+    old = [_row("1"), _row("2")]
+    new = [{k: v for k, v in r.items() if k != "written_at"} | {"citations": [], "submissions": []} for r in old]
+    new[1]["classification"] = "Benign"
+    out, counts = clinvar.diff(old, new, "2026-12-09")
+    assert counts == {"new": 0, "changed": 1, "extended": 1, "reread": 0, "unchanged": 0, "removed": 0} and len(out) == 2
+    new[0]["citations"] = ["PMID:1"]
+    assert clinvar.diff(old + out, new, "2026-12-16")[1]["changed"] == 1, "a citation added later is a change"
+
+
+def test_a_fetch_stores_both_and_a_later_read_without_them_is_refused(tmp_path, monkeypatch):
+    import json
+
+    lines = [_line("2", "NM_001845.6(COL4A1):c.2263G>A (p.Gly755Arg)"),
+             _line("5", "NM_001846.4(COL4A2):c.4165-1G>A", gene="COL4A2", ref="na", alt="na")]
+    bulk = tmp_path / "bulk" / "2026-12-08"
+    bulk.mkdir(parents=True)
+    _companions(bulk, cited=[("2", "PubMed", "111"), ("8", "PubMed", "5")],
+                submitted=[("2", "-", ABSENT, "A Lab", "SCV2.4"), ("5", "-", "-", "A Lab", "SCV5.1")])
+    st, rc, manifest = _run(tmp_path, monkeypatch, lines)
+    rows = [json.loads(x) for x in st.clinvar.read_text().splitlines()]
+    assert rc == 0 and [r["citations"] for r in rows] == [["PMID:111"], []]
+    assert rows[0]["submissions"][0]["unreported"] == ABSENT
+    doc = json.loads(manifest.read_text())
+    assert doc["n_submitted"] == 2 and doc["companion_rows"] == {src.CITATIONS: 2, src.SUBMISSIONS: 2}
+    st, rc, _ = _run(tmp_path, monkeypatch, lines, release="2026-12-15")
+    assert rc == 1 and len(st.clinvar.read_text().splitlines()) == 2, "missing files never erase what is held"
+
+
+def test_variations_without_a_submission_mean_a_truncated_file(tmp_path, monkeypatch):
+    bulk = tmp_path / "bulk" / "2026-12-08"
+    bulk.mkdir(parents=True)
+    _companions(bulk, cited=[("2", "PubMed", "1"), ("2", "PubMed", "2")],
+                submitted=[("8", "-", "-", "A Lab", "SCV1.1"), ("9", "-", "-", "A Lab", "SCV2.1")])
+    st, rc, _ = _run(tmp_path, monkeypatch, [
+        _line("2", "NM_001845.6(COL4A1):c.2263G>A (p.Gly755Arg)"),
+        _line("5", "NM_001846.4(COL4A2):c.4165-1G>A", gene="COL4A2")])
+    assert rc == 1 and not st.clinvar.exists()

@@ -58,12 +58,17 @@ SOURCES: tuple[Source, ...] = (
            "papers it found (found_by); none of its annotations are published.",
            hosts=("www.ncbi.nlm.nih.gov",)),
     Source("clinvar", "ClinVar", "https://www.ncbi.nlm.nih.gov/clinvar/",
-           "ClinVar's own classification and review status of each variant, from its bulk file, shown beside "
-           "the variants table under the release named in the table's notes. Nothing here derives a "
+           "ClinVar's own classification and review status of each variant, the papers it cites, and who submitted "
+           "it and when, from its bulk files, under the release named in the variants table's notes; and the one "
+           "sentence of a submission that says a variant is not in the literature. Nothing here derives a "
            "classification.",
-           "NCBI states that its databases are in the public domain. The ClinVar columns are ClinVar's words, "
-           "with its release date.",
-           cite="ClinVar (Landrum MJ et al., NCBI), with the release named in the variants table's notes.",
+           "NCBI's policies (read 2026-12-22): “NCBI itself places no restrictions on the use or distribution of "
+           "the data contained therein”, and some submitters “may claim patent, copyright, or other intellectual "
+           "property rights” in what they submitted. ClinVar asks those who distribute its data to credit it as the "
+           "source. Each sentence is its submitter's, named and dated beside it. "
+           "No text is taken from OMIM's or GeneReviews' submissions, whose content has its own copyright.",
+           cite="ClinVar (Landrum MJ et al., PMID 29165669), with the release named in the variants table's notes, "
+                "and the submitter for anything a submission says.",
            caveat=CLINVAR_CAVEAT, hosts=("ftp.ncbi.nlm.nih.gov",)),
     Source("ensembl", "Ensembl VEP", "https://www.ensembl.org",
            "Variant keys on the reference transcripts, GRCh38 positions, and GRCh37 positions mapped to GRCh38.",

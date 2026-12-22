@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import logging
+import os
 import re
 from pathlib import Path
 
@@ -54,11 +56,19 @@ def cited_pmids(client: PoliteClient, terms: list[str] | tuple[str, ...], email:
 
 # ---------------------------------------------------------------- bulk classifications
 #
-# The weekly bulk file, not per-variant queries (docs/sources.md). One file of
-# every ClinVar variant, about 450 MB compressed; the rows for our genes are a
-# few thousand. Public domain, as NCBI's databases are.
+# The weekly bulk files, not per-variant queries (docs/sources.md): one row per
+# variant, per cited paper and per laboratory's submission, for all of ClinVar.
+# About 1.1 GB together; the rows for our genes are a few thousand.
 
-VARIANT_SUMMARY = "https://ftp.ncbi.nlm.nih.gov/pub/clinvar/tab_delimited/variant_summary.txt.gz"
+TAB_DELIMITED = "https://ftp.ncbi.nlm.nih.gov/pub/clinvar/tab_delimited"
+VARIANT_SUMMARY = f"{TAB_DELIMITED}/variant_summary.txt.gz"
+# Read beside the summary, from the same directory: the papers ClinVar links to each variation, and what
+# each laboratory submitted.
+CITATIONS = "var_citations.txt"
+SUBMISSIONS = "submission_summary.txt.gz"
+COMPANIONS = (CITATIONS, SUBMISSIONS)
+# NCBI writes the files hours apart. Further apart than this they are not one release, and it is said so.
+MAX_DAYS_APART = 2
 SUMMARY_MAX_BYTES = 1 << 30
 SUMMARY_DEADLINE_S = 3600.0
 # What a whole bulk file holds, so a truncated or changed one is refused: about 9 million rows, and
@@ -69,6 +79,11 @@ MIN_ROWS_PER_GENE = 100
 # MATCH_CHECK_MIN rows, so a small test table does not warn).
 MIN_MATCHED_SHARE = 0.2
 MATCH_CHECK_MIN = 50
+# Every variation is in ClinVar because somebody submitted it, so nearly all of ours must have a submission.
+MIN_SUBMITTED_SHARE = 0.9
+# And most cite something, if only the guidelines (77% on 2026-12-15). Far fewer means the ids no longer join, which
+# would read as ClinVar citing none of our papers.
+MIN_CITED_SHARE = 0.5
 
 # ClinVar's review status as the star rating its site shows.
 STARS = {
@@ -128,6 +143,151 @@ def fetch_variant_summary(client: PoliteClient, root: Path) -> tuple[Path, str, 
         dest.unlink()
         raise RuntimeError(f"ClinVar variant_summary changed during the download ({release} -> {got}); run again")
     return dest, release, True
+
+
+def fetch_companions(client: PoliteClient, directory: Path) -> dict[str, str]:
+    """The citation and submission files beside a release's summary, each downloaded once; their dates by name.
+
+    A file's date is kept as its modification time, so a release read again from disk still knows it.
+    """
+    for name in COMPANIONS:
+        dest = directory / name
+        if dest.is_file():
+            continue
+        r = client.download(f"{TAB_DELIMITED}/{name}", max_bytes=SUMMARY_MAX_BYTES, deadline_s=SUMMARY_DEADLINE_S,
+                            dest=dest)
+        if not r.ok:
+            raise RuntimeError(f"ClinVar {name}: HTTP {r.status}")
+        written = dt.datetime.fromisoformat(_release(r.headers)).replace(tzinfo=dt.UTC).timestamp()
+        os.utime(dest, (written, written))
+    return companion_dates(directory)
+
+
+def companion_dates(directory: Path) -> dict[str, str]:
+    """The date of each companion file on disk; a missing file is absent."""
+    return {name: dt.datetime.fromtimestamp((directory / name).stat().st_mtime, dt.UTC).date().isoformat()
+            for name in COMPANIONS if (directory / name).is_file()}
+
+
+# How each source of a citation writes its id, once.
+_CITED_AS = {"PubMed": "PMID:{}", "PubMedCentral": "PMC{}", "NCBIBookShelf": "{}"}
+
+
+def _table(path: Path, need: tuple[str, ...]):
+    """A tab-delimited ClinVar file as (columns by name, rows). Its header is the last line opening with #."""
+    import csv
+    import gzip
+
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rt", encoding="utf-8", newline="") as f:
+        header: list[str] = []
+        # No quoting: a submitter's comment may open with a quotation mark and never close it.
+        for row in csv.reader(f, delimiter="\t", quoting=csv.QUOTE_NONE):
+            if row and row[0].startswith("#"):
+                header = [h.lstrip("#") for h in row]
+                continue
+            if missing := [h for h in need if h not in header]:
+                raise RuntimeError(f"ClinVar {path.name} lacks columns {missing}; the format has changed")
+            yield {h: row[header.index(h)] for h in need} if len(row) >= len(header) else None
+
+
+def citations(path: Path, variations: set[str]) -> tuple[dict[str, list[str]], int]:
+    """The papers ClinVar links to each of `variations` (`PMID:...`, `PMC...`, `NBK...`), and the rows read."""
+    out: dict[str, set[str]] = {}
+    n = 0
+    for r in _table(path, ("VariationID", "citation_source", "citation_id")):
+        n += 1
+        if r and r["VariationID"] in variations:
+            how = _CITED_AS.get(r["citation_source"], r["citation_source"] + ":{}")
+            out.setdefault(r["VariationID"], set()).add(how.format(r["citation_id"]))
+    return {k: sorted(v) for k, v in out.items()}, n
+
+
+# Submitters whose text is under a copyright of their own (docs/sources.md): that they submitted is a fact and is
+# kept, and none of their words are.
+OWN_COPYRIGHT = ("OMIM", "GeneReviews")
+# A list of PMIDs, going on past a paper named by author and year: "31857254, Kiss2019, 22914737".
+_PMIDS = re.compile(r"(?:PMIDs?|PubMed(?: IDs?)?)[:\s#]*(\d{5,8}(?:\s*(?:,|;|and|&|/)\s*"
+                    r"(?:[A-Z][\w’'-]*\d{4}(?:\[article\])?\s*[,;]\s*)*(?:PMIDs?:?\s*)?\d{5,8})*)", re.IGNORECASE)
+_NAMED = re.compile(r"((?:(?:van|von|de|der|den|di|la|le)\s+)*[A-Z][\w'’-]+)\s+(?:et al\.?|and [A-Z][\w'’-]+),?\s*\(?(\d{4})")
+# As laboratories also write them: Tan_2019, Kiss2019, (Gould 2005).
+_SURNAME = r"([A-Z][^\W\d_]+(?:['’-][^\W\d_]+)*)"
+_NAMED_SHORT = re.compile(rf"\b{_SURNAME}_?((?:19|20)\d\d)\b|\({_SURNAME},? ((?:19|20)\d\d)\)")
+# A sentence saying this variant, not another at its residue, was seen in people.
+_OBSERVED = re.compile(r"\b(?:observed|reported|identified|described|detected|found|seen|published)\b", re.IGNORECASE)
+_ANOTHER = re.compile(r"\b(?:other|different|another|comparable) (?:\w+ )?(?:variant|change|substitution)", re.IGNORECASE)
+_SENTENCE = re.compile(r"(?<=[.;])\s+(?=[A-Z])")
+_BEEN = r"\b(?:not|never)\s+(?:been\s+)?(?:previously\s+)?(?:been\s+)?"
+# A sentence saying the variant is not in the literature. Absence from a population database, from HGMD or from
+# functional work is a different statement, and none of these match one.
+_UNREPORTED = re.compile("|".join((
+    _BEEN + r"(?:reported|published|described|identified)\b[^.;]{0,60}\bin the (?:[\w-]+ ){0,2}literature",
+    _BEEN + r"(?:reported|published|described)\b[^.;]{0,60}\bas (?:a )?pathogenic",
+    _BEEN + r"(?:reported|published|described)(?: previously)? in (?:affected )?(?:individuals|patients)\b"
+            r"(?![^.;]*\bdatabases?\b)",
+    _BEEN + r"(?:reported|published|described)(?: previously)? in association with",
+    r"\bno occurrence of\b[^;]{0,120}\bin individuals affected",
+)), re.IGNORECASE)
+
+
+# Sentences that match and say something else: about the gene or a study, about one zygosity, or going on to report it.
+_NOT_THE_VARIANT = re.compile(r"^(?:this|the) gene\b|\bstudies (?:have|has|were)\b|\bin the (?:homo|hemi)zygous", re.IGNORECASE)
+_BUT_REPORTED = re.compile(r"^(?!.*\bno occurrence of\b).*\b(?:has|have|was|were) (?:also )?(?:been )?(?:previously )?(?:reported|published|described|"
+                           r"observed)\b", re.IGNORECASE)
+
+
+def unreported(comment: str) -> str:
+    """The sentence of a submission's comment saying the variant is not in the literature, verbatim, or empty.
+
+    One that also says it was reported is not one, unless the report is ClinVar's own.
+    """
+    return next((s.strip().rstrip(";") for s in _SENTENCE.split(comment)
+                 if _UNREPORTED.search(s) and not _NOT_THE_VARIANT.search(s.strip())
+                 and ("ClinVar" in s or not _BUT_REPORTED.search(s))), "")
+
+
+def _pmids(text: str) -> list[str]:
+    return sorted({p for m in _PMIDS.findall(text) for p in re.findall(r"\d{5,8}", m)})
+
+
+def observed(comment: str) -> list[str]:
+    """The PMIDs a comment names in a sentence saying the variant was seen in people."""
+    return sorted({p for s in _SENTENCE.split(comment)
+                   if _OBSERVED.search(s) and not _ANOTHER.search(s) and "guideline" not in s for p in _pmids(s)})
+
+
+def named(comment: str) -> list[str]:
+    """The papers a comment names by first author and year, as `Gould 2005`."""
+    short = ((a or b, y or z) for a, y, b, z in _NAMED_SHORT.findall(comment))
+    return sorted({f"{a} {y}" for a, y in [*_NAMED.findall(comment), *short]})
+
+
+def _iso(date: str) -> str:
+    """ClinVar's `Jun 20, 2024` as 2024-06-20; empty for none."""
+    return "" if date in ("", "-") else dt.datetime.strptime(date, "%b %d, %Y").date().isoformat()
+
+
+def submissions(path: Path, variations: set[str]) -> tuple[dict[str, list[dict]], int]:
+    """What each laboratory submitted on each of `variations`, and the rows read.
+
+    The comment itself is not kept: only the papers it names, by PMID and by
+    author and year, and the one sentence saying the variant is unreported.
+    """
+    out: dict[str, list[dict]] = {}
+    n = 0
+    for r in _table(path, ("VariationID", "ClinicalSignificance", "DateLastEvaluated", "Description", "ReviewStatus",
+                           "Submitter", "SCV")):
+        n += 1
+        if not r or r["VariationID"] not in variations:
+            continue
+        comment = r["Description"]
+        out.setdefault(r["VariationID"], []).append({
+            "scv": r["SCV"].split(".")[0], "submitter": r["Submitter"],
+            "classification": r["ClinicalSignificance"], "evaluated": _iso(r["DateLastEvaluated"]),
+            "review_status": r["ReviewStatus"],
+            "pmids": _pmids(comment), "observed": observed(comment), "named": named(comment),
+            "unreported": "" if r["Submitter"] in OWN_COPYRIGHT else unreported(comment)})
+    return {k: sorted(v, key=lambda s: s["scv"]) for k, v in out.items()}, n
 
 
 def gene_of(symbols: str, genes: tuple[str, ...]) -> str | None:

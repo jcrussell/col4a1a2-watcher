@@ -37,6 +37,7 @@ HELD_BACK = {
     "disputed": "The reviewer quoted a sentence that contradicts the record.",
     "ungrounded-quote": "A supporting quote was not found word for word in the paper.",
     "duplicate": "The reviewer judged it a repeat of another record in the same paper.",
+    "somatic": "The change was found in a tumor or lesion and not carried in the germline, so nobody is a carrier.",
     "person-rejected": ("A person read the paper and judged that this is not a carrier record, or repeats "
                         "another one."),
     withdrawn.RETRACTED: "Europe PMC records the paper as retracted.",
@@ -48,6 +49,7 @@ HELD_BACK = {
 # Each held-back reason's name as a reader sees it: the verdicts' labels, and the flags'.
 REASON_LABELS = {**VERDICT_LABELS, "figure-sourced": "Figure only",
                  "title_only": "Title only", "ungrounded-quote": "Quote not found", "duplicate": "Duplicate",
+                 "somatic": "Somatic",
                  "person-rejected": "Rejected by a person", withdrawn.RETRACTED: "Retracted",
                  withdrawn.SUPPRESSED_FLAG: "Removed on request"}
 

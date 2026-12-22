@@ -31,6 +31,8 @@ In place:
 
 - ClinVar's own classifications beside the variants table, from its weekly bulk file, appended to `data/curated/clinvar.jsonl` as a diff (`clinvar fetch`).
 
+- ClinVar in the row details and the evidence table: published papers ClinVar's record of the same variant does not cite, and submissions that found no report of a variant after one was published (`gaps.py`). A page listing them was built and dropped before release (`docs/measurements.md`, 2026-12-22).
+
 - Retracted papers leave the release (`papers retractions`, Europe PMC's markers, recorded on change), and so do papers removed on request (`data/curated/suppressed.json`); the Sources page says where to ask.
 
 Not yet: enough labels to state precision, the deduplication signals that would narrow the ranges, and `report`.
@@ -60,6 +62,12 @@ Not yet: enough labels to state precision, the deduplication signals that would 
 - **The reviewer still sees the extractor's `confidence`.** It is retired from grading but stays in `challenge.SLIM_FIELDS`, because `record_key` and the records digest hash what the reviewer is sent, so dropping it re-keys every person's label. Before the next review prompt bump, give `record_key` its own frozen field tuple, separate from the payload, and drop `confidence` from the payload in the same re-review.
 - **An AWS bundle with images only can lock out Europe PMC's data files** (`supplements.fetch_bundle`) when Europe PMC's request fails that run; and a body-scan answer holding only a publisher's front matter is cached with no expiry, so a body published later is never scanned. Both from the v0.4.0 pre-release review.
 - **The completeness pill is hidden below 640 px**, and its explanation is hover text, which touch screens do not show.
+
+- **Tumor-only variants pass review as carriers.** Three records released until 2026-12-22 were somatic changes found only in a tumor (31575382, 33830670, 38321573). They are now held back with a `somatic` flag (`rows.is_somatic`), which reads the extractor's own account of the carrier. The person's labels found one of this kind before (40932096). The extraction prompt needs a rule at its next bump; until then one worded another way passes.
+- **Submissions to ClinVar name papers discovery has not seen.** `clinvar.jsonl` now holds the PMIDs that comments name, and 50 cited or named papers are not in the ledger. Most are guidelines and other genes, but Europe PMC finds our genes in the full text of 12, among them exome cohorts (36580209, 34930662, 33528536, 32799327, 31738409, 31564432). `papers fetch` reads only the papers ClinVar links, through E-utilities; adding the comments' PMIDs is a small change.
+- **The diff against Bonaventura et al. 2026 waits on its list of included articles** (`docs/validation.md`, section 9).
+
+- **A protein change written with the gene in front is not normalized** (`COL4A1-P304L`, 27166760), so it gets no key and is never looked up in ClinVar, which has it (variation 707708). 24 released records have no key, most of them copy-number changes; ClinVar's records spanning both genes are not read either.
 
 ## Later, optional
 

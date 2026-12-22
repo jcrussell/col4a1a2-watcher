@@ -1,4 +1,208 @@
 {
+  "$defs": {
+    "ClinvarLink": {
+      "additionalProperties": false,
+      "description": "Whether ClinVar's record of the variant knows this paper.",
+      "properties": {
+        "classification": {
+          "description": "ClinVar's own classification of the matched variations, as ClinVar words it; never ours. ClinVar states that its data are not intended for direct diagnostic use or medical decision-making without review by a genetics professional, and that NIH does not independently verify the submitted information.",
+          "title": "Classification",
+          "type": "string"
+        },
+        "knows_paper": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "ClinVar links this paper to the variant, or a submission's comment names it; false is a gap in ClinVar's citations, not evidence about the variant. Empty if ClinVar's citations were not read",
+          "title": "Knows Paper"
+        },
+        "match": {
+          "description": "How the variant was matched to ClinVar: coding (the same coding change), position (the same GRCh38 substitution), or protein (a variant known only by its protein change, matched to every ClinVar variation with that change); empty when no ClinVar record was found, which includes a variant that could not be normalized and so was never looked up, and a ClinVar record spanning more than one gene, which is not read",
+          "enum": [
+            "coding",
+            "position",
+            "protein"
+          ],
+          "title": "Match",
+          "type": "string"
+        },
+        "reporting_papers": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Of the papers ClinVar knows for the variant, those with an extracted record of it here, current or earlier, held back or not. Submissions also cite guidelines and papers on other variants, which are not counted",
+          "title": "Reporting Papers"
+        },
+        "stars": {
+          "description": "ClinVar's review status as stars (0 to 4), the best among the matched variations; empty when unmatched",
+          "title": "Stars",
+          "type": "integer"
+        },
+        "submissions": {
+          "description": "Every submission on the variant, newest evaluation first: who, their classification, and when. Authors and their laboratories submit their own cases, so one can be of the same patient as the paper",
+          "items": {
+            "$ref": "#/$defs/ClinvarSubmitted"
+          },
+          "title": "Submissions",
+          "type": "array"
+        },
+        "unchecked_papers": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Of the papers ClinVar knows for the variant, those that may report it and that we cannot rule out: not read in full here, or named by a submission as reporting it",
+          "title": "Unchecked Papers"
+        },
+        "unreported": {
+          "description": "Submissions saying they found no report of the variant: who, when last evaluated, their sentence, its scope, and whether this paper was out by then. Most mean no report in people with a related condition, which this paper need not contradict. The sentences are the submitters' own, not CC BY",
+          "items": {
+            "$ref": "#/$defs/ClinvarStatement"
+          },
+          "title": "Unreported",
+          "type": "array"
+        },
+        "variation_ids": {
+          "description": "ClinVar VariationIDs matched",
+          "items": {
+            "type": "string"
+          },
+          "title": "Variation Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "match",
+        "variation_ids",
+        "classification",
+        "stars",
+        "knows_paper",
+        "reporting_papers",
+        "unchecked_papers",
+        "submissions",
+        "unreported"
+      ],
+      "title": "ClinvarLink",
+      "type": "object"
+    },
+    "ClinvarStatement": {
+      "additionalProperties": false,
+      "description": "One laboratory's statement, in its submission to ClinVar, that it found no report of a variant.",
+      "properties": {
+        "evaluated": {
+          "description": "When it last evaluated the variant, YYYY-MM-DD; empty if not given",
+          "title": "Evaluated",
+          "type": "string"
+        },
+        "paper_was_out": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "This paper was first published before that evaluation; null if either date is missing, on a protein-only match, where the statement may be about another nucleotide change, or when the paper's change is somatic",
+          "title": "Paper Was Out"
+        },
+        "scope": {
+          "description": "What it says was not found: any report in the literature; a report in people with a related condition; or a report calling the variant pathogenic or benign. A paper can fall outside the last two and leave the statement true",
+          "enum": [
+            "literature",
+            "patients",
+            "as_pathogenic"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "scv": {
+          "description": "The submission's accession, as in submissions",
+          "title": "Scv",
+          "type": "string"
+        },
+        "sentence": {
+          "description": "Its sentence, verbatim",
+          "title": "Sentence",
+          "type": "string"
+        },
+        "submitter": {
+          "description": "The laboratory that submitted it",
+          "title": "Submitter",
+          "type": "string"
+        },
+        "variation_id": {
+          "description": "The ClinVar variation it was submitted on",
+          "title": "Variation Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scv",
+        "variation_id",
+        "submitter",
+        "evaluated",
+        "sentence",
+        "scope",
+        "paper_was_out"
+      ],
+      "title": "ClinvarStatement",
+      "type": "object"
+    },
+    "ClinvarSubmitted": {
+      "additionalProperties": false,
+      "description": "One submission on a variant, as the release shows it: who classified it, as what, and when.",
+      "properties": {
+        "classification": {
+          "description": "The submitter's own classification, as ClinVar words it",
+          "title": "Classification",
+          "type": "string"
+        },
+        "evaluated": {
+          "description": "When it was last evaluated, YYYY-MM-DD; empty if not given",
+          "title": "Evaluated",
+          "type": "string"
+        },
+        "scv": {
+          "description": "Submission accession, without its version",
+          "title": "Scv",
+          "type": "string"
+        },
+        "submitter": {
+          "title": "Submitter",
+          "type": "string"
+        },
+        "variation_id": {
+          "description": "The ClinVar variation it was submitted on",
+          "title": "Variation Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scv",
+        "variation_id",
+        "submitter",
+        "classification",
+        "evaluated"
+      ],
+      "title": "ClinvarSubmitted",
+      "type": "object"
+    }
+  },
   "additionalProperties": false,
   "description": "One row of evidence.jsonl. One published record: a variant reported in carriers in one paper.",
   "properties": {
@@ -23,6 +227,18 @@
       "description": "Short citation: first author, journal, year, PMID, DOI",
       "title": "Citation",
       "type": "string"
+    },
+    "clinvar": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ClinvarLink"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "ClinVar's record of this record's variant, and whether it knows this paper; null when none was found, or when the variant could not be normalized (empty variant_key) and so was never looked up"
     },
     "completeness": {
       "description": "complete (upheld by the review, nothing flagged), partial (the variant is plainly reported in the paper's own carriers, but the review could not settle the fields in unsettled), or held_back (only under --all)",
@@ -249,7 +465,7 @@
       "type": "string"
     },
     "review_flags": {
-      "description": "What holds the record back, comma-separated: figure-sourced, ungrounded-quote, disputed, duplicate, title_only, person-rejected, retracted or removed_on_request; always empty in the default release, only filled under --all",
+      "description": "What holds the record back, comma-separated: figure-sourced, ungrounded-quote, disputed, duplicate, title_only, somatic, person-rejected, retracted or removed_on_request; always empty in the default release, only filled under --all",
       "title": "Review Flags",
       "type": "string"
     },

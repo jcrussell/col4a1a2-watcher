@@ -162,3 +162,10 @@ def test_a_second_writer_is_refused_and_told_who_holds_the_lock(tmp_path):
         hold_lock(lock)
     first.close()
     hold_lock(lock).close()  # released when the holder goes away
+
+
+def test_an_object_in_a_table_becomes_columns_and_one_in_a_list_becomes_pairs(tmp_path):
+    p = tmp_path / "t.csv"
+    jsonl.write_table(p, ["a", "o_x", "o_y"], [{"a": 1, "o": {"x": True, "y": [{"who": "L", "when": None}, {"who": "M"}]}},
+                                               {"a": 2, "o": None}])
+    assert p.read_text() == "a,o_x,o_y\n1,true,who: L; when: | who: M\n2,,\n"

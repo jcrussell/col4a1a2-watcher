@@ -50,9 +50,10 @@ JS = Path(__file__).with_name("js")
 CSS = Path(__file__).with_name("site.css")
 DESCRIPTION = ("Published COL4A1 and COL4A2 variants and their carriers, machine-extracted from the literature "
                "with every fact tied to a paper and a verbatim quote.")
-EVIDENCE_COLUMNS = list(schemas.EvidenceRow.model_fields)
-LITERATURE_COLUMNS = list(schemas.LiteratureRow.model_fields)
-VARIANT_COLUMNS = list(schemas.VariantRow.model_fields)
+# The CSVs' columns: `clinvar`, an object in the JSON Lines, is one column per field there.
+EVIDENCE_COLUMNS = list(schemas.flat_fields(schemas.EvidenceRow))
+LITERATURE_COLUMNS = list(schemas.flat_fields(schemas.LiteratureRow))
+VARIANT_COLUMNS = list(schemas.flat_fields(schemas.VariantRow))
 
 
 def model_name(model_id: str) -> str:
@@ -144,8 +145,8 @@ class Release:
         if not self.clinvar_release:
             return ""
         nv = len(self.variants)
-        m = sum(1 for v in self.variants if v.get("clinvar_match"))
-        protein = sum(1 for v in self.variants if v.get("clinvar_match") == "protein")
+        m = sum(1 for v in self.variants if v.get("clinvar"))
+        protein = sum(1 for v in self.variants if (v.get("clinvar") or {}).get("match") == "protein")
         return (f"{m:,} of the {nv:,} have a ClinVar record (ClinVar file of {self.clinvar_release}"
                 + (f"; {protein:,} matched on the protein change alone" if protein else "")
                 + f"), and {nv - m:,} have none. The ClinVar column is ClinVar's own classification, shown "
@@ -233,6 +234,7 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
         build = normalize.paper_build(r["extraction"].get("variants") or [], answers)
         for i, v in enumerate(r["extraction"].get("variants") or []):
             n_extracted += 1
+            keys = normalize.link(v, answers, build)
             key = record_key(r["pmid"], i, v)
             verdict, flags = rows_mod.record_review(key, v, g, challenge, title_only=title_only,
                                                     judgment=judgments.get(key), withdrawn=withdrawn.get(r["pmid"]))
@@ -265,7 +267,7 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
                 "review_flags": ", ".join(flags),
                 "extracted_by": r.get("model"), "prompt_version": r["prompt_version"],
                 "extracted_at": r["written_at"],
-                **normalize.link(v, answers, build),
+                **keys,
             })
             evidence.append(_blank_strings(row, schemas.EvidenceRow))
     # Along the protein, as the Variants table runs; records with no variant key last.
@@ -301,9 +303,18 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
                   n_retraction_checked=sum(1 for p, r in statuses.items() if p in extracted and r["status"] != "unresolved"),
                   n_concern=sum(1 for p, r in statuses.items() if p in extracted and r["status"] == "concern"),
                   retractions_checked_on=((withdrawn_mod.manifest(st.curated_dir) or {}).get("written_at") or "")[:10])
-    from col4a1a2 import clinvar
+    from col4a1a2 import clinvar, gaps
 
     rel.clinvar_release = clinvar.annotate(rel.variants, clinvar_rows)
+    papers = {r["pmid"]: {"published": r.get("first_pub_date"), "read": reads.get(r["pmid"]),
+                          "likely": (r.get("triage") or {}).get("llm_keep")} for r in fold.values() if r.get("pmid")}
+    # Every extraction held, not only the current one: a later reading can miss a variant an earlier one found.
+    records = []
+    for r in jsonl.read_tolerant(st.extractions, what="extractions"):
+        found = (r.get("extraction") or {}).get("variants") or []
+        build = normalize.paper_build(found, answers)
+        records += [{"pmid": r["pmid"], "gene": v.get("gene"), **normalize.link(v, answers, build)} for v in found]
+    gaps.annotate(rel.evidence, clinvar_rows, papers, records)
     sets = funnel_mod.paper_sets(fold, rel)
     rel.funnel = funnel_mod.build(fold, texts, rel, sets)
     rel.geography = geography_mod.build(sets, rel, countries)
@@ -352,7 +363,7 @@ def _table_schema(model) -> dict:
     """Frictionless Table Schema from a row model, so column docs come from the code."""
     kinds = {"str": "string", "int": "integer", "bool": "boolean", "list": "string"}
     fields = []
-    for name, f in model.model_fields.items():
+    for name, f in schemas.flat_fields(model).items():
         ann = str(f.annotation)
         kind = next((v for k, v in kinds.items() if ann.startswith(k) or f"<class '{k}'>" in ann), "string")
         fields.append({"name": name, "type": kind, "description": f.description or ""})
@@ -360,11 +371,17 @@ def _table_schema(model) -> dict:
 
 
 def datapackage(rel: Release) -> dict:
+    def nested(model) -> dict:
+        """How the JSON Lines alternate differs from the CSV the schema describes."""
+        objects = [n for n in model.model_fields if n not in schemas.flat_fields(model)]
+        return {"notes": "In the JSON Lines file, " + "; ".join(
+            f"the {n}_ columns are one object, {n}, null when they are all empty" for n in objects) + "."} if objects else {}
+
     def resource(name: str, model, n: int) -> dict:
         return {"name": name, "profile": "tabular-data-resource", "path": f"{name}.csv", "format": "csv",
                 "mediatype": "text/csv",
                 "encoding": "utf-8", "description": f"{model.__doc__.strip()} {n:,} rows. {rel.notice()}",
-                "schema": _table_schema(model),
+                "schema": _table_schema(model), **nested(model),
                 "alternates": [f"{name}.jsonl"]}
 
     def document(name: str, model) -> dict:
@@ -393,8 +410,8 @@ def datapackage(rel: Release) -> dict:
 
 def licence_notice() -> str:
     """What CC BY covers and what it cannot: one wording for every output."""
-    return ("Our data are released under CC BY 4.0; quotes from the papers stay under the original articles' "
-            "copyright, not CC BY.")
+    return ("Our data are released under CC BY 4.0; quotes from the papers and from laboratories' submissions stay "
+            "under their authors' copyright, not CC BY.")
 
 
 def readme(rel: Release) -> str:
@@ -404,7 +421,9 @@ def readme(rel: Release) -> str:
         "",
         rel.notice(),
         "",
-        "evidence.csv / evidence.jsonl: " + rel.selection(),
+        "evidence.csv / evidence.jsonl: " + rel.selection() + " The clinvar_ columns (one object, clinvar, in the "
+        "JSON Lines) say whether ClinVar's record of the variant knows the paper; a missing citation is not "
+        "evidence about the variant.",
         "variants.csv / variants.jsonl: " + rel.variants_note(),
         "literature.csv / literature.jsonl: every paper considered and what became of it.",
         "funnel.json: every stage of the pipeline as counts, from the papers found to the dataset.",
@@ -545,7 +564,7 @@ def site(rel: Release) -> str:
         "variants": rel.variants, "variants_note": rel.variants_note(),
         # Hover text and column guides come from the row models and vocabularies,
         # the same descriptions datapackage.json carries, so the page cannot drift.
-        "columns": {name: {f: info.description or "" for f, info in model.model_fields.items()}
+        "columns": {name: {f: info.description or "" for f, info in schemas.flat_fields(model).items()}
                     for name, model in (("variants", schemas.VariantRow), ("evidence", schemas.EvidenceRow),
                                         ("literature", schemas.LiteratureRow))},
         "glossary": {"phenotype_systems": PHENOTYPE_SYSTEMS, "variant_types": VARIANT_TYPES},

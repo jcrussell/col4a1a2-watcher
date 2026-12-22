@@ -33,9 +33,10 @@ def _type(annotation) -> str:
 
 
 def _columns(model) -> str:
+    fields = schemas.flat_fields(model)
     rows = "".join(f"<tr><td>{escape(name)}</td><td>{escape(_type(f.annotation))}</td>"
-                   f"<td>{escape(f.description or '')}</td></tr>" for name, f in model.model_fields.items())
-    return (f'<details class="help"><summary>All {len(model.model_fields)} columns</summary>'
+                   f"<td>{escape(f.description or '')}</td></tr>" for name, f in fields.items())
+    return (f'<details class="help"><summary>All {len(fields)} columns</summary>'
             f'<div class="wrap"><table class="cols"><thead><tr><th>Column</th><th>Type</th><th>Meaning</th>'
             f"</tr></thead><tbody>{rows}</tbody></table></div></details>")
 
@@ -137,7 +138,10 @@ def body(rel, data: Path) -> str:
                   + ("Records read from a title alone are flagged <code>title_only</code>." if rel.include_all
                      else "A paper with a title and no abstract releases nothing.")),
                  ("<code>same_family_as_prior_report</code> means the paper says these patients were published "
-                  "before, so their counts may repeat another row's.")]),
+                  "before, so their counts may repeat another row's."),
+                 ("The <code>clinvar_</code> columns say whether ClinVar has the variant and knows this paper. "
+                  "Filter on <code>clinvar_knows_paper</code> false for papers it does not cite, which is a missing "
+                  "citation, not evidence about the variant.")]),
         _facts([("Rows", f"{len(rel.evidence)}, from {len({e['pmid'] for e in rel.evidence})} papers"),
                 ("Key", "record_key")])
         + _files(data, "evidence"),
@@ -172,7 +176,8 @@ def body(rel, data: Path) -> str:
         "<pre>variants &lt;- jsonlite::stream_in(file(\"variants.jsonl\"))\n"
         "evidence &lt;- read.csv(\"evidence.csv\")</pre>",
         _list(["<strong>CSV</strong> opens in any spreadsheet. List columns are joined with <code> | </code>.",
-               "<strong>JSON Lines</strong> is one JSON object per line, for programs; lists stay lists.",
+               ("<strong>JSON Lines</strong> is one JSON object per line, for programs; lists stay lists, and the "
+                "<code>clinvar_</code> columns are one object, <code>clinvar</code>, null when ClinVar has no record."),
                ('<a href="data/datapackage.json"><strong>datapackage.json</strong></a> describes every file, '
                 'column and type as a <a href="https://specs.frictionlessdata.io/data-package/">Frictionless Data '
                 "Package</a>."),

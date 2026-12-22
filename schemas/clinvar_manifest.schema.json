@@ -6,7 +6,7 @@
       "additionalProperties": {
         "type": "integer"
       },
-      "description": "new, changed, unchanged and removed variations",
+      "description": "new, changed, extended (a field read for the first time), reread (only our reading of a comment differs), unchanged and removed variations",
       "title": "Appended",
       "type": "object"
     },
@@ -17,6 +17,22 @@
     "clinvar_release": {
       "title": "Clinvar Release",
       "type": "string"
+    },
+    "companion_rows": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "description": "Rows read from each of them",
+      "title": "Companion Rows",
+      "type": "object"
+    },
+    "companions": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "The citation and submission files read with it, and the date of each",
+      "title": "Companions",
+      "type": "object"
     },
     "fetched": {
       "description": "False when the release was already on disk",
@@ -29,6 +45,32 @@
       },
       "title": "Gene Rows",
       "type": "object"
+    },
+    "n_cited": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Of our genes' variations, those with a citation",
+      "title": "N Cited"
+    },
+    "n_submitted": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Of our genes' variations, those with a submission",
+      "title": "N Submitted"
     },
     "rows_read": {
       "title": "Rows Read",

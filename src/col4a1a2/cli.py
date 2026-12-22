@@ -1229,7 +1229,9 @@ def cmd_clinvar(a: argparse.Namespace) -> int:
             log.error("no ClinVar file for release %s at %s", a.release, path)
             return 1
     else:
-        path, release, fetched = src.fetch_variant_summary(make_client(st), st.clinvar_bulk_dir)
+        client = make_client(st)
+        path, release, fetched = src.fetch_variant_summary(client, st.clinvar_bulk_dir)
+        src.fetch_companions(client, path.parent)
     old = jsonl.read(st.clinvar) if st.clinvar.exists() else []
     newest = max((r["clinvar_release"] for r in old), default="")
     if newest > release:
@@ -1242,6 +1244,30 @@ def cmd_clinvar(a: argparse.Namespace) -> int:
         # The file has ~9 million rows and our genes thousands: far fewer means a truncated or changed file.
         log.error("ClinVar %s: %d rows read, %s for our genes; too few to trust, nothing appended",
                   release, n_read, by_gene)
+        return 1
+    companions = src.companion_dates(path.parent)
+    companion_rows: dict[str, int] = {}
+    n_submitted = n_cited = None
+    if len(companions) == len(src.COMPANIONS):
+        ids = {r["variation_id"] for r in rows}
+        cited, companion_rows[src.CITATIONS] = src.citations(path.parent / src.CITATIONS, ids)
+        submitted, companion_rows[src.SUBMISSIONS] = src.submissions(path.parent / src.SUBMISSIONS, ids)
+        n_submitted, n_cited = len(submitted), len(cited)
+        if (min(companion_rows.values()) < src.MIN_ROWS_READ or n_submitted < len(ids) * src.MIN_SUBMITTED_SHARE
+                or n_cited < len(ids) * src.MIN_CITED_SHARE):
+            log.error("ClinVar %s: %s rows read, submissions for %d and citations for %d of %d variations; too few to "
+                      "trust, nothing appended", release, companion_rows, n_submitted, n_cited, len(ids))
+            return 1
+        for name, date in companions.items():
+            if abs((dt.date.fromisoformat(date) - dt.date.fromisoformat(release)).days) > src.MAX_DAYS_APART:
+                log.warning("ClinVar's %s is dated %s and its summary %s: not one release", name, date, release)
+        for r in rows:
+            r["citations"] = cited.get(r["variation_id"], [])
+            r["submissions"] = submitted.get(r["variation_id"], [])
+    elif any(r.get("submissions") is not None for r in old):
+        # Appending rows without them would read as ClinVar having withdrawn every one.
+        log.error("release %s has no %s on disk, and clinvar.jsonl already holds them; nothing appended",
+                  release, " or ".join(n for n in src.COMPANIONS if n not in companions))
         return 1
     manifest = path.parent / "clinvar_manifest.json"
     # The diff always runs: a row an earlier run of this release appended folds as unchanged, so a run killed
@@ -1258,10 +1284,11 @@ def cmd_clinvar(a: argparse.Namespace) -> int:
     # Requested against resolved: every variants-table row, held back or not.
     rel = publish.gather(st, include_all=True)
     cv.annotate(rel.variants, old + appended)
-    matched = dict(sorted(Counter(v["clinvar_match"] for v in rel.variants if v["clinvar_match"]).items()))
+    matched = dict(sorted(Counter(v["clinvar"]["match"] for v in rel.variants if v["clinvar"]).items()))
     schemas.write_document(manifest, {
         "clinvar_release": release, "url": src.VARIANT_SUMMARY, "fetched": fetched, "bytes": path.stat().st_size,
-        "rows_read": n_read, "gene_rows": by_gene, "appended": counts, "variants_requested": len(rel.variants),
+        "rows_read": n_read, "gene_rows": by_gene, "companions": companions,
+        "companion_rows": companion_rows, "n_submitted": n_submitted, "n_cited": n_cited, "appended": counts, "variants_requested": len(rel.variants),
         "variants_matched": matched, "written_at": dt.datetime.now(dt.UTC).isoformat()})
     print(f"ClinVar {release}: {n_read:,} rows read, {len(rows):,} for our genes ({by_gene})")
     print("appended: " + ", ".join(f"{k} {v}" for k, v in counts.items()))
@@ -1500,7 +1527,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     clinvar = group("clinvar", "ClinVar's own classifications of our genes' variants (clinvar.jsonl)")
     cf = verb(clinvar, "clinvar", "fetch", cmd_clinvar, [common],
-              "fetch ClinVar's weekly bulk file and append what changed for COL4A1 and COL4A2")
+              "fetch ClinVar's weekly bulk files and append what changed for COL4A1 and COL4A2")
     cf.add_argument("--release", help="read again the file of this release (YYYY-MM-DD) already on disk, "
                                       "without the network")
 

@@ -849,12 +849,30 @@ class BundleMarker(Row):
     source: str = Field(default="europepmc", description="europepmc or pmc_s3: where the bundle came from")
 
 
+class ClinvarSubmission(Row):
+    """One laboratory's submission on one variation. Facts of it, and at most one sentence of its comment."""
+
+    scv: str = Field(description="Submission accession, without its version")
+    submitter: str
+    classification: str = Field(description="The submitter's own classification, as ClinVar words it")
+    evaluated: str = Field(description="When the submitter last evaluated it, YYYY-MM-DD; empty if not given")
+    review_status: str
+    pmids: list[str] = Field(description="PubMed IDs the comment names")
+    observed: list[str] = Field(default_factory=list, description="Of those, the ones named in a sentence saying the "
+                                                                  "variant was seen in people")
+    named: list[str] = Field(description="Papers the comment names by author and year, e.g. `Gould 2005`")
+    unreported: str = Field(description="The sentence of the comment saying the variant is not in the literature, "
+                                        "verbatim; empty if none. The submitter's words. Never kept from a submitter "
+                                        "whose text has its own copyright (OMIM, GeneReviews)")
+
+
 class ClinvarRow(Row):
     """One ClinVar variation in COL4A1 or COL4A2, on GRCh38, as one weekly bulk file had it.
 
     Appended only when the variation is new, changed or gone (`present`
     false), so the file in order is ClinVar's diff for our genes between the releases fetched
-    (`col4a1a2.clinvar`). ClinVar's words, public domain; no field is ours.
+    (`col4a1a2.clinvar`). ClinVar's words, on its terms (`docs/sources.md`), except what is
+    parsed out of a submission's comment (`clinvar.PARSED`), which is our reading of it.
     """
 
     clinvar_release: str = Field(description="Last-Modified date of the bulk file, YYYY-MM-DD")
@@ -872,6 +890,11 @@ class ClinvarRow(Row):
     hgvs_c: str
     hgvs_p: str
     present: bool = Field(description="False on the row that records the variation leaving ClinVar's file")
+    citations: list[str] | None = Field(default=None, description="Papers ClinVar links to the variation: PMID:..., "
+                                                                  "PMC... or NBK...; null on a row written before "
+                                                                  "they were read, never when there are none")
+    submissions: list[ClinvarSubmission] | None = Field(default=None, description="Every submission on the "
+                                                        "variation; null on a row written before they were read")
     written_at: str
 
 
@@ -884,7 +907,14 @@ class ClinvarManifest(Row):
     bytes: int
     rows_read: int
     gene_rows: dict[str, int]
-    appended: dict[str, int] = Field(description="new, changed, unchanged and removed variations")
+    companions: dict[str, str] = Field(default_factory=dict, description="The citation and submission files read "
+                                                                         "with it, and the date of each")
+    companion_rows: dict[str, int] = Field(default_factory=dict, description="Rows read from each of them")
+    n_cited: int | None = Field(default=None, description="Of our genes' variations, those with a citation")
+    n_submitted: int | None = Field(default=None, description="Of our genes' variations, those with a submission")
+    appended: dict[str, int] = Field(description="new, changed, extended (a field read for the first time), "
+                                                 "reread (only our reading of a comment differs), "
+                                                 "unchanged and removed variations")
     variants_requested: int = Field(description="Rows of the variants table, released and held back alike")
     variants_matched: dict[str, int] = Field(description="Matched rows by how (coding, position, protein)")
     written_at: str
@@ -978,6 +1008,83 @@ class NormalizedRow(Row):
     written_at: str
 
 
+# ClinVar's own statement, which travels with its classifications wherever they are published: the column's
+# description here, and the Sources page and README (`publish.sources`).
+CLINVAR_CAVEAT = ("ClinVar states that its data are not intended for direct diagnostic use or medical "
+                  "decision-making without review by a genetics professional, and that NIH does not independently "
+                  "verify the submitted information.")
+
+
+class ClinvarMatch(Row):
+    """ClinVar's record of a variant: its words, beside the literature's."""
+
+    match: Literal["coding", "position", "protein"] = Field(
+        description="How the variant was matched to ClinVar: coding (the same coding change), position (the same "
+                    "GRCh38 substitution), or protein (a variant known only by its protein change, matched to "
+                    "every ClinVar variation with that change); empty when no ClinVar record was found, "
+                    "which includes a variant that could not be normalized and so was never looked up, and a "
+                    "ClinVar record spanning more than one gene, which is not read")
+    variation_ids: list[str] = Field(description="ClinVar VariationIDs matched")
+    classification: str = Field(description="ClinVar's own classification of the matched variations, as ClinVar "
+                                            "words it; never ours. " + CLINVAR_CAVEAT)
+    stars: int = Field(description="ClinVar's review status as stars (0 to 4), the best among the matched "
+                                   "variations; empty when unmatched")
+
+
+class ClinvarStatement(Row):
+    """One laboratory's statement, in its submission to ClinVar, that it found no report of a variant."""
+
+    scv: str = Field(description="The submission's accession, as in submissions")
+    variation_id: str = Field(description="The ClinVar variation it was submitted on")
+    submitter: str = Field(description="The laboratory that submitted it")
+    evaluated: str = Field(description="When it last evaluated the variant, YYYY-MM-DD; empty if not given")
+    sentence: str = Field(description="Its sentence, verbatim")
+    scope: Literal["literature", "patients", "as_pathogenic"] = Field(
+        description="What it says was not found: any report in the literature; a report in people with a related "
+                    "condition; or a report calling the variant pathogenic or benign. A paper can fall outside the "
+                    "last two and leave the statement true")
+    paper_was_out: bool | None = Field(description="This paper was first published before that evaluation; null if "
+                                                   "either date is missing, on a protein-only match, where the "
+                                                   "statement may be about another nucleotide change, or when the "
+                                                   "paper's change is somatic")
+
+
+class ClinvarSubmitted(Row):
+    """One submission on a variant, as the release shows it: who classified it, as what, and when."""
+
+    scv: str = Field(description="Submission accession, without its version")
+    variation_id: str = Field(description="The ClinVar variation it was submitted on")
+    submitter: str
+    classification: str = Field(description="The submitter's own classification, as ClinVar words it")
+    evaluated: str = Field(description="When it was last evaluated, YYYY-MM-DD; empty if not given")
+
+
+class ClinvarLink(ClinvarMatch):
+    """Whether ClinVar's record of the variant knows this paper."""
+
+    knows_paper: bool | None = Field(description="ClinVar links this paper to the variant, or a submission's comment "
+                                                 "names it; false is a gap in ClinVar's citations, not evidence "
+                                                 "about the variant. Empty if ClinVar's citations were not read")
+    reporting_papers: int | None = Field(description="Of the papers ClinVar knows for the variant, those with an "
+                                                     "extracted record of it here, current or earlier, held "
+                                                     "back or not. Submissions "
+                                                     "also cite guidelines and papers on other variants, which are "
+                                                     "not counted")
+    unchecked_papers: int | None = Field(description="Of the papers ClinVar knows for the variant, those that may "
+                                                     "report it and that we cannot rule out: not read in full "
+                                                     "here, or named by a submission as reporting it")
+    submissions: list[ClinvarSubmitted] = Field(description="Every submission on the variant, newest evaluation "
+                                                            "first: who, their classification, and when. Authors and "
+                                                            "their laboratories submit their own cases, so one can "
+                                                            "be of the same patient as the paper")
+    unreported: list[ClinvarStatement] = Field(description="Submissions saying they found no report of the variant: "
+                                                           "who, when last evaluated, their sentence, its scope, "
+                                                           "and whether this paper was out by then. Most mean no "
+                                                           "report in people with a related condition, which this "
+                                                           "paper need not contradict. The sentences are the "
+                                                           "submitters' own, not CC BY")
+
+
 class EvidenceRow(Row):
     """One published record: a variant reported in carriers in one paper."""
 
@@ -1060,12 +1167,17 @@ class EvidenceRow(Row):
                                         "kindreds) or n_tested. Not a review finding: a complete record can "
                                         "have them")
     review_flags: str = Field(description="What holds the record back, comma-separated: figure-sourced, "
-                                          "ungrounded-quote, disputed, duplicate, title_only, person-rejected, "
-                                          "retracted or removed_on_request; "
+                                          "ungrounded-quote, disputed, duplicate, title_only, somatic, "
+                                          "person-rejected, retracted or removed_on_request; "
                                           "always empty in the default release, only filled under --all")
     extracted_by: str = Field(description="The model that extracted the record")
     prompt_version: str = Field(description="Version of the extraction prompt")
     extracted_at: str = Field(description="When the record was extracted (UTC)")
+    clinvar: ClinvarLink | None = Field(default=None, description="ClinVar's record of this record's variant, and "
+                                                                  "whether it knows this paper; null when none was "
+                                                                  "found, or when the variant could not be "
+                                                                  "normalized (empty variant_key) and so was "
+                                                                  "never looked up")
 
 
 # Below this, `n_tested` describes a clinical series; at or above it, a
@@ -1074,12 +1186,6 @@ class EvidenceRow(Row):
 # than in the module that uses it (AGENTS.md's rule for tunables): the column's
 # description states it, and `publish.variants` counts with it.
 SCREEN_MIN = 1000
-
-
-# ClinVar's own statement, which travels with its classifications wherever they are published: the column's
-# description here, and the Sources page and README (`publish.sources`).
-CLINVAR_CAVEAT = ("ClinVar states that its data are not intended for direct diagnostic use or medical "
-                  "decision-making without review by a genetics professional.")
 
 
 class VariantRow(Row):
@@ -1146,18 +1252,8 @@ class VariantRow(Row):
     pmids: list[str] = Field(description="Every paper in the group")
     pointer_pmids: list[str] = Field(description="Reviews in the group: pointers to the literature, never counts")
     normalization_flags: str = Field(description="Normalization flags raised on any record in the group")
-    clinvar_match: str = Field(default="", description="How the variant was matched to ClinVar: coding (the same "
-                                                       "coding change), position (the same GRCh38 substitution), "
-                                                       "protein (a variant known only by its protein change, "
-                                                       "matched to every ClinVar variation with that change), or "
-                                                       "empty when ClinVar has no record of it")
-    clinvar_variation_ids: list[str] = Field(default_factory=list, description="ClinVar VariationIDs matched")
-    clinvar_classification: str = Field(default="", description="ClinVar's own classification of the matched "
-                                                                "variations, as ClinVar words it; never ours. "
-                                                                + CLINVAR_CAVEAT)
-    clinvar_stars: int | None = Field(default=None, description="ClinVar's review status as stars (0 to 4), the "
-                                                                "best among the matched variations; empty when "
-                                                                "unmatched")
+    clinvar: ClinvarMatch | None = Field(default=None, description="ClinVar's record of the variant; null when "
+                                                                   "none was found")
 
 
 class LiteratureRow(Row):
@@ -1410,6 +1506,19 @@ SUFFIX_MODELS: dict[str, type[BaseModel]] = {
     SUBMITTING_SUFFIX: BatchSubmitting,
     ".fetched": BundleMarker,
 }
+
+
+def flat_fields(model: type[BaseModel]) -> dict[str, Any]:
+    """A row model's columns as the CSV has them: a nested object becomes one column per field, prefixed with its
+    name (`clinvar.stars` is `clinvar_stars`), as `jsonl.flat` flattens the rows."""
+    from typing import get_args
+
+    out: dict[str, Any] = {}
+    for name, f in model.model_fields.items():
+        nested = next((t for t in (f.annotation, *get_args(f.annotation))
+                       if isinstance(t, type) and issubclass(t, BaseModel)), None)
+        out.update({f"{name}_{k}": v for k, v in nested.model_fields.items()} if nested else {name: f})
+    return out
 
 
 def model_for(path) -> type[BaseModel] | None:

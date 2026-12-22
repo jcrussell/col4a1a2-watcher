@@ -69,6 +69,7 @@ Each rule has one home and callers import it. Two copies of a rule drift apart, 
 | Caches of model answers (newest `written_at` wins) | `extract/cache.py` |
 | Resume and the ledger fold | `ledger.py` (`needs_extraction`, `is_extraction`, `fold_rows`) |
 | Variant keys, the reference transcripts, and normalization flags; matching a written designation to a record (`designation_keys`, `record_keys`, gene-aware) | `normalize.py` |
+| Whether ClinVar knows a paper, and which cited papers report the variant | `gaps.py` |
 | Content hashes | `digest.py` |
 | Classifier regexes | `patterns.py` |
 | Reading, writing and exporting our files | `jsonl.py`, `schemas.write_document` |

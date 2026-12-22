@@ -9,6 +9,7 @@ is the result", and two copies of one such rule drift apart. So `cli` and
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from col4a1a2 import jsonl
@@ -147,6 +148,20 @@ def review_flags(variant: dict, grounding: dict, verdict: str, *, duplicate: boo
 PERSON_REJECTS = frozenset({"not_a_carrier_record", "duplicate"})
 
 
+# "No somatic variant was found" says the opposite, so a negated mention is not one.
+_SOMATIC = re.compile(r"(?<!\bno )(?<!\bnot )(?<!\bnot a )\bsomatic (?:variant|mutation|tumou?r)", re.IGNORECASE)
+
+
+def is_somatic(variant: dict) -> bool:
+    """The record's own account of its carrier says the change is somatic: found in a tumor or a lesion, not carried.
+
+    Read from what the extractor wrote of the carrier (`phenotype_details`), never from the quotes, which can
+    mention somatic changes in other genes. A tumor-only record worded another way is missed; the extraction prompt
+    should say such a change is no carrier record at its next bump, and this stays as the backstop.
+    """
+    return bool(_SOMATIC.search(variant.get("phenotype_details") or ""))
+
+
 def record_review(key: str, variant: dict, grounding: dict, challenge: dict | None, *,
                   title_only: bool = False, judgment: str | None = None,
                   withdrawn: str | None = None) -> tuple[str, list[str]]:
@@ -163,12 +178,16 @@ def record_review(key: str, variant: dict, grounding: dict, challenge: dict | No
     `withdrawn` is `retracted` or `removed_on_request` for a paper the release
     leaves out (`col4a1a2.withdrawn`); it becomes the record's flag, so the
     record is held back and says why.
+
+    A somatic change (`is_somatic`) is flagged too: the paper reports it, and nobody carries it.
     """
     verdict = reviewer_verdict(key, challenge)
     duplicate = key in (((challenge or {}).get("report") or {}).get("duplicates") or [])
     flags = review_flags(variant, grounding, verdict, duplicate=duplicate)
     if title_only:
         flags.append("title_only")
+    if is_somatic(variant):
+        flags.append("somatic")
     if judgment in PERSON_REJECTS:
         flags.append("person-rejected")
     if withdrawn:

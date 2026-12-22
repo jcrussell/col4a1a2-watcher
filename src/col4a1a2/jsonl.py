@@ -90,19 +90,31 @@ def read_tolerant(path: Path, *, what: str = "file") -> list[dict]:
     return loads_lines(path.read_text(encoding="utf-8"), tolerant=True, what=what, where=path)
 
 
+def flat(row: dict) -> dict:
+    """A row with each nested object spread into columns prefixed with its name; an absent object leaves none."""
+    out: dict = {}
+    for k, v in row.items():
+        out.update({f"{k}_{kk}": vv for kk, vv in v.items()} if isinstance(v, dict) else {k: v})
+    return out
+
+
 def write_table(path: Path, columns: list[str], rows: Iterable[dict], *, delimiter: str = ",") -> None:
     """A delimited export for spreadsheets and other tools; nothing here reads it back.
 
     Cell whitespace, newlines included, is collapsed to single spaces and a
-    list becomes its items joined with " | ", so every row is one line. CSV
+    list becomes its items joined with " | ", so every row is one line. An
+    object becomes a column per field (`flat`), and one inside a list becomes
+    "field: value" pairs joined with "; ". CSV
     quotes as needed; TSV, which has no quoting, escapes instead.
     """
     import csv
     import io
 
     def cell(v: Any) -> str:
-        if isinstance(v, list):
-            v = " | ".join(str(x) for x in v)
+        if isinstance(v, dict):
+            v = "; ".join(f"{k}: {cell(x)}" for k, x in v.items())
+        elif isinstance(v, list):
+            v = " | ".join(cell(x) for x in v)
         elif isinstance(v, bool):
             v = "true" if v else "false"
         return " ".join(str("" if v is None else v).split())
@@ -112,7 +124,7 @@ def write_table(path: Path, columns: list[str], rows: Iterable[dict], *, delimit
     w = csv.DictWriter(buf, fieldnames=columns, delimiter=delimiter, extrasaction="ignore",
                        lineterminator="\n", **quoting)
     w.writeheader()
-    for r in rows:
+    for r in map(flat, rows):
         w.writerow({c: cell(r.get(c)) for c in columns})
     replace_atomically(path, buf.getvalue())
 

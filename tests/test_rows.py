@@ -155,3 +155,18 @@ def test_the_unsettled_columns_cover_exactly_the_count_fields():
     from col4a1a2.extract.rows import UNSETTLED_COLUMNS
 
     assert set(UNSETTLED_COLUMNS) == {f.value for f in COUNT_FIELDS}
+
+
+def test_a_somatic_change_is_held_back_and_a_passing_mention_is_not():
+    from col4a1a2.extract.rows import completeness, is_somatic, record_review
+
+    v = make_variant(as_written="c.1G>A")
+    for text in ("Somatic mutation in breast cancer", "Aneurysm; somatic variant detected in the wall at 3%",
+                 "Somatic tumour fusion in myofibroma"):
+        verdict, flags = record_review("k", {**v, "phenotype_details": text}, {}, None)
+        assert "somatic" in flags and completeness(verdict, flags, []) is None, text
+    for text in ("", None, "No somatic mutation was found; stroke at 40", "Somatic growth was normal",
+                 "Germline variant in a boy with porencephaly"):
+        assert not is_somatic({**v, "phenotype_details": text}), text
+    quoted = {**v, "phenotype_details": "stroke", "evidence_quotes": ["Somatic mutations in KRAS were common."]}
+    assert not is_somatic(quoted), "a quote can be about another gene"

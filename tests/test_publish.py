@@ -181,7 +181,7 @@ def test_every_output_carries_the_notice(world, tmp_path):
     assert set(publish.EXCERPT_COLUMNS) <= set(schemas.EvidenceRow.model_fields)
     for col in publish.EXCERPT_COLUMNS:
         assert "not CC BY" in schemas.EvidenceRow.model_fields[col].description
-    assert [f["name"] for f in pkg["resources"][0]["schema"]["fields"]] == list(schemas.EvidenceRow.model_fields)
+    assert [f["name"] for f in pkg["resources"][0]["schema"]["fields"]] == list(schemas.flat_fields(schemas.EvidenceRow))
 
 
 def test_the_page_makes_no_requests_elsewhere(world, tmp_path):
@@ -243,6 +243,25 @@ def test_the_data_date_moves_when_only_clinvar_changes(world):
         "n_submitters": 1, "last_evaluated": "", "grch38": "", "hgvs_c": "NM_001845.6:c.1G>A", "hgvs_p": "",
         "present": True, "written_at": "2027-02-02T00:00:00+00:00"})
     assert publish.gather(st).data_as_of == "2027-02-02" != before
+
+
+def test_an_object_is_columns_in_the_csv_and_the_jsonl_says_so(world, tmp_path):
+    st, _ = world
+    publish.write(publish.gather(st), tmp_path / "s")
+    data = tmp_path / "s" / "data"
+    with (data / "variants.csv").open(newline="") as f:
+        assert [c for c in next(csv.reader(f)) if c.startswith("clinvar")] == [
+            "clinvar_match", "clinvar_variation_ids", "clinvar_classification", "clinvar_stars"], "as before the object"
+    with (data / "evidence.csv").open(newline="") as f:
+        row = next(csv.DictReader(f))
+    assert row["clinvar_match"] == "" and row["clinvar_unreported"] == "", "no ClinVar record is empty cells"
+    assert jsonl.read(data / "evidence.jsonl")[0]["clinvar"] is None
+    pkg = {r["name"]: r for r in json.loads((data / "datapackage.json").read_text())["resources"]}
+    for name in ("evidence", "variants"):
+        with (data / f"{name}.csv").open(newline="") as f:
+            assert next(csv.reader(f)) == [c["name"] for c in pkg[name]["schema"]["fields"]]
+        assert "one object, clinvar" in pkg[name]["notes"]
+    assert "notes" not in pkg["literature"]
 
 
 def _retraction(pmid, status, written_at="2027-03-01T00:00:00+00:00"):
@@ -315,6 +334,15 @@ def test_a_protein_only_clinvar_match_is_marked_on_the_page(world, tmp_path):
     assert '(protein ? "† " : "")' in html and "A dagger (†)" in html
 
 
+def test_a_rows_details_carry_clinvars_side(world, tmp_path):
+    st, _ = world
+    publish.write(publish.gather(st), tmp_path / "s")
+    html = (tmp_path / "s" / "data.html").read_text()
+    assert html.count("clinvarSection(r.clinvar, ") == 2, "one section, on both tables' rows"
+    used = set(re.findall(r"\bE\.(clinvar_\w+)", html))
+    assert used and used <= set(schemas.flat_fields(schemas.EvidenceRow)), "each label's hint is a published column's"
+
+
 def test_the_sources_page_says_where_to_report_an_error_or_ask_for_removal(world, tmp_path):
     from col4a1a2 import __repository__
 
@@ -378,7 +406,7 @@ def test_every_column_on_the_page_carries_its_published_description(world, tmp_p
     payload = json.loads(re.search(r'id="data-json">(.*?)</script>', html, re.DOTALL).group(1))
     for name, model in (("variants", schemas.VariantRow), ("evidence", schemas.EvidenceRow),
                         ("literature", schemas.LiteratureRow)):
-        assert payload["columns"][name] == {f: i.description for f, i in model.model_fields.items()}
+        assert payload["columns"][name] == {f: i.description for f, i in schemas.flat_fields(model).items()}
     assert "renal_hanac" in payload["glossary"]["phenotype_systems"]
     assert 'id="va-complete"' in html and 'id="ev-complete"' in html, "both tables filter by completeness"
     assert {e["completeness"] for e in payload["evidence"]} == {"complete", "partial"}
@@ -398,7 +426,7 @@ def test_the_downloads_page_explains_every_file_and_column(world, tmp_path):
     assert tmp_path / "s" / "downloads.html" in written
     assert "Machine-extracted" in page and "not clinical advice" in page and "copyright, not CC BY" in page
     for model in (schemas.VariantRow, schemas.EvidenceRow, schemas.LiteratureRow):
-        for name in model.model_fields:
+        for name in schemas.flat_fields(model):
             assert f"<td>{name}</td>" in page, name
     # Every local link points at a file the release contains.
     for href in re.findall(r'href="(data/[^"#]+)"', page):

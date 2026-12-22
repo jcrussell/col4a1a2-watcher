@@ -4,7 +4,7 @@
 COL4A2, one per variation, appended only when a variation is new, changes, or
 leaves the file (`present` false). Folded newest-first it is ClinVar as of the
 latest release fetched; read in order it is the diff between fetched releases the watcher
-reports. The rows are ClinVar's, public domain, and carry no classification of
+reports. The rows are ClinVar's (its terms: `docs/sources.md`) and carry no classification of
 ours: the release shows ClinVar's label beside the literature's counts and
 never derives one.
 
@@ -29,7 +29,17 @@ from col4a1a2.patterns import GRCH38_SNV
 
 # The fields whose change makes a new row: what ClinVar says, not when it said it.
 TRACKED = ("gene", "name", "variant_type", "classification", "review_status", "stars", "n_submitters",
-           "last_evaluated", "grch38", "hgvs_c", "hgvs_p", "present")
+           "last_evaluated", "grch38", "hgvs_c", "hgvs_p", "present", "citations", "submissions")
+# Fields older rows do not have: None is "not read at that release", never "ClinVar has none" (an empty list).
+ADDED = ("citations", "submissions")
+# What `sources.clinvar` parses out of a submission's comment: our reading, so a better parser is not ClinVar changing.
+PARSED = ("pmids", "observed", "named", "unreported")
+
+
+def _submitted(r: dict) -> list[dict] | None:
+    """A row's submissions without what we parsed out of their comments."""
+    subs = r.get("submissions")
+    return None if subs is None else [{k: v for k, v in s.items() if k not in PARSED} for s in subs]
 
 
 def fold(rows: list[dict]) -> dict[str, dict]:
@@ -41,20 +51,28 @@ def fold(rows: list[dict]) -> dict[str, dict]:
 
 
 def diff(old: list[dict], new: list[dict], release: str) -> tuple[list[dict], dict[str, int]]:
-    """The rows to append for one release: new, changed and vanished variations, and the counts."""
+    """The rows to append for one release: new, changed and vanished variations, and the counts.
+
+    A variation whose only difference is a field its last row predates (`ADDED`) is appended and counted as
+    `extended`: we read more of ClinVar, and ClinVar did not change. One whose submissions differ only in what we
+    parse out of their comments (`PARSED`) is appended and counted as `reread`.
+    """
     before: dict[str, dict] = {}
     for r in sorted(old, key=lambda r: (r["clinvar_release"], r["written_at"])):
         before[r["variation_id"]] = r
     now = dt.datetime.now(dt.UTC).isoformat()
-    out, counts = [], {"new": 0, "changed": 0, "unchanged": 0, "removed": 0}
+    out, counts = [], {"new": 0, "changed": 0, "extended": 0, "reread": 0, "unchanged": 0, "removed": 0}
     seen = set()
     for r in new:
         seen.add(r["variation_id"])
         prev = before.get(r["variation_id"])
-        if prev and prev["present"] and all(prev[f] == r[f] for f in TRACKED):
+        differs = [f for f in TRACKED if not prev or prev.get(f) != r.get(f)]
+        if prev and prev["present"] and not differs:
             counts["unchanged"] += 1
             continue
-        counts["new" if not prev or not prev["present"] else "changed"] += 1
+        counts["new" if not prev or not prev["present"]
+               else "extended" if all(f in ADDED and prev.get(f) is None for f in differs)
+               else "reread" if differs == ["submissions"] and _submitted(prev) == _submitted(r) else "changed"] += 1
         out.append({**r, "written_at": now})
     for vid, prev in sorted(before.items(), key=lambda kv: int(kv[0])):
         if vid not in seen and prev["present"]:
@@ -92,15 +110,19 @@ def match(variant: dict, current: dict[str, dict]) -> tuple[str, list[dict]]:
     return "", []
 
 
+def matched(how: str, hits: list[dict]) -> dict | None:
+    """A match as the release publishes it (`schemas.ClinvarMatch`); None for no match."""
+    if not hits:
+        return None
+    hits = sorted(hits, key=lambda r: int(r["variation_id"]))
+    return {"match": how, "variation_ids": [r["variation_id"] for r in hits],
+            "classification": "; ".join(dict.fromkeys(r["classification"] for r in hits)),
+            "stars": max(r["stars"] for r in hits)}
+
+
 def annotate(variants: list[dict], rows: list[dict]) -> str:
-    """Add ClinVar's columns to each variants-table row, in place; the release they come from."""
+    """Set `clinvar` on each variants-table row, in place; the release it comes from."""
     current = fold(rows)
-    release = max((r["clinvar_release"] for r in rows), default="")
     for v in variants:
-        how, hits = match(v, current)
-        hits.sort(key=lambda r: int(r["variation_id"]))
-        v["clinvar_match"] = how
-        v["clinvar_variation_ids"] = [r["variation_id"] for r in hits]
-        v["clinvar_classification"] = "; ".join(dict.fromkeys(r["classification"] for r in hits))
-        v["clinvar_stars"] = max((r["stars"] for r in hits), default=None)
-    return release
+        v["clinvar"] = matched(*match(v, current))
+    return max((r["clinvar_release"] for r in rows), default="")

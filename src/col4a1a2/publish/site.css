@@ -138,7 +138,27 @@ tr.rec.on td { box-shadow: inset 3px 0 0 var(--eosin); }
 tr.detail td { background: var(--slide); cursor: auto; padding: 12px 10px 16px; }
 /* A detail row spans the whole table, which on a phone is wider than the screen;
    its content stays pinned to the visible part of the scrolling table. */
-.detail-inner { position: sticky; left: 10px; max-width: min(var(--measure), calc(100vw - 52px)); }
+.detail-inner { position: sticky; left: 10px; max-width: min(1128px, calc(100vw - 52px)); }
+@media (min-width: 1000px) {
+  .detail-inner { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); column-gap: 32px; align-items: start; }
+  .detail-id { grid-column: 1 / -1; }
+  .detail-aside { border-left: 1px solid var(--rule); padding-left: 24px; }
+}
+.detail h4 { margin: 12px 0 4px; font-size: 0.92rem; }
+.detail p { margin: 0 0 6px; }
+.detail cite { display: block; font-style: normal; color: var(--muted); font-size: 0.92em; }
+/* Which variant: its names across the top, wrapping as they need. */
+.detail .ident { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 0 0 14px; padding-bottom: 10px; border-bottom: 1px solid var(--rule); }
+.detail .ident dt { font-size: 0.86em; }
+.paper + .paper { border-top: 1px solid var(--rule); padding-top: 12px; margin-top: 14px; }
+.detail .paper-head { font-weight: 600; margin-bottom: 0; }
+.paper + .btn { margin-top: 10px; }
+.detail .paper dl { margin: 6px 0 8px; }
+.paper summary { cursor: pointer; color: var(--trichrome); }
+.paper details { margin-bottom: 6px; }
+.detail .subs { list-style: none; margin: 0 0 8px; padding: 0; }
+.detail .subs li { margin: 0; padding: 6px 0; border-top: 1px solid var(--rule); }
+.detail .subs blockquote { margin: 4px 0 2px; }
 .detail h3 { margin: 14px 0 6px; font-size: 0.95rem; }
 .detail h3:first-child { margin-top: 0; }
 .variant.none { font-family: var(--serif); color: var(--muted); }
