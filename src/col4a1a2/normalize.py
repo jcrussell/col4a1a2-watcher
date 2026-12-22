@@ -128,6 +128,8 @@ def clean_p(s: str | None) -> str | None:
 _PIECES = re.compile(r"[,;/]|\s*\(\s*(?=p\.)|\s+(?=[cpg]\.)")
 _GENE = re.compile(r"\bCOL4A([12])\b\s*:?\s*", re.IGNORECASE)
 _BARE_P = re.compile(r"^([ACDEFGHIKLMNPQRSTVWY])(\d+)([ACDEFGHIKLMNPQRSTVWY*X])$")
+_GENE_AND_P = re.compile(r"^(?P<gene>(?i:COL4A[12]))[\s:_-]+(?P<ref>[ACDEFGHIKLMNPQRSTVWY])(?P<pos>\d+)"
+                         r"(?P<alt>[ACDEFGHIKLMNPQRSTVWY*X])$")
 _BARE_C = re.compile(r"^\d+(?:[+-]\d+)?(?:_\d+(?:[+-]\d+)?)?(?:[ACGT]>[ACGT]|del|dup|ins|inv)", re.IGNORECASE)
 _BARE_P3 = re.compile(r"^(?:{})\d+".format("|".join(sorted(set(AA3.values())))))
 # Protein forms that name no particular change: unknown, synonymous, start lost.
@@ -146,6 +148,17 @@ _RANGE = re.compile(r"(\d+)-(\d+)(?=(?:[+-]\d+)?(?:del|dup|ins|inv))", re.IGNORE
 def _range(m: re.Match) -> str:
     a, b = m.group(1), m.group(2)
     return f"{a}_{b}" if int(b) > int(a) else m.group(0)
+
+
+def written_p(v: dict) -> str | None:
+    """The protein change a designation is, when it is only the gene and a one-letter change: "COL4A1-P304L".
+
+    None if the gene is not the record's, or if both letters could be bases (G936A).
+    """
+    m = _GENE_AND_P.match((v.get("as_written") or "").translate(_DASHES).strip())
+    if not m or m["gene"].upper() != v.get("gene") or (m["ref"] in "ACGT" and m["alt"] in "ACGT"):
+        return None
+    return clean_p(f"p.{m['ref']}{m['pos']}{m['alt']}")
 
 
 def written_gene(s: str | None) -> str | None:
@@ -391,7 +404,7 @@ def queries_for(v: dict, build: str | None = None) -> list[dict]:
             out.append(q)
             if build:
                 out.append({**q, "assembly": build})
-    p = clean_p(v.get("hgvs_p"))
+    p = clean_p(v.get("hgvs_p")) or (None if out else written_p(v))
     if p and _SUBSTITUTION.match(p):
         out.append({"kind": "hgvs_p", "gene": v["gene"], "notation": f"{ref.protein}:{p}",
                     "transcript_id": ref.transcript})

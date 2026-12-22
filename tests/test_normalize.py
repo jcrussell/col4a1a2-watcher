@@ -534,3 +534,13 @@ def test_a_lifted_variant_whose_grch38_bases_differ_is_rejected():
     row = next(iter(answers.values()))
     assert row["status"] == "rejected" and "GRCh38" in row["error"]
     assert normalize.link(v, answers)["variant_key"] == ""
+
+
+def test_a_designation_that_is_the_gene_and_a_protein_change_is_asked():
+    def asked(written, gene="COL4A1", **kw):
+        return [q["notation"] for q in normalize.queries_for({"gene": gene, "as_written": written, **kw})]
+
+    assert asked("COL4A1-P304L") == asked("COL4A1 P304L") == [f"{normalize.REFERENCE['COL4A1'].protein}:p.Pro304Leu"]
+    assert asked("COL4A2-P304L") == [], "another gene's change"
+    assert asked("COL4A1-G936A") == [], "both letters could be bases"
+    assert asked("COL4A1-P304L", hgvs_p="p.Gly755Arg") == [f"{normalize.REFERENCE['COL4A1'].protein}:p.Gly755Arg"]

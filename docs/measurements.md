@@ -1240,3 +1240,5 @@ A page listing these was built and dropped before release, since a row's details
 **Somatic changes leave the release.** `rows.is_somatic` flags a record whose own account of its carrier says the change is somatic. It holds on 4 of the 554 current records: 40932096, which the person had already rejected, and 31575382, 33830670 and 38321573, which were released. The release went from 455 records to 452, and from 350 variants to 349.
 
 Machine-matched. A missing citation is not evidence about a variant. For research use; not clinical advice.
+
+**A designation that is only the gene and a protein change** (`COL4A1-P304L`, 27166760) is now asked, when nothing else in the record can be: one query, which resolved to p.Pro304Leu and matches ClinVar's variation 707708. `COL4A1-G936A` in the same paper is not, since both letters could be bases. The release went from 349 variants to 350.
