@@ -1191,3 +1191,24 @@ No tracked log was rewritten. Machine-checked; no record was re-read by a person
 `clinvar fetch --release 2026-12-09` re-read the file already on disk, without the network, and appended the 31 rows. Two released variants gained a ClinVar record, NP_001837.2:p.Thr1313ArgfsTer38 (Likely benign) and NP_001837.2:p.Gly1329Arg (Uncertain significance). The variants table now has 225 of 348 matched and 123 with none, up from 223 and down from 125. If a later file had added such an element to a variant already on file, the old filter would also have recorded the variant as having left ClinVar.
 
 A VariationID with more than one GRCh38 row is now logged; the 2026-12-09 file has none. Machine-checked; no record was re-read by a person. For research use; not clinical advice.
+
+## Coordinates: one parser, any allele length, misses counted (2026-12-22)
+
+The roadmap listed spellings of genomic coordinates that got no Ensembl query, silently: `chr13:g.`, lowercase bases, a gene after the RefSeq accession, coordinate indels, and a build written after the coordinate, which was read past and guessed instead. Each earlier fix had widened one of two anchored regexes, and the ask path placed single-base substitutions only, so an indel could not be asked even when it was matched.
+
+`tests/fixtures/genomic_spellings.json` now holds every distinct chr13 coordinate written in `as_written` across `extractions.jsonl`: 68 strings, every model and prompt version. It also holds 39 synthetic ones: the roadmap's spellings, older builds, the negatives the old tests guarded, and the strings the peer review used to break the first draft. The parse of each was written by reading the string, before the parser existed, and the peer review re-read every one independently. `normalize.parse_genomic` reads the locus, then an HGVS `del`/`dup` or a reference and alternate allele of any length, and takes a build named anywhere in the string as stated. `ask` checks every written reference base against the build, and lifts a GRCh37 span at both ends. All 61 genomic answers already stored keep their query keys; a fixture of the old query dicts guards that. The three synthetic strings whose dicts changed state a build the old pattern ignored.
+
+`variants normalize` asked 2 new queries (8 requests, Ensembl release 116), and both resolved:
+
+| Record | Build | Key |
+|---|---|---|
+| 40533913 `chr13_110150367_GTTC_G` | GRCh38, inferred from 4 bases | `NM_001845.6:c.5003_5005del`, p.Arg1668del. The paper's own table gives "1668-1669 RT/T" |
+| 33057194 `13:110853816 A>AG` | GRCh37, inferred | `NM_001845.6:c.1052dup`, p.Pro352SerfsTer38; ClinVar: Likely pathogenic |
+
+Key levels over the 554 current records went from coding 449, protein 44, none 61 to coding 451, protein 44, none 59. The release went from 348 to 350 variants, with 7 records in a form normalization does not read, down from 9. No other row changed.
+
+The summary now prints `coordinates no query covers`: 3 records, and 1 of them has no key from anything else. That one is an Alu insertion whose sequence is named rather than written. The other two are keyed from their coding or protein change: a position with no alleles, and `chr13: 11018625`, a position one digit short. `tests/test_normalize.py::test_every_coordinate_in_the_corpus_is_in_the_fixture` fails when an extraction brings a spelling the fixture does not hold, whether the detector or the parser finds it.
+
+A peer review of the draft found two ways a string could get a wrong key. A dash or word after a space was read as an allele: `G - het` became a deletion, which passes the reference check because G is the true base. And `g.13761700` on another sequence was read as chromosome 13. Neither occurs in the corpus. Now an allele longer than one base, or `-`, needs `>`, `/`, `:` or `_`, and a separator must follow the chromosome. The review also found that VEP does not check the reference of a deletion it is asked to place after a GRCh37 lift. An answer whose GRCh38 bases differ from the written ones is now rejected; none of the 48 stored genomic answers is.
+
+Machine-checked; no record was re-read by a person. For research use; not clinical advice.

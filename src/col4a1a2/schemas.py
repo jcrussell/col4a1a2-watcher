@@ -958,10 +958,11 @@ class NormalizedRow(Row):
     gene: str
     notation: str
     transcript_id: str
-    # Set only on coordinates asked on the build their paper's other records show (`normalize.paper_build`).
+    # Set only on coordinates asked on one build: the build the designation states, or the one its paper's
+    # other records show (`normalize.paper_build`).
     assembly: Literal["GRCh37", "GRCh38"] | None = None
-    # True when `assembly` is the build a RefSeq chromosome accession states
-    # (NC_000013.11 is GRCh38), not one taken from the paper's other records.
+    # True when `assembly` is the build the designation states, by a RefSeq chromosome accession
+    # (NC_000013.11 is GRCh38) or a label ("hg19", "[GRCh38]"), not one taken from the paper's other records.
     build_stated: bool | None = None
     ensembl_release: int | None
     status: Literal["ok", "rejected"]

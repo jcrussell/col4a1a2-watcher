@@ -79,10 +79,15 @@ def vep_hgvs(client: PoliteClient, notation: str, transcript_id: str, *, ttl: fl
 
 
 def vep_region(client: PoliteClient, chrom: str, pos: int, alt: str, transcript_id: str, *,
-               ttl: float | None = None) -> VepAnswer:
-    """VEP on a GRCh38 single-base substitution, forward strand."""
+               end: int | None = None, ttl: float | None = None) -> VepAnswer:
+    """VEP on a GRCh38 interval, forward strand: `pos..end` replaced by `alt`.
+
+    `end` defaults to `pos`, a single base. A deletion sends "-" as `alt`; an
+    insertion between two bases has `end == pos - 1`, as Ensembl writes one.
+    """
+    end = pos if end is None else end
     try:
-        resp = client.get(f"{BASE}/vep/human/region/{chrom}:{pos}-{pos}:1/{alt}",
+        resp = client.get(f"{BASE}/vep/human/region/{chrom}:{pos}-{end}:1/{alt}",
                           params={"refseq": "1", "hgvs": "1", "transcript_id": transcript_id},
                           headers=HEADERS, ttl=ttl)
     except TooManyFailures as e:
@@ -90,11 +95,11 @@ def vep_region(client: PoliteClient, chrom: str, pos: int, alt: str, transcript_
     return _answer(resp, transcript_id)
 
 
-def reference_base(client: PoliteClient, chrom: str, pos: int, assembly: str, *,
-                   ttl: float | None = None) -> str | None:
-    """The forward-strand base at `chrom:pos` on GRCh37 or GRCh38, or None if unavailable."""
+def reference_bases(client: PoliteClient, chrom: str, start: int, end: int, assembly: str, *,
+                    ttl: float | None = None) -> str | None:
+    """The forward-strand bases `chrom:start..end` on GRCh37 or GRCh38, or None if unavailable."""
     try:
-        resp = client.get(f"{BASE}/sequence/region/human/{chrom}:{pos}..{pos}:1",
+        resp = client.get(f"{BASE}/sequence/region/human/{chrom}:{start}..{end}:1",
                           params={"coord_system_version": assembly}, headers=HEADERS, ttl=ttl)
     except TooManyFailures:
         return None

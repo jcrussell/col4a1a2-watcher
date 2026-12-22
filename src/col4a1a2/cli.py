@@ -1204,6 +1204,13 @@ def cmd_normalize(a: argparse.Namespace) -> int:
     print("key level: " + ", ".join(f"{k}={v}" for k, v in sorted(levels.items())))
     print(f"distinct variant keys: {len(keys)}")
     print("flags: " + (", ".join(f"{k}={v}" for k, v in sorted(flags.items())) or "none"))
+    # Coordinates the parser does not read, counted so that a new spelling is seen rather than lost.
+    unparsed = normalize.unparsed_coordinates(records)
+    unkeyed = [v for v, n in zip(records, linked) if not n["variant_key"] and any(v is u for u in unparsed)]
+    print(f"coordinates no query covers: {len(unparsed)} ({len(unkeyed)} with no key from anything else)")
+    if unkeyed:
+        log.warning("%d records write coordinates that no query covers and have no other key, e.g. %r",
+                    len(unkeyed), unkeyed[0].get("as_written"))
     return 0
 
 

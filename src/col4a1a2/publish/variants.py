@@ -94,7 +94,7 @@ def unkeyed_note(evidence: list[dict]) -> str:
             why_n["rejected"] += 1
         elif not (e.get("hgvs_c") or e.get("hgvs_p")):
             # Nothing normalization reads: a fusion, an insertion of another element, a change written only in
-            # prose, or a genomic position in a form `patterns.GENOMIC_AS_WRITTEN` does not match.
+            # prose, or a genomic position `normalize.parse_genomic` does not read (counted by `variants normalize`).
             why_n["unwritten"] += 1
         else:
             why_n["unplaced"] += 1

@@ -63,24 +63,57 @@ CLINICAL_RE = re.compile(
     r"Axenfeld|tortuosity|hematuria|haematuria|nephropath|cramps|myopath|cerebral palsy|stroke|proband|famil",
     re.IGNORECASE)
 
-# A variant written as genomic coordinates on chromosome 13 with no build, e.g.
-# "13: 110804862: C: T", "chr13:110804862 C>T", "chr13_110155311_G_A" or
-# "g.chr13:110838828C>A". `variants normalize` infers the build from the
-# reference base. Anchored at the start only: a biobank table writes
-# "13:110831671 C>T missense_variant (sample 10799, GDX)", and what follows the
-# alternate base is annotation. The position has at least six digits, the bases
-# are capitals, and the alternate may not run on into a letter, a digit or a
-# further allele, so "13-14 G>A", an indel ("chr13_110150367_GTTC_G"), a range
-# ("chr13:110449679-110462186"), a multi-allelic site ("G/A/T", "G>A,T") and a
-# word ("G a") all stay unmatched: `normalize.ask` places single-base
-# substitutions only.
-GENOMIC_AS_WRITTEN = re.compile(r"^(?:g\.)?(?i:chr)?(13)[\s:_|-]+(\d[\d,]{5,})[\s:_|-]*([ACGT])[\s:>/_|-]+([ACGT])"
-                                r"(?![A-Za-z0-9>/]|\s*[,;]\s*[ACGT]\b)")
-
-# Genomic coordinates on a RefSeq chromosome accession, which names its build:
-# NC_000013.10 is GRCh37 and NC_000013.11 is GRCh38. "NC_000013.11:g.110409638C>T".
-GENOMIC_REFSEQ = re.compile(r"^NC_0+13\.(10|11):g\.(\d{6,})([ACGT])>([ACGT])(?![A-Za-z0-9>/])")
+# A variant written as genomic coordinates on chromosome 13, the parts
+# `normalize.parse_genomic` reads in order. Each part is a small pattern of its
+# own, so a new spelling extends one part instead of a whole-string regex:
+# `tests/fixtures/genomic_spellings.json` holds every spelling the papers use,
+# with its parse.
+#
+# The locus: "13", "chr13", "g.chr13", or a RefSeq chromosome accession that may
+# name the gene ("NC_000013.11(COL4A1):"); then a bracketed build, "g.", and a
+# position of at least six digits, commas allowed. An HGVS interval's end follows
+# an underscore. Not preceded by a letter, digit or dot, so "13" inside a
+# number, an accession or a band ("13q33") is not a locus; and a separator must
+# follow the chromosome, so "g.13761700" (a position on some other sequence) and
+# "chr13110804862" are not read as chromosome 13.
+GENOMIC_LOCUS = re.compile(
+    r"(?<![A-Za-z0-9.])(?:NC_0*13\.(?P<nc_version>\d+)(?:\([^)]*\))?|(?:g\.)?(?i:chr)?13(?=[\s:_|\[-]))"
+    r"(?:\s*\[[^\]]*\])?[\s:_|-]*(?:g\.)?(?P<pos>\d{1,3}(?:,\d{3}){2,}|\d{6,})(?:_(?P<end>\d{6,}))?")
+# HGVS deletion or duplication attached to the position: "g.110174539dupT".
+GENOMIC_HGVS_OP = re.compile(r"(?P<op>del|dup)(?P<seq>[ACGT]*)(?![A-Za-z0-9])")
+# Alleles after the position, optionally after a "Ref/Alt:" label: a written
+# reference (an anchorless insertion cannot be checked against a build), then
+# the alternate. Alleles of any length, and "-" for no alternate, need a
+# separator that says "this is an allele": ">", "/", ":" or "_" ("A>AG",
+# "C/-", "GTTC_G", "13: 1108: C: T"). Spaces, "|" or a dash alone separate
+# single uppercase bases only ("13:110866346 | G/A", "111082914-A-T"), so a
+# dash or a word after a space ("G - het", "G CAG repeat") is not an allele.
+# Lowercase bases need ">" or "/". The alternate may not run on into a letter,
+# digit or further allele, which keeps "G/A/T" and "G>A,T" out.
+GENOMIC_ALLELES = re.compile(
+    r"[\s:_|,-]*(?:(?i:ref\s*/\s*alt)\s*:)?[\s:_|-]*"
+    r"(?:(?P<ref>[ACGT]+)\s*[>/:_]\s*(?P<alt>[ACGT]+|-)"
+    r"|(?P<sref>[ACGT])[\s|-]+(?P<salt>[ACGT])"
+    r"|(?P<lref>[acgt]+)\s*[>/]\s*(?P<lalt>[acgt]+))"
+    r"(?![A-Za-z0-9>/]|\s*[,;]\s*[ACGTacgt]\b)")
+# A build named anywhere in the string. hg18 and NCBI36 are named so that a
+# position on them is refused rather than placed on a build it is not on.
+GENOMIC_BUILD_LABEL = re.compile(r"(?i)(?<![A-Za-z0-9])(hg18|hg19|hg38|ncbi36|grch37|grch38)(?![0-9])")
+GENOMIC_BUILD = {"hg18": None, "ncbi36": None, "hg19": "GRCh37", "grch37": "GRCh37", "hg38": "GRCh38",
+                 "grch38": "GRCh38"}
+# A RefSeq chromosome accession's version names its build: NC_000013.10 is
+# GRCh37 and NC_000013.11 is GRCh38.
 REFSEQ_BUILD = {"10": "GRCh37", "11": "GRCh38"}
+
+# Deliberately loose: a chromosome-13 marker and, within 40 characters, a
+# position in the range these genes occupy (100 to 119 Mb, commas allowed), or
+# one digit short of it, a typo the parser cannot place but should be counted.
+# It finds strings that look like coordinates whether or not `parse_genomic`
+# reads them, so `variants normalize` can count the ones it does not, and a
+# test can require every such string in the corpus to be in the spellings
+# fixture.
+GENOMIC_LOOSE = re.compile(r"(?i)(?:chr\s*13|(?<![\d.])13[\s:_\-|q]|NC_0+13\.\d+|g\.)[^\n]{0,40}?"
+                           r"(?<!\d)(?<!\d[.,])1[01]\d,?\d{3},?\d{2,3}(?!\d|[.,]\d)")
 
 # A RefSeq or Ensembl accession with an optional version, as papers state them.
 ACCESSION = re.compile(r"(N[MPRC]_\d+|ENS[TP]\d+)(?:\.(\d+))?")

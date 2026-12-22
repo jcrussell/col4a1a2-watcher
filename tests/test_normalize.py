@@ -7,8 +7,10 @@ bare coordinates whose build only the reference base reveals.
 """
 
 import json
+from pathlib import Path
 
 import pytest
+from conftest import cmd_args, corpus_file, make_extraction_row, make_variant
 
 from col4a1a2 import jsonl, normalize
 from col4a1a2.http import TooManyFailures
@@ -276,16 +278,6 @@ def test_coordinates_are_read_with_trailing_annotation_and_other_separators():
         assert q and q["kind"] == "genomic" and q["notation"] == f"13:{pos}:{ref}:{alt}", written
 
 
-def test_only_a_single_base_substitution_is_read_as_coordinates():
-    """`ask` places one base; anything longer, or a word that starts like a base, must not reach it."""
-    for written in ("chr13_110150367_GTTC_G", "13:110853816 A>AG frameshift_variant", "13:111109231 C/-",
-                    "chr13:110449679-110462186", "13:110866346 G/A/T", "13:110866346 G a variant",
-                    "13:110866346 c>t", "p. Gly586Asp, chr13: 11018625", "12:110866346 G>A",
-                    "13-14 G>A", "13: 5 A>G transitions", "13:110866346 G>A,T", "13:110866346 G>A; T",
-                    "13:110866346 A/A"):
-        assert normalize.query_for(_rec(as_written=written)) is None, written
-
-
 def test_one_variant_reached_by_its_coding_change_and_by_coordinates_has_one_grch38():
     """VEP answers an HGVS query on the transcript's strand, and COL4A1 is on the minus strand."""
     by_c = _rec(hgvs_c="c.4756-29G>A")
@@ -370,7 +362,8 @@ def test_a_refseq_chromosome_accession_states_its_build():
     assert q == {"kind": "genomic", "gene": "COL4A1", "notation": "13:110409638:C:T",
                  "transcript_id": normalize.REFERENCE["COL4A1"].transcript, "assembly": "GRCh38", "build_stated": True}
     assert normalize.query_for(_rec(as_written="NC_000013.10:g.110409638C>T"))["assembly"] == "GRCh37"
-    for not_one in ("NC_000013.11:g.110174539dupT", "NC_000012.12:g.110409638C>T", "NC_000013.11:g.110409638C>C"):
+    assert normalize.query_for(_rec(as_written="NC_000013.11:g.110174539dupT"))["notation"] == "13:110174539:T:TT"
+    for not_one in ("NC_000012.12:g.110409638C>T", "NC_000013.11:g.110409638C>C"):
         assert normalize.query_for(_rec(as_written=not_one)) is None, not_one
 
 
@@ -386,3 +379,158 @@ def test_one_rule_says_which_accessions_number_like_the_reference():
     assert _same_numbering({"gene": "COL4A1", "c": "ENST00000375820.9:c.3706G>A"})
     assert not _same_numbering({"gene": "COL4A1", "c": "NM_000088.4:c.3706G>A"})
     assert normalize.reference_keys("c.3715G>A", "COL4A1", "c"), "a bare c. change is on the reference"
+
+
+# ------------------------------------------------- every coordinate spelling
+
+FIXTURES = Path(__file__).parent / "fixtures"
+# Every chr13 coordinate the papers write in `as_written`, harvested from
+# `extractions.jsonl`, with its parse written by reading the string (never by
+# running a parser), and the spellings the roadmap names as missed. Add a new
+# spelling here, with what it says, before teaching the parser to read it.
+SPELLINGS = json.loads((FIXTURES / "genomic_spellings.json").read_text())
+# The genomic query dicts the code built for the corpus strings before the
+# parser was rewritten. Stored answers are keyed by `sha256_json` of the dict,
+# so a string that was asked must still be asked in exactly these words.
+# (Synthetic strings were never asked; three of them changed on purpose, since
+# the old pattern read past the build they state.)
+QUERY_DICTS = json.loads((FIXTURES / "genomic_query_dicts.json").read_text())
+
+
+@pytest.mark.parametrize("row", SPELLINGS, ids=lambda r: r["as_written"][:60])
+def test_every_coordinate_spelling_parses_as_read(row):
+    got = normalize.parse_genomic(row["as_written"])
+    if "unparseable" in row:
+        assert got is None, f"{row['unparseable']}: parsed as {got}"
+    else:
+        e = row["expect"]
+        assert got is not None
+        assert (got.chrom, got.pos, got.ref, got.alt, got.build) == ("13", e["pos"], e["ref"], e["alt"], e["build"])
+
+
+@pytest.mark.parametrize("row", QUERY_DICTS, ids=lambda r: f"{r['gene']}-{r['paper_build']}-{r['as_written'][:40]}")
+def test_a_spelling_already_asked_keeps_its_query(row):
+    v = {"gene": row["gene"], "as_written": row["as_written"]}
+    got = [q for q in normalize.queries_for(v, row["paper_build"]) if q["kind"] == "genomic"]
+    assert got == row["queries"]
+
+
+def test_every_coordinate_in_the_corpus_is_in_the_fixture():
+    """A spelling a future extraction brings must be added with its parse, not pass unseen."""
+    from col4a1a2.patterns import GENOMIC_LOOSE
+
+    known = {r["as_written"] for r in SPELLINGS}
+    seen = {(v.get("as_written") or "").strip()
+            for r in jsonl.read(corpus_file("data/curated/extractions.jsonl"))
+            for v in (r.get("extraction") or {}).get("variants") or []}
+    # What the detector flags, and what the parser reads whether or not the detector would have flagged it.
+    found = {s for s in seen if GENOMIC_LOOSE.search(s) or normalize.parse_genomic(s)}
+    assert len(found) >= 68, "the detector must keep finding what it found when the fixture was written"
+    assert found <= known, sorted(found - known)
+    corpus = {r["as_written"] for r in SPELLINGS if r["source"] == "corpus"}
+    assert all(GENOMIC_LOOSE.search(s) for s in corpus), "the detector must fire on every corpus spelling"
+
+
+@pytest.mark.parametrize("pos,ref,alt,want", [
+    (100, "C", "T", (100, 100, "C", "T")),
+    (100, "CG", "TA", (100, 101, "CG", "TA")),                # two bases replaced
+    (100, "CA", "TA", (100, 100, "C", "T")),                  # a shared last base is dropped
+    (100, "A", "AG", (101, 100, "-", "G")),                   # insertion after the anchor
+    (100, "GTTC", "G", (101, 103, "TTC", "-")),               # deletion after the anchor
+    (100, "C", "-", (100, 100, "C", "-")),                    # deletion with no anchor
+    (100, "T", "TT", (100, 99, "-", "T")),                    # a duplication is an insertion
+])
+def test_alleles_are_trimmed_to_the_interval_ensembl_takes(pos, ref, alt, want):
+    assert normalize.trim_vcf(pos, ref, alt) == want
+
+
+INDELS = {
+    # A deletion whose four written bases are GRCh37's, lifted at both ends.
+    "sequence/region/human/13:110150367..110150370:1?GRCh38": (200, {"seq": "ACGT"}),
+    "sequence/region/human/13:110150367..110150370:1?GRCh37": (200, {"seq": "GTTC"}),
+    "map/human/GRCh37/13:110150367..110150367:1/GRCh38": (200, {"mappings": [{"mapped": {"start": 109498020,
+                                                                                          "end": 109498020}}]}),
+    "map/human/GRCh37/13:110150370..110150370:1/GRCh38": (200, {"mappings": [{"mapped": {"start": 109498023,
+                                                                                          "end": 109498023}}]}),
+    "vep/human/region/13:109498021-109498023:1/-": _vep("13", 109498021, 109498023, "TTC/-", "NM_001845.6:c.4570_4572del",
+                                                        "NP_001836.3:p.Glu1524del", ["inframe_deletion"]),
+    # An insertion on GRCh38, asked between two bases.
+    "sequence/region/human/13:110853816..110853816:1?GRCh38": (200, {"seq": "A"}),
+    "sequence/region/human/13:110853816..110853816:1?GRCh37": (200, {"seq": "C"}),
+    "vep/human/region/13:110853817-110853816:1/G": _vep("13", 110853817, 110853816, "-/G", "NM_001845.6:c.1001dup",
+                                                        "NP_001836.3:p.Gly335fs", ["frameshift_variant"]),
+    # The stated build is the only one asked.
+    "sequence/region/human/13:110828842..110828842:1?GRCh37": (200, {"seq": "C"}),
+    "map/human/GRCh37/13:110828842..110828842:1/GRCh38": (200, {"mappings": [{"mapped": {"start": 110176495,
+                                                                                          "end": 110176495}}]}),
+    "vep/human/region/13:110176495-110176495:1/T": _vep("13", 110176495, 110176495, "C/T", "NM_001845.6:c.2987G>A",
+                                                        "NP_001836.3:p.Gly996Asp", ["missense_variant"]),
+}
+
+
+def test_a_deletion_written_as_coordinates_is_checked_on_every_base_and_lifted_whole():
+    v = _rec(as_written="chr13_110150367_GTTC_G", variant_type="inframe_indel")
+    client = FakeClient({**ANSWERS, **INDELS})
+    out = normalize.link(v, _answers(v, client=client))
+    assert "vep/human/region/13:109498021-109498023:1/-" in client.urls
+    assert out["variant_key"] == "NM_001845.6:c.4570_4572del" and out["grch38"] == "13:109498021-109498023:TTC/-"
+    assert out["normalization_flags"] == "build-inferred-grch37"
+
+
+def test_an_insertion_written_as_coordinates_is_asked_between_two_bases():
+    v = _rec(as_written="13:110853816 A>AG frameshift_variant (sample 82339, GDX)", variant_type="frameshift")
+    out = normalize.link(v, _answers(v, client=FakeClient({**ANSWERS, **INDELS})))
+    assert out["variant_key"] == "NM_001845.6:c.1001dup" and out["grch38"] == "13:110853817-110853816:-/G"
+
+
+def test_a_span_that_does_not_lift_intact_is_rejected():
+    broken = {**INDELS, "map/human/GRCh37/13:110150370..110150370:1/GRCh38": (200, {"mappings": [
+        {"mapped": {"start": 109498030, "end": 109498030}}]})}
+    v = _rec(as_written="chr13_110150367_GTTC_G", variant_type="inframe_indel")
+    answers = _answers(v, client=FakeClient({**ANSWERS, **broken}))
+    assert next(iter(answers.values()))["status"] == "rejected"
+    assert normalize.link(v, answers)["variant_key"] == ""
+
+
+def test_a_stated_build_is_asked_alone_and_never_inferred():
+    v = _rec(as_written="Chr13 [GRCh37]: g.110828842C>T; NM_001845.4:c.2987G>A; p.(Gly996Asp) and Exon 36")
+    q = [q for q in normalize.queries_for(v) if q["kind"] == "genomic"]
+    assert q == [{"kind": "genomic", "gene": "COL4A1", "notation": "13:110828842:C:T", "transcript_id": "NM_001845.6",
+                  "assembly": "GRCh37", "build_stated": True}]
+    assert [x for x in normalize.queries_for(v, "GRCh38") if x["kind"] == "genomic"] == q, \
+        "the paper's build does not override the one the string states"
+    client = FakeClient({**ANSWERS, **INDELS})
+    row = normalize.ask(client, q[0], 116)
+    assert row["status"] == "ok" and row["build_inferred"] is None
+    assert not any(u.endswith("?GRCh38") for u in client.urls)
+
+
+def test_coordinates_no_query_covers_are_counted():
+    recs = [_rec(as_written="NM_001845: c.G4442A, p.R1481Q (chr13: 110814597, rs376607450)"),
+            _rec(as_written="AluYa5 insertion in the 3′UTR of COL4A1 (insertion at position chr13:110149065 (hg38))"),
+            _rec(as_written="chr13:110449679‐110462186", variant_type="deletion_cnv"),
+            _rec(as_written="13:110853816 A>AG frameshift_variant (sample 82339, GDX)"),
+            _rec(hgvs_c="c.1420G>A")]
+    assert normalize.unparsed_coordinates(recs) == recs[:2]
+
+
+def test_the_summary_counts_coordinates_no_query_covers(settings, capsys, caplog):
+    unread = make_variant(as_written="NM_001845: c.G4442A (chr13: 110814597, rs376607450)", hgvs_c="", hgvs_p="")
+    jsonl.write(settings.extractions, [make_extraction_row("1", [unread])])
+    from col4a1a2.cli import cmd_normalize
+
+    assert cmd_normalize(cmd_args(settings, refresh=False)) == 0
+    assert "coordinates no query covers: 1 (1 with no key from anything else)" in capsys.readouterr().out
+    assert "no query covers" in caplog.text
+
+
+def test_a_lifted_variant_whose_grch38_bases_differ_is_rejected():
+    """The written bases were checked on GRCh37; a deletion VEP places on GRCh38 is not checked by VEP."""
+    moved = {**INDELS, "vep/human/region/13:109498021-109498023:1/-": _vep(
+        "13", 109498021, 109498023, "TTA/-", "NM_001845.6:c.4570_4572del", "NP_001836.3:p.Glu1524del",
+        ["inframe_deletion"])}
+    v = _rec(as_written="chr13_110150367_GTTC_G", variant_type="inframe_indel")
+    answers = _answers(v, client=FakeClient({**ANSWERS, **moved}))
+    row = next(iter(answers.values()))
+    assert row["status"] == "rejected" and "GRCh38" in row["error"]
+    assert normalize.link(v, answers)["variant_key"] == ""

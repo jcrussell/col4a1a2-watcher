@@ -39,8 +39,12 @@ from col4a1a2 import jsonl
 from col4a1a2.digest import sha256_json
 from col4a1a2.patterns import (
     ACCESSION,
-    GENOMIC_AS_WRITTEN,
-    GENOMIC_REFSEQ,
+    GENOMIC_ALLELES,
+    GENOMIC_BUILD,
+    GENOMIC_BUILD_LABEL,
+    GENOMIC_HGVS_OP,
+    GENOMIC_LOCUS,
+    GENOMIC_LOOSE,
     REFSEQ_BUILD,
     VEP_PROTEIN_NOT_UNIQUE,
     VEP_REFERENCE_MISMATCH,
@@ -270,6 +274,91 @@ def paper_build(variants: list[dict], answers: dict[str, dict]) -> str | None:
     return builds.pop() if len(seen) >= PAPER_BUILD_MIN and len(builds) == 1 else None
 
 
+@dataclass(frozen=True)
+class Genomic:
+    """A variant written as coordinates on chromosome 13, as the string gives it.
+
+    `ref` and `alt` are as written, uppercase, "-" for none; `trim_vcf` turns
+    them into the interval Ensembl is asked about. `build` is the build the
+    string states, or None when the reference base must tell.
+    """
+    chrom: str
+    pos: int
+    ref: str
+    alt: str
+    build: str | None
+
+    @property
+    def notation(self) -> str:
+        return f"{self.chrom}:{self.pos}:{self.ref}:{self.alt}"
+
+
+def parse_genomic(s: str | None) -> Genomic | None:
+    """The coordinates a designation writes, or None if it writes none that can be asked.
+
+    The parts are found in turn (`patterns.GENOMIC_*`): the locus, then either
+    an HGVS deletion or duplication attached to the position, or a reference
+    and alternate allele after it. A build named anywhere in the string is the
+    build; two different ones, or one Ensembl does not serve, give None, as do
+    an interval with no alleles (a copy-number change), a genotype, and a
+    deletion or duplication whose sequence is not written. The first locus that
+    parses wins.
+    """
+    s = (s or "").translate(_DASHES)
+    labels = {GENOMIC_BUILD[m.lower()] for m in GENOMIC_BUILD_LABEL.findall(s)}
+    for loc in GENOMIC_LOCUS.finditer(s):
+        builds = set(labels)
+        if loc["nc_version"] is not None:
+            builds.add(REFSEQ_BUILD.get(loc["nc_version"]))
+        if None in builds or len(builds) > 1:
+            return None  # a build Ensembl does not serve, or two builds
+        build = builds.pop() if builds else None
+        pos = int(loc["pos"].replace(",", ""))
+        end = int(loc["end"]) if loc["end"] else None
+        if op := GENOMIC_HGVS_OP.match(s, loc.end()):
+            seq = op["seq"]
+            if not seq or len(seq) != (end or pos) - pos + 1:
+                return None  # the sequence is not written, or does not span the interval
+            ref, alt = seq, ("-" if op["op"] == "del" else seq + seq)
+        elif end is None and (al := GENOMIC_ALLELES.match(s, loc.end())):
+            ref, alt = ((al["ref"], al["alt"]) if al["ref"] else (al["sref"], al["salt"]) if al["sref"]
+                        else (al["lref"].upper(), al["lalt"].upper()))
+        else:
+            continue
+        if ref == alt:
+            return None  # a genotype, not a change
+        return Genomic("13", pos, ref, alt, build)
+    return None
+
+
+def trim_vcf(pos: int, ref: str, alt: str) -> tuple[int, int, str, str]:
+    """The interval and alleles Ensembl's region endpoint takes, from alleles as written.
+
+    The bases two alleles share at either end are dropped, the end first, so
+    "A>AG" becomes an insertion of G after the A and "GTTC>G" a deletion of
+    TTC. Returns (start, end, ref, alt) with "-" for an empty allele; an
+    insertion has `end == start - 1`, as Ensembl writes one.
+    """
+    ref, alt = ref.strip("-"), alt.strip("-")
+    while ref and alt and ref[-1] == alt[-1]:
+        ref, alt = ref[:-1], alt[:-1]
+    while ref and alt and ref[0] == alt[0]:
+        ref, alt, pos = ref[1:], alt[1:], pos + 1
+    return pos, pos + len(ref) - 1, ref or "-", alt or "-"
+
+
+def unparsed_coordinates(records: list[dict]) -> list[dict]:
+    """Records whose designation looks like coordinates but gives no genomic query.
+
+    `patterns.GENOMIC_LOOSE` is deliberately looser than the parser, so a
+    spelling the parser does not read is counted rather than lost. Copy-number
+    changes are left out: an interval is not a point variant.
+    """
+    return [v for v in records
+            if v.get("variant_type") != "deletion_cnv" and GENOMIC_LOOSE.search(v.get("as_written") or "")
+            and parse_genomic(v.get("as_written")) is None]
+
+
 def queries_for(v: dict, build: str | None = None) -> list[dict]:
     """Every request that could normalize a record, most precise first.
 
@@ -278,10 +367,12 @@ def queries_for(v: dict, build: str | None = None) -> list[dict]:
     the first that resolves, so coordinates on an ambiguous build fall back to
     the protein change the paper also gives.
 
-    `build` is the paper's (`paper_build`). With it the coordinates are asked a
-    second time on that build, after the plain query, so it is reached only
-    when the reference base alone could not place them. The plain query's
-    dictionary is unchanged, since stored answers are keyed by it.
+    Coordinates whose designation states a build (`parse_genomic`) are asked
+    on that build alone. Otherwise `build` is the paper's (`paper_build`): with
+    it the coordinates are asked a second time on that build, after the plain
+    query, so it is reached only when the reference bases alone could not place
+    them. The plain query's dictionary is unchanged, since stored answers are
+    keyed by it.
     """
     ref = REFERENCE.get(v.get("gene", ""))
     if ref is None:
@@ -291,20 +382,15 @@ def queries_for(v: dict, build: str | None = None) -> list[dict]:
     if c:
         out.append({"kind": "hgvs_c", "gene": v["gene"], "notation": f"{ref.transcript}:{c}",
                     "transcript_id": ref.transcript})
-    m = GENOMIC_AS_WRITTEN.match((v.get("as_written") or "").strip())
-    if m and m.group(3) != m.group(4):  # "A/A" is a genotype, not a change
-        chrom, pos, r, a = m.groups()
-        out.append({"kind": "genomic", "gene": v["gene"],
-                    "notation": f"{chrom}:{pos.replace(',', '')}:{r.upper()}:{a.upper()}",
-                    "transcript_id": ref.transcript})
-        if build:
-            out.append({**out[-1], "assembly": build})
-    elif m := GENOMIC_REFSEQ.match((v.get("as_written") or "").strip()):
-        # The accession states the build, so the coordinates are asked on it alone.
-        version, pos, r, a = m.groups()
-        if r != a:
-            out.append({"kind": "genomic", "gene": v["gene"], "notation": f"13:{pos}:{r}:{a}",
-                        "transcript_id": ref.transcript, "assembly": REFSEQ_BUILD[version], "build_stated": True})
+    g = parse_genomic(v.get("as_written"))
+    if g:
+        q = {"kind": "genomic", "gene": v["gene"], "notation": g.notation, "transcript_id": ref.transcript}
+        if g.build:  # the string states its build, so the coordinates are asked on it alone
+            out.append({**q, "assembly": g.build, "build_stated": True})
+        else:
+            out.append(q)
+            if build:
+                out.append({**q, "assembly": build})
     p = clean_p(v.get("hgvs_p"))
     if p and _SUBSTITUTION.match(p):
         out.append({"kind": "hgvs_p", "gene": v["gene"], "notation": f"{ref.protein}:{p}",
@@ -322,43 +408,71 @@ def query_key(q: dict) -> str:
     return sha256_json(q)
 
 
+def _vep_on(client, chrom: str, pos: int, ref: str, alt: str, assembly: str, transcript_id: str, *,
+            ttl: float | None) -> ensembl.VepAnswer | None:
+    """VEP on coordinates whose reference is checked on `assembly`; None if Ensembl gave no answer to store
+    (an outage, or a GRCh37 base that maps to no single GRCh38 base).
+
+    GRCh37 coordinates are lifted base by base: the first and last base written
+    must both map, the same distance apart, or the variant is not placed. VEP
+    does not check the reference of a region it is given a deletion for, so the
+    reference in its answer must be the bases the paper wrote, or the variant is
+    rejected: a lift can land on bases that differ between the builds.
+    """
+    start, end, ref_t, alt_t = trim_vcf(pos, ref, alt)
+    if assembly == "GRCh37":
+        last = pos + len(ref) - 1
+        lifted = ensembl.grch37_to_grch38(client, chrom, pos, ttl=ttl)
+        lifted_last = lifted if last == pos else ensembl.grch37_to_grch38(client, chrom, last, ttl=ttl)
+        if lifted is None or lifted_last is None:
+            return None
+        if lifted_last - lifted != last - pos:
+            return ensembl.VepAnswer(status="rejected", error=f"GRCh37 {pos}-{last} does not map to GRCh38 intact")
+        start, end = start + lifted - pos, end + lifted - pos
+    ans = ensembl.vep_region(client, chrom, start, alt_t, transcript_id, end=end, ttl=ttl)
+    if ans.status == "ok" and ans.allele_string.split("/")[0] != ref_t:
+        return ensembl.VepAnswer(status="rejected", error=f"GRCh38 has {ans.allele_string.split('/')[0]} at "
+                                                          f"{start}-{end}, not the {ref_t} written on {assembly}")
+    return ans
+
+
 def ask(client, q: dict, release: int | None, *, ttl: float | None = None) -> dict | None:
     """Ask Ensembl one query; the row to store, or None if Ensembl was unavailable.
 
     `ttl=0` bypasses the HTTP cache, for a refresh.
     """
     build = None
-    if q["kind"] == "genomic" and q.get("assembly"):
-        # The paper's build, taken from its other records: the base must still be that build's.
+    if q["kind"] == "genomic":
         chrom, pos, r, a = q["notation"].split(":")
-        base = ensembl.reference_base(client, chrom, int(pos), q["assembly"], ttl=ttl)
-        if base is None:
-            return None
-        if base != r:
-            build = "neither"
-            ans = ensembl.VepAnswer(status="rejected", error=f"reference {r} does not match {q['assembly']} ({base})")
-        else:
-            pos38 = (int(pos) if q["assembly"] == "GRCh38"
-                     else ensembl.grch37_to_grch38(client, chrom, int(pos), ttl=ttl))
-            if pos38 is None:
+        pos, r = int(pos), r.strip("-")
+        span = (pos, pos + len(r) - 1)  # the reference as written, anchor base included
+        if not r:
+            ans = ensembl.VepAnswer(status="rejected", error="no reference base written to check the build against")
+        elif q.get("assembly"):
+            # A build the string states, or the paper's, taken from its other records: the bases must be that build's.
+            bases = ensembl.reference_bases(client, chrom, *span, q["assembly"], ttl=ttl)
+            if bases is None:
                 return None
-            ans = ensembl.vep_region(client, chrom, pos38, a, q["transcript_id"], ttl=ttl)
-    elif q["kind"] == "genomic":
-        chrom, pos, r, a = q["notation"].split(":")
-        bases = {asm: ensembl.reference_base(client, chrom, int(pos), asm, ttl=ttl) for asm in ("GRCh38", "GRCh37")}
-        if None in bases.values():
-            return None
-        matches = [asm for asm, b in bases.items() if b == r]
-        if len(matches) != 1:
-            build = "ambiguous" if matches else "neither"
-            ans = ensembl.VepAnswer(status="rejected", error=f"reference {r} matches {build} build "
-                                                             f"(GRCh38 {bases['GRCh38']}, GRCh37 {bases['GRCh37']})")
+            if bases != r:
+                build = "neither"
+                ans = ensembl.VepAnswer(status="rejected",
+                                        error=f"reference {r} does not match {q['assembly']} ({bases})")
+            else:
+                ans = _vep_on(client, chrom, pos, r, a, q["assembly"], q["transcript_id"], ttl=ttl)
         else:
-            build = matches[0]
-            pos38 = int(pos) if build == "GRCh38" else ensembl.grch37_to_grch38(client, chrom, int(pos), ttl=ttl)
-            if pos38 is None:
+            bases = {asm: ensembl.reference_bases(client, chrom, *span, asm, ttl=ttl) for asm in ("GRCh38", "GRCh37")}
+            if None in bases.values():
                 return None
-            ans = ensembl.vep_region(client, chrom, pos38, a, q["transcript_id"], ttl=ttl)
+            matches = [asm for asm, b in bases.items() if b == r]
+            if len(matches) != 1:
+                build = "ambiguous" if matches else "neither"
+                ans = ensembl.VepAnswer(status="rejected", error=f"reference {r} matches {build} build "
+                                                                 f"(GRCh38 {bases['GRCh38']}, GRCh37 {bases['GRCh37']})")
+            else:
+                build = matches[0]
+                ans = _vep_on(client, chrom, pos, r, a, build, q["transcript_id"], ttl=ttl)
+        if ans is None:
+            return None
     else:
         ans = ensembl.vep_hgvs(client, q["notation"], q["transcript_id"], ttl=ttl)
     if ans.status == "unavailable":
