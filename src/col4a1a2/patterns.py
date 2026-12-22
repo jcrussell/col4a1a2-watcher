@@ -160,3 +160,31 @@ PEDIGREE = re.compile(r"\bpedigrees?\b", re.IGNORECASE)
 # A GRCh38 position as `normalize` and ClinVar both write it, for a single-base substitution only.
 GRCH38_SNV = re.compile(r"\d+:\d+:[ACGT]/[ACGT]")
 
+# What a laboratory's comment on a ClinVar submission says of the literature, read a sentence at a time
+# (`sources.clinvar.unreported`, `sources.clinvar.observed`, `gaps.scope`).
+# A sentence saying this variant, not another at its residue, was seen in people.
+CLINVAR_OBSERVED = re.compile(r"\b(?:observed|reported|identified|described|detected|found|seen|published)\b",
+                              re.IGNORECASE)
+CLINVAR_ANOTHER_VARIANT = re.compile(r"\b(?:other|different|another|comparable) (?:\w+ )?"
+                                     r"(?:variant|change|substitution)", re.IGNORECASE)
+_NOT_BEEN = r"\b(?:not|never)\s+(?:been\s+)?(?:previously\s+)?(?:been\s+)?"
+# A sentence saying the variant is not in the literature. Absence from a population database, from HGMD or from
+# functional work is a different statement, and none of these match one.
+CLINVAR_UNREPORTED = re.compile("|".join((
+    _NOT_BEEN + r"(?:reported|published|described|identified)\b[^.;]{0,60}\bin the (?:[\w-]+ ){0,2}literature",
+    _NOT_BEEN + r"(?:reported|published|described)\b[^.;]{0,60}\bas (?:a )?pathogenic",
+    _NOT_BEEN + r"(?:reported|published|described)(?: previously)? in (?:affected )?(?:individuals|patients)\b"
+            r"(?![^.;]*\bdatabases?\b)",
+    _NOT_BEEN + r"(?:reported|published|described)(?: previously)? in association with",
+    r"\bno occurrence of\b[^;]{0,120}\bin individuals affected",
+)), re.IGNORECASE)
+# Sentences that match and say something else: about the gene or a study, about one zygosity, or going on to report it.
+CLINVAR_NOT_THE_VARIANT = re.compile(r"^(?:this|the) gene\b|\bstudies (?:have|has|were)\b|"
+                                     r"\bin the (?:homo|hemi)zygous", re.IGNORECASE)
+CLINVAR_BUT_REPORTED = re.compile(r"^(?!.*\bno occurrence of\b).*\b(?:has|have|was|were) (?:also )?(?:been )?"
+                                  r"(?:previously )?(?:reported|published|described|observed)\b", re.IGNORECASE)
+# What an unreported sentence says was not found: a report calling the variant pathogenic, or one in people with a
+# related condition; any other is about the literature at large.
+CLINVAR_AS_PATHOGENIC = re.compile(r"\bas (?:a )?pathogenic", re.IGNORECASE)
+CLINVAR_IN_PEOPLE = re.compile(r"\bin (?:affected )?(?:individuals|patients)\b|\bin association with\b|"
+                               r"-(?:related|associated)\b", re.IGNORECASE)

@@ -152,7 +152,7 @@ def _run(tmp_path, monkeypatch, lines, release="2026-12-08"):
     bulk.mkdir(parents=True, exist_ok=True)
     path = _file(bulk, lines)
     monkeypatch.setattr(src, "fetch_variant_summary", lambda client, root: (path, release, True))
-    monkeypatch.setattr(src, "fetch_companions", lambda client, directory: None)
+    monkeypatch.setattr(src, "fetch_companions", lambda client, directory, release: None)
     monkeypatch.setattr(src, "MIN_ROWS_READ", 2)
     monkeypatch.setattr(src, "MIN_ROWS_PER_GENE", 1)
     monkeypatch.setattr(cli, "make_client", lambda _st: None)
@@ -235,7 +235,7 @@ def test_a_release_on_disk_is_read_again_without_the_network(tmp_path, monkeypat
 
     monkeypatch.setattr(src, "fetch_variant_summary", no_network)
     monkeypatch.setattr(cli, "make_client", no_network)
-    monkeypatch.setattr(src, "fetch_companions", lambda client, directory: None)
+    monkeypatch.setattr(src, "fetch_companions", lambda client, directory, release: None)
     monkeypatch.setattr(src, "MIN_ROWS_READ", 2)
     monkeypatch.setattr(src, "MIN_ROWS_PER_GENE", 1)
     assert cli.cmd_clinvar(argparse.Namespace(settings=st, release="2026-12-09")) == 0
@@ -255,6 +255,16 @@ def _companions(directory, cited=(), submitted=()):
         f.write(SUBMITTED)
         for v, date, comment, lab, scv in submitted:
             f.write(f"{v}\tUncertain significance\t{date}\t{comment}\tcriteria provided\t{lab}\t{scv}\n")
+    _dated(directory, "2026-12-08")
+
+
+def _dated(directory, date, names=src.COMPANIONS):
+    import datetime as dt
+    import os
+
+    at = dt.datetime.fromisoformat(date).replace(tzinfo=dt.UTC).timestamp()
+    for name in names:
+        os.utime(directory / name, (at, at))
 
 
 def test_citations_name_their_own_kind_and_a_row_of_another_variation_is_read_past(tmp_path):
@@ -353,8 +363,29 @@ def test_companions_are_downloaded_once_and_keep_their_date(tmp_path):
     lm = "Tue, 08 Dec 2026 22:04:57 GMT"
     c, gets = _bulk_client(tmp_path, lm, lm)
     want = {name: "2026-12-08" for name in src.COMPANIONS}
-    assert src.fetch_companions(c, tmp_path) == want and len(gets) == 2
-    assert src.fetch_companions(c, tmp_path) == want and len(gets) == 2
+    assert src.fetch_companions(c, tmp_path, "2026-12-08") == want and len(gets) == 2
+    assert src.fetch_companions(c, tmp_path, "2026-12-08") == want and len(gets) == 2
+
+
+def test_a_companion_of_another_week_is_downloaded_again(tmp_path):
+    lm = "Tue, 08 Dec 2026 22:04:57 GMT"
+    c, gets = _bulk_client(tmp_path, lm, lm)
+    src.fetch_companions(c, tmp_path, "2026-12-08")
+    _dated(tmp_path, "2026-12-01", [src.CITATIONS])
+    assert src.stale_companions(tmp_path, "2026-12-08") == {src.CITATIONS: "2026-12-01"}
+    assert src.fetch_companions(c, tmp_path, "2026-12-08")[src.CITATIONS] == "2026-12-08" and len(gets) == 3
+
+
+def test_files_of_two_weeks_are_never_read_as_one_release(tmp_path, monkeypatch):
+    bulk = tmp_path / "bulk" / "2026-12-08"
+    bulk.mkdir(parents=True)
+    _companions(bulk, cited=[("2", "PubMed", "1"), ("5", "PubMed", "2")],
+                submitted=[("2", "-", "-", "A Lab", "SCV1.1"), ("5", "-", "-", "A Lab", "SCV2.1")])
+    _dated(bulk, "2026-12-01", [src.CITATIONS])
+    st, rc, _ = _run(tmp_path, monkeypatch, [
+        _line("2", "NM_001845.6(COL4A1):c.2263G>A (p.Gly755Arg)"),
+        _line("5", "NM_001846.4(COL4A2):c.4165-1G>A", gene="COL4A2")])
+    assert rc == 1 and not st.clinvar.exists()
 
 
 def test_reading_a_new_field_extends_a_row_and_is_not_a_change_in_clinvar():

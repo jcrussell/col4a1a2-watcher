@@ -35,14 +35,14 @@ from collections import defaultdict
 
 from col4a1a2 import clinvar
 from col4a1a2.extract.rows import is_somatic
+from col4a1a2.patterns import CLINVAR_AS_PATHOGENIC, CLINVAR_IN_PEOPLE
 
 
 def scope(sentence: str) -> str:
     """What a submission says it did not find (`schemas.ClinvarStatement.scope`)."""
-    if re.search(r"\bas (?:a )?pathogenic", sentence, re.IGNORECASE):
+    if CLINVAR_AS_PATHOGENIC.search(sentence):
         return "as_pathogenic"
-    in_people = r"\bin (?:affected )?(?:individuals|patients)\b|\bin association with\b|-(?:related|associated)\b"
-    return "patients" if re.search(in_people, sentence, re.IGNORECASE) else "literature"
+    return "patients" if CLINVAR_IN_PEOPLE.search(sentence) else "literature"
 
 
 def _plain(s: str) -> str:

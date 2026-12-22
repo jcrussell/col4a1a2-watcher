@@ -9,6 +9,13 @@ import re
 from pathlib import Path
 
 from col4a1a2.http import PoliteClient
+from col4a1a2.patterns import (
+    CLINVAR_ANOTHER_VARIANT,
+    CLINVAR_BUT_REPORTED,
+    CLINVAR_NOT_THE_VARIANT,
+    CLINVAR_OBSERVED,
+    CLINVAR_UNREPORTED,
+)
 from col4a1a2.sources.ncbi import EUTILS
 
 log = logging.getLogger("col4a1a2")
@@ -67,7 +74,7 @@ VARIANT_SUMMARY = f"{TAB_DELIMITED}/variant_summary.txt.gz"
 CITATIONS = "var_citations.txt"
 SUBMISSIONS = "submission_summary.txt.gz"
 COMPANIONS = (CITATIONS, SUBMISSIONS)
-# NCBI writes the files hours apart. Further apart than this they are not one release, and it is said so.
+# NCBI writes the files hours apart. Further apart than this they are not one release, and are refused.
 MAX_DAYS_APART = 2
 SUMMARY_MAX_BYTES = 1 << 30
 SUMMARY_DEADLINE_S = 3600.0
@@ -145,14 +152,23 @@ def fetch_variant_summary(client: PoliteClient, root: Path) -> tuple[Path, str, 
     return dest, release, True
 
 
-def fetch_companions(client: PoliteClient, directory: Path) -> dict[str, str]:
+def stale_companions(directory: Path, release: str) -> dict[str, str]:
+    """The companion files on disk that are not of `release`, with their dates: more than MAX_DAYS_APART from it."""
+    day = dt.date.fromisoformat(release)
+    return {name: date for name, date in companion_dates(directory).items()
+            if abs((dt.date.fromisoformat(date) - day).days) > MAX_DAYS_APART}
+
+
+def fetch_companions(client: PoliteClient, directory: Path, release: str) -> dict[str, str]:
     """The citation and submission files beside a release's summary, each downloaded once; their dates by name.
 
-    A file's date is kept as its modification time, so a release read again from disk still knows it.
+    A file's date is kept as its modification time, so a release read again from disk still knows it. One left by
+    a fetch made while NCBI was part-way through a release (`stale_companions`) is downloaded again.
     """
+    stale = stale_companions(directory, release)
     for name in COMPANIONS:
         dest = directory / name
-        if dest.is_file():
+        if dest.is_file() and name not in stale:
             continue
         r = client.download(f"{TAB_DELIMITED}/{name}", max_bytes=SUMMARY_MAX_BYTES, deadline_s=SUMMARY_DEADLINE_S,
                             dest=dest)
@@ -213,27 +229,7 @@ _NAMED = re.compile(r"((?:(?:van|von|de|der|den|di|la|le)\s+)*[A-Z][\w'’-]+)\s
 # As laboratories also write them: Tan_2019, Kiss2019, (Gould 2005).
 _SURNAME = r"([A-Z][^\W\d_]+(?:['’-][^\W\d_]+)*)"
 _NAMED_SHORT = re.compile(rf"\b{_SURNAME}_?((?:19|20)\d\d)\b|\({_SURNAME},? ((?:19|20)\d\d)\)")
-# A sentence saying this variant, not another at its residue, was seen in people.
-_OBSERVED = re.compile(r"\b(?:observed|reported|identified|described|detected|found|seen|published)\b", re.IGNORECASE)
-_ANOTHER = re.compile(r"\b(?:other|different|another|comparable) (?:\w+ )?(?:variant|change|substitution)", re.IGNORECASE)
 _SENTENCE = re.compile(r"(?<=[.;])\s+(?=[A-Z])")
-_BEEN = r"\b(?:not|never)\s+(?:been\s+)?(?:previously\s+)?(?:been\s+)?"
-# A sentence saying the variant is not in the literature. Absence from a population database, from HGMD or from
-# functional work is a different statement, and none of these match one.
-_UNREPORTED = re.compile("|".join((
-    _BEEN + r"(?:reported|published|described|identified)\b[^.;]{0,60}\bin the (?:[\w-]+ ){0,2}literature",
-    _BEEN + r"(?:reported|published|described)\b[^.;]{0,60}\bas (?:a )?pathogenic",
-    _BEEN + r"(?:reported|published|described)(?: previously)? in (?:affected )?(?:individuals|patients)\b"
-            r"(?![^.;]*\bdatabases?\b)",
-    _BEEN + r"(?:reported|published|described)(?: previously)? in association with",
-    r"\bno occurrence of\b[^;]{0,120}\bin individuals affected",
-)), re.IGNORECASE)
-
-
-# Sentences that match and say something else: about the gene or a study, about one zygosity, or going on to report it.
-_NOT_THE_VARIANT = re.compile(r"^(?:this|the) gene\b|\bstudies (?:have|has|were)\b|\bin the (?:homo|hemi)zygous", re.IGNORECASE)
-_BUT_REPORTED = re.compile(r"^(?!.*\bno occurrence of\b).*\b(?:has|have|was|were) (?:also )?(?:been )?(?:previously )?(?:reported|published|described|"
-                           r"observed)\b", re.IGNORECASE)
 
 
 def unreported(comment: str) -> str:
@@ -242,8 +238,8 @@ def unreported(comment: str) -> str:
     One that also says it was reported is not one, unless the report is ClinVar's own.
     """
     return next((s.strip().rstrip(";") for s in _SENTENCE.split(comment)
-                 if _UNREPORTED.search(s) and not _NOT_THE_VARIANT.search(s.strip())
-                 and ("ClinVar" in s or not _BUT_REPORTED.search(s))), "")
+                 if CLINVAR_UNREPORTED.search(s) and not CLINVAR_NOT_THE_VARIANT.search(s.strip())
+                 and ("ClinVar" in s or not CLINVAR_BUT_REPORTED.search(s))), "")
 
 
 def _pmids(text: str) -> list[str]:
@@ -253,7 +249,8 @@ def _pmids(text: str) -> list[str]:
 def observed(comment: str) -> list[str]:
     """The PMIDs a comment names in a sentence saying the variant was seen in people."""
     return sorted({p for s in _SENTENCE.split(comment)
-                   if _OBSERVED.search(s) and not _ANOTHER.search(s) and "guideline" not in s for p in _pmids(s)})
+                   if CLINVAR_OBSERVED.search(s) and not CLINVAR_ANOTHER_VARIANT.search(s) and "guideline" not in s
+                   for p in _pmids(s)})
 
 
 def named(comment: str) -> list[str]:

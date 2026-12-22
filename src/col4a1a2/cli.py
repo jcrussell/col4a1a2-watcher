@@ -1231,7 +1231,7 @@ def cmd_clinvar(a: argparse.Namespace) -> int:
     else:
         client = make_client(st)
         path, release, fetched = src.fetch_variant_summary(client, st.clinvar_bulk_dir)
-        src.fetch_companions(client, path.parent)
+        src.fetch_companions(client, path.parent, release)
     old = jsonl.read(st.clinvar) if st.clinvar.exists() else []
     newest = max((r["clinvar_release"] for r in old), default="")
     if newest > release:
@@ -1246,6 +1246,11 @@ def cmd_clinvar(a: argparse.Namespace) -> int:
                   release, n_read, by_gene)
         return 1
     companions = src.companion_dates(path.parent)
+    if stale := src.stale_companions(path.parent, release):
+        # Read together they would file one week's citations under another week's release.
+        log.error("ClinVar's %s, and its summary %s: not one release, nothing appended; run again when NCBI has "
+                  "written them all", ", ".join(f"{n} is dated {d}" for n, d in stale.items()), release)
+        return 1
     companion_rows: dict[str, int] = {}
     n_submitted = n_cited = None
     if len(companions) == len(src.COMPANIONS):
@@ -1258,9 +1263,6 @@ def cmd_clinvar(a: argparse.Namespace) -> int:
             log.error("ClinVar %s: %s rows read, submissions for %d and citations for %d of %d variations; too few to "
                       "trust, nothing appended", release, companion_rows, n_submitted, n_cited, len(ids))
             return 1
-        for name, date in companions.items():
-            if abs((dt.date.fromisoformat(date) - dt.date.fromisoformat(release)).days) > src.MAX_DAYS_APART:
-                log.warning("ClinVar's %s is dated %s and its summary %s: not one release", name, date, release)
         for r in rows:
             r["citations"] = cited.get(r["variation_id"], [])
             r["submissions"] = submitted.get(r["variation_id"], [])
@@ -1288,7 +1290,8 @@ def cmd_clinvar(a: argparse.Namespace) -> int:
     schemas.write_document(manifest, {
         "clinvar_release": release, "url": src.VARIANT_SUMMARY, "fetched": fetched, "bytes": path.stat().st_size,
         "rows_read": n_read, "gene_rows": by_gene, "companions": companions,
-        "companion_rows": companion_rows, "n_submitted": n_submitted, "n_cited": n_cited, "appended": counts, "variants_requested": len(rel.variants),
+        "companion_rows": companion_rows, "n_submitted": n_submitted, "n_cited": n_cited,
+        "appended": counts, "variants_requested": len(rel.variants),
         "variants_matched": matched, "written_at": dt.datetime.now(dt.UTC).isoformat()})
     print(f"ClinVar {release}: {n_read:,} rows read, {len(rows):,} for our genes ({by_gene})")
     print("appended: " + ", ".join(f"{k} {v}" for k, v in counts.items()))
