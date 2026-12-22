@@ -178,9 +178,8 @@ def test_every_output_carries_the_notice(world, tmp_path):
     # CC BY covers our fields; the quotes stay under each article's copyright.
     for text in (pkg["licenses"][0]["description"], *pages, readme):
         assert "CC BY 4.0" in text and "copyright, not CC BY" in text
-    assert set(publish.EXCERPT_COLUMNS) <= set(schemas.EvidenceRow.model_fields)
-    for col in publish.EXCERPT_COLUMNS:
-        assert "not CC BY" in schemas.EvidenceRow.model_fields[col].description
+    fields = schemas.flat_fields(schemas.EvidenceRow)
+    assert set(publish.EXCERPT_COLUMNS) == {c for c, f in fields.items() if "not CC BY" in (f.description or "")}
     assert [f["name"] for f in pkg["resources"][0]["schema"]["fields"]] == list(schemas.flat_fields(schemas.EvidenceRow))
 
 

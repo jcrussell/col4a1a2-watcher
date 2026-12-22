@@ -39,10 +39,11 @@ from col4a1a2.publish import variants as variants_mod
 
 LICENSE = {"name": "CC-BY-4.0", "path": "https://creativecommons.org/licenses/by/4.0/",
            "title": "Creative Commons Attribution 4.0, except the excerpt columns"}
-# Columns that carry the papers' own words. They are quoted so each record can
-# be checked against its source, and they stay under the article's copyright:
-# we cannot license someone else's sentence, so CC BY covers everything else.
-EXCERPT_COLUMNS = ("evidence_quotes", "reported_classification")
+# Columns that carry other people's words: the papers', and the laboratories' that
+# submitted to ClinVar. They are quoted so each record can be checked against its
+# source, and they stay under their authors' copyright: we cannot license someone
+# else's sentence, so CC BY covers everything else.
+EXCERPT_COLUMNS = ("evidence_quotes", "reported_classification", "clinvar_unreported")
 # Every page is templates/layout.html around one page template; the nav, the
 # footer, the styles and the script wrapper are written once, here and there.
 TEMPLATES = Path(__file__).with_name("templates")
