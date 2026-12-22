@@ -93,6 +93,7 @@ GENOMIC_HGVS_OP = re.compile(r"(?P<op>del|dup)(?P<seq>[ACGT]*)(?![A-Za-z0-9])")
 GENOMIC_ALLELES = re.compile(
     r"[\s:_|,-]*(?:(?i:ref\s*/\s*alt)\s*:)?[\s:_|-]*"
     r"(?:(?P<ref>[ACGT]+)\s*[>/:_]\s*(?P<alt>[ACGT]+|-)"
+    r"|(?P<cref>[ACGT]+)\s*\|\s*(?P<calt>[ACGT]+)(?=\s*(?:\||$))"
     r"|(?P<sref>[ACGT])[\s|-]+(?P<salt>[ACGT])"
     r"|(?P<lref>[acgt]+)\s*[>/]\s*(?P<lalt>[acgt]+))"
     r"(?![A-Za-z0-9>/]|\s*[,;]\s*[ACGTacgt]\b)")

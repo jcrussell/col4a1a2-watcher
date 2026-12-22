@@ -13,7 +13,7 @@ In place:
 - Rate-limited, cached HTTP client; time-sliced Europe PMC discovery, PubTator 3, ClinVar citations and NCBI sources; JATS to text; supplementary files, archives inside them and tables published as images parsed or transcribed.
 - Haiku triage gate, cached by prompt version and model, with a keyword fallback for offline runs; and the body scan, which reads the full text of rejected open-access papers for a carrier variant through NCBI efetch.
 - Supplementary files and figure images from the PMC Article Datasets on AWS first, Europe PMC's bundle second.
-- Extraction (prompt v1), quote grounding with computed provenance, deterministic checks, adversarial review (prompt c3, a field-by-field rubric calibrated against subagent runs, naming the fields it could not settle), and the flags that hold a record back. Extraction and review go through the Message Batches API.
+- Extraction (prompt v2), quote grounding with computed provenance, deterministic checks, adversarial review (prompt c4, a field-by-field rubric calibrated against subagent runs, naming the fields it could not settle), and the flags that hold a record back. Extraction and review go through the Message Batches API.
 - Every raw Claude response archived; schema-validated files throughout; the ledger as denominator; `col4a1a2 check` in the pre-commit hook. Tests run offline.
 - The open-access corpus triaged, extracted and challenged; closed-access candidates triaged on title and abstract. Numbers in `docs/measurements.md`.
 

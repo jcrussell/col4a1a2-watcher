@@ -545,3 +545,20 @@ def test_a_designation_that_is_the_gene_and_a_protein_change_is_asked():
     assert asked("COL4A2-P304L") == [], "another gene's change"
     assert asked("COL4A1-G936A") == [], "both letters could be bases"
     assert asked("COL4A1-P304L", variant_hgvs_p="p.Gly755Arg") == [f"{normalize.REFERENCE['COL4A1'].protein}:p.Gly755Arg"]
+
+
+def test_a_designation_that_is_only_a_coding_change_is_asked():
+    def asked(written, **kw):
+        return [q["notation"] for q in normalize.queries_for({"gene": "COL4A1", "variant_as_written": written, **kw})]
+
+    tx = normalize.REFERENCE["COL4A1"].transcript
+    assert asked("c.903+39(IVS16)G>C") == [f"{tx}:c.903+39G>C"]
+    assert asked("c.903+39(IVS16)G>C", variant_hgvs_p="p.Gly1Arg") == [f"{normalize.REFERENCE['COL4A1'].protein}:p.Gly1Arg"], \
+        "the record's own HGVS is what it means"
+    assert asked("a c.903+39G>C change") == asked("c.903_910del") == []
+
+
+def test_alleles_in_table_cells_of_their_own_may_be_any_length():
+    g = normalize.parse_genomic("13 | 110853816 | A | AG | frameshift_variant | COL4A1")
+    assert (g.pos, g.ref, g.alt) == (110853816, "A", "AG")
+    assert normalize.parse_genomic("13:110853816 | A CAG repeat") is None

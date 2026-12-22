@@ -101,7 +101,7 @@ _SUBSTITUTION = re.compile(r"^p\.[A-Z][a-z]{2}\d+(?:[A-Z][a-z]{2}|=)$")
 
 def clean_c(s: str | None) -> str | None:
     """Coding-DNA change without its transcript, spaces or brackets; None if not one."""
-    s = _PREFIX.sub("", (s or "").strip()).replace(" ", "")
+    s = _PREFIX.sub("", _IVS.sub("", s or "").strip()).replace(" ", "")
     s = re.sub(r"^c\.\((.*)\)$", r"c.\1", s)
     return s if s.startswith("c.") and len(s) > 2 else None
 
@@ -128,6 +128,7 @@ def clean_p(s: str | None) -> str | None:
 _PIECES = re.compile(r"[,;/]|\s*\(\s*(?=p\.)|\s+(?=[cpg]\.)")
 _GENE = re.compile(r"\bCOL4A([12])\b\s*:?\s*", re.IGNORECASE)
 _BARE_P = re.compile(r"^([ACDEFGHIKLMNPQRSTVWY])(\d+)([ACDEFGHIKLMNPQRSTVWY*X])$")
+_WHOLE_C = re.compile(r"^c\.[*-]?\d+(?:[+-]\d+)?[ACGT]>[ACGT]$")
 _GENE_AND_P = re.compile(r"^(?P<gene>(?i:COL4A[12]))[\s:_-]+(?P<ref>[ACDEFGHIKLMNPQRSTVWY])(?P<pos>\d+)"
                          r"(?P<alt>[ACDEFGHIKLMNPQRSTVWY*X])$")
 _BARE_C = re.compile(r"^\d+(?:[+-]\d+)?(?:_\d+(?:[+-]\d+)?)?(?:[ACGT]>[ACGT]|del|dup|ins|inv)", re.IGNORECASE)
@@ -148,6 +149,13 @@ _RANGE = re.compile(r"(\d+)-(\d+)(?=(?:[+-]\d+)?(?:del|dup|ins|inv))", re.IGNORE
 def _range(m: re.Match) -> str:
     a, b = m.group(1), m.group(2)
     return f"{a}_{b}" if int(b) > int(a) else m.group(0)
+
+
+def written_c(v: dict) -> str | None:
+    """The coding substitution a designation is, when it is nothing else ("c.903+39(IVS16)G>C") and the record gives
+    no HGVS of its own."""
+    c = clean_c(v.get("variant_as_written"))
+    return c if c and _WHOLE_C.match(c) and not (v.get("variant_hgvs_c") or v.get("variant_hgvs_p")) else None
 
 
 def written_p(v: dict) -> str | None:
@@ -334,7 +342,7 @@ def parse_genomic(s: str | None) -> Genomic | None:
                 return None  # the sequence is not written, or does not span the interval
             ref, alt = seq, ("-" if op["op"] == "del" else seq + seq)
         elif end is None and (al := GENOMIC_ALLELES.match(s, loc.end())):
-            ref, alt = ((al["ref"], al["alt"]) if al["ref"] else (al["sref"], al["salt"]) if al["sref"]
+            ref, alt = ((al["ref"], al["alt"]) if al["ref"] else (al["cref"], al["calt"]) if al["cref"] else (al["sref"], al["salt"]) if al["sref"]
                         else (al["lref"].upper(), al["lalt"].upper()))
         else:
             continue
@@ -392,7 +400,7 @@ def queries_for(v: dict, build: str | None = None) -> list[dict]:
     if ref is None:
         return []
     out = []
-    c = clean_c(v.get("variant_hgvs_c"))
+    c = clean_c(v.get("variant_hgvs_c")) or written_c(v)
     if c:
         out.append({"kind": "hgvs_c", "gene": v["gene"], "notation": f"{ref.transcript}:{c}",
                     "transcript_id": ref.transcript})
