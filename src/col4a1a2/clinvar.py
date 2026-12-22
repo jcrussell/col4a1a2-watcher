@@ -81,6 +81,18 @@ def diff(old: list[dict], new: list[dict], release: str) -> tuple[list[dict], di
     return out, counts
 
 
+def named_in_submissions(rows: list[dict]) -> tuple[set[str], set[str]]:
+    """The PMIDs laboratories name in their submissions' comments, and those of them named as reporting the variant
+    in people.
+
+    ClinVar links few of these to its records, so the search by link misses them. Most are classification
+    guidelines and papers on other genes: being named makes a paper a candidate, and only the second set speaks
+    for one.
+    """
+    subs = [s for r in fold(rows).values() for s in r.get("submissions") or []]
+    return {p for s in subs for p in s["pmids"]}, {p for s in subs for p in s.get("observed") or []}
+
+
 def match(variant: dict, current: dict[str, dict]) -> tuple[str, list[dict]]:
     """How a variants-table row matches ClinVar, and the ClinVar rows it matches.
 

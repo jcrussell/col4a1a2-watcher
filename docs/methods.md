@@ -18,7 +18,7 @@ corpus with no error. So it queries `EXT_ID` (Europe PMC has no `PMID` field),
 drops the PMC-keyed duplicates that `EXT_ID` also matches, and records resolved
 against requested in the manifest, warning when the ratio collapses. A PMID that
 does not resolve is marked `metadata_source="pubtator_only"` (or `clinvar_only`) and recorded as
-`no_metadata`, never as closed access. ClinVar's links carry no date, so its papers are windowed on
+`no_metadata`, never as closed access. The papers laboratories name in their ClinVar submissions' comments are candidates too; only one a comment says reports the variant in people counts as cited (`clinvar.named_in_submissions`), since most of the others are guidelines. ClinVar's links carry no date, so its papers are windowed on
 the date the lookup returns.
 
 The query is deliberately broad, and we do not tighten it. Whatever a query excludes, we never see, so recall lost at search time is permanently unmeasurable. Filtering happens later, where the decision is recorded and auditable.

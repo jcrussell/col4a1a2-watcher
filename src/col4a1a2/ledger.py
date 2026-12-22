@@ -252,6 +252,10 @@ class Ledger:
         """This exact text has an extraction under this prompt for this model."""
         return (identity, text_sha256, prompt_version, requested_model) in self._extracted
 
+    def was_extracted(self, identity: str) -> bool:
+        """Some text of this paper has an extraction, under any prompt."""
+        return any(k[0] == identity for k in self._extracted)
+
     def failures(self, identity: str, text_sha256: str, prompt_version: str,
                  requested_model: str) -> int:
         return self._failures.get((identity, text_sha256, prompt_version, requested_model), 0)

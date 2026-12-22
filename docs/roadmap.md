@@ -61,7 +61,6 @@ Not yet: enough labels to state precision, the deduplication signals that would 
 - **An AWS bundle with images only can lock out Europe PMC's data files** (`supplements.fetch_bundle`) when Europe PMC's request fails that run; and a body-scan answer holding only a publisher's front matter is cached with no expiry, so a body published later is never scanned. Both from the v0.4.0 pre-release review.
 - **The completeness pill is hidden below 640 px**, and its explanation is hover text, which touch screens do not show.
 
-- **Submissions to ClinVar name papers discovery has not seen.** `clinvar.jsonl` now holds the PMIDs that comments name, and 50 cited or named papers are not in the ledger. Most are guidelines and other genes, but Europe PMC finds our genes in the full text of 12, among them exome cohorts (36580209, 34930662, 33528536, 32799327, 31738409, 31564432). `papers fetch` reads only the papers ClinVar links, through E-utilities; adding the comments' PMIDs is a small change.
 - **The diff against Bonaventura et al. 2026 waits on its list of included articles** (`docs/validation.md`, section 9).
 
 - **Records with no variant key are never looked up in ClinVar.** 22 released records have none, most of them copy-number changes; ClinVar's records spanning both genes are not read either.

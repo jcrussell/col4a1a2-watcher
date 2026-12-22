@@ -375,9 +375,17 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
                     snippets.setdefault(pmid, []).append(r["text_hl"])
         log.info("PubTator: %d PMIDs in window", len(pubtator_hits))
     clinvar_pmids: set[str] = set()
+    # Those a ClinVar record links or a laboratory says report the variant, which triage's model does not overrule.
+    vouched: set[str] = set()
     clinvar_counts: dict = {}
     if st.clinvar_terms and not a.skip_clinvar:
         clinvar_pmids, clinvar_counts = clinvar.cited_pmids(client, st.clinvar_terms, email)
+        from col4a1a2.clinvar import named_in_submissions
+
+        named, observed = named_in_submissions(jsonl.read(st.clinvar) if st.clinvar.exists() else [])
+        vouched = clinvar_pmids | observed
+        clinvar_counts["clinvar_comment_pmids"] = len(named - clinvar_pmids)
+        clinvar_pmids |= named
     # PMIDs only PubTator or ClinVar found: look them up in Europe PMC to get PMCID/OA/abstract.
     missing = [p for p in sorted(set(pubtator_hits) | clinvar_pmids) if p not in by_pmid]
     resolved = europepmc.lookup_pmids(client, missing)
@@ -473,7 +481,7 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
         tr = keyword_signals(m.title, m.abstract, hints=hints, linked=linked,
                              search_hit=m.pmid in pubtator_hits, gene_ids=gene_ids,
                              snippet_carrier=pubtator.snippet_carrier(snippets.get(m.pmid, []), gene_ids),
-                             clinvar_cited=m.pmid in clinvar_pmids)
+                             clinvar_cited=m.pmid in vouched)
         if use_llm:
             cached = llm_verdict(acl, tcache, meter, triage_llm, m.pmid, m.title, m.abstract)
             if cached is None:
@@ -565,6 +573,14 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
     aff_counts = affiliations.record(
         affiliations.AffiliationLog(st.affiliations),
         ((m.pmid, m.affiliation, m.metadata_source) for m in by_pmid.values()), what="papers fetch")
+    n_already_read = 0
+    if a.new_only:
+        # This run's selection, so it is counted in the manifest and never recorded against a paper. Its text stays
+        # in the snapshot it was extracted from, which `extractions run` reads.
+        unread = [x for x in triaged if not (x[2]["keep"] and ledger.was_extracted(x[0].pmid))]
+        n_already_read = len(triaged) - len(unread)
+        triaged = unread
+        log.info("new papers only: %d kept papers already read are not fetched again", n_already_read)
     n_triaged = len(triaged)
     if a.limit:
         triaged = triaged[: a.limit]
@@ -678,6 +694,7 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
         "body_scan_requested": n_body_requested, "body_scan_resolved": n_body_resolved,
         "body_scan_with_body": n_body_with_body,
         "body_scan_promoted": n_body_promoted,
+        "already_read": n_already_read,
         "candidates_cut_by_limit": max(0, n_triaged - a.limit) if a.limit else 0,
         "candidates_before_filters": n_candidates_before_filters,
         "europepmc_hits_without_pmid": n_no_pmid,
@@ -1498,6 +1515,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="skip reading figure images with vision")
     f.add_argument("--figures", action="store_true",
                    help="transcribe figures even for papers whose text already names variants")
+    f.add_argument("--new-only", action="store_true",
+                   help="fetch no text for a paper already extracted, under any prompt version; its earlier text stands")
     f.add_argument("--rediscover", action="store_true",
                    help="re-query every slice, including sealed ones")
     f.add_argument("--no-llm-triage", action="store_true",

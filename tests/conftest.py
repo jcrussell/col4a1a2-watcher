@@ -198,7 +198,7 @@ def cmd_args(st, snap=None, **over) -> argparse.Namespace:
     """Arguments for any `cmd_*`, with every flag at its default."""
     a = dict(settings=st, snapshot=str(snap) if snap is not None else None, pmid=None, limit=None,
              model=None, effort=None, count_only=False, budget_usd=None, no_llm_cache=False,
-             all=False, tsv=None, json=False)
+             all=False, tsv=None, json=False, new_only=False)
     a.update(over)
     return argparse.Namespace(**a)
 

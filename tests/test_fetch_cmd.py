@@ -6,7 +6,7 @@ import shutil
 from conftest import cmd_args, make_settings
 
 from col4a1a2 import cli, jsonl
-from col4a1a2.ledger import fold_rows
+from col4a1a2.ledger import Ledger, fold_rows
 from col4a1a2.sources import clinvar, europepmc, ncbi, pubtator
 
 
@@ -28,8 +28,13 @@ def _meta(pmid, date, title="COL4A1 variant in a family", **over):
 
 
 def _fetch(tmp_path, monkeypatch, *, skip_clinvar=False, date_from="2026-01-01", date_to="2026-06-30", llm=False,
-           search=None, no_body_scan=False):
+           search=None, no_body_scan=False, submissions=(), new_only=False, read=()):
     st = make_settings(tmp_path, clinvar_terms=("COL4A1[gene]",))
+    for pmid in read:
+        Ledger(st.curated_dir / "ledger.jsonl").record(identity=pmid, stage="extracted", text_sha256="t", prompt_version="v1",
+                                                       requested_model="m", attempts=0)
+    if submissions:
+        monkeypatch.setattr("col4a1a2.clinvar.fold", lambda rows: {"1": {"submissions": list(submissions)}})
     monkeypatch.setattr(cli, "make_client", lambda _st: _Client())
     monkeypatch.setattr(cli, "has_api_key", lambda: llm)
     # The model turns every paper down, so whatever is kept was promoted.
@@ -39,14 +44,15 @@ def _fetch(tmp_path, monkeypatch, *, skip_clinvar=False, date_from="2026-01-01",
     monkeypatch.setattr(europepmc, "hit_count", lambda *a, **k: 1)
     # 20 is in the window, 30 before it, and nothing is known about 40.
     monkeypatch.setattr(europepmc, "lookup_pmids", lambda _c, pmids: {
-        p: m for p, m in {"20": _meta("20", "2026-04-01"), "30": _meta("30", "2019-01-01")}.items() if p in pmids})
+        p: m for p, m in {"20": _meta("20", "2026-04-01"), "30": _meta("30", "2019-01-01"),
+                              **{x: _meta(x, "2026-04-01") for x in ("50", "60")}}.items() if p in pmids})
     monkeypatch.setattr(clinvar, "cited_pmids", lambda *a: ({"10", "20", "30", "40"},
                                                             {"clinvar_records": 2, "clinvar_cited_pmids": 4}))
     monkeypatch.setattr(pubtator, "export_biocjson", lambda *a, **k: {})
     snap = tmp_path / "snap"
     a = cmd_args(st, snap, date_from=date_from, date_to=date_to, limit=None, max_search=None, oa_only=False,
                  skip_pubtator=True, skip_clinvar=skip_clinvar, fetch_all_texts=False, no_body_scan=no_body_scan, no_supplements=True,
-                 no_figures=True, figures=False, rediscover=False, no_llm_triage=not llm)
+                 no_figures=True, figures=False, rediscover=False, no_llm_triage=not llm, new_only=new_only)
     assert cli.cmd_fetch_papers(a) == 0
     manifest = json.loads((snap / "manifest.json").read_text())
     return st, snap, manifest, fold_rows(jsonl.read(st.curated_dir / "ledger.jsonl"))
@@ -69,6 +75,22 @@ def test_a_run_with_no_window_takes_an_undated_clinvar_paper(tmp_path, monkeypat
     assert set(papers) == {"10", "20", "30", "40"}
     assert papers["40"]["source"] == "clinvar" and manifest["clinvar_undated"] == 0
     assert ledger["40"]["found_by"] == ["clinvar"]
+
+
+def test_a_paper_a_laboratory_names_is_a_candidate_and_kept_only_if_said_to_report_the_variant(tmp_path, monkeypatch):
+    """Most papers a comment names are guidelines, so the model that turns them down is not overruled."""
+    _st, _snap, manifest, ledger = _fetch(tmp_path, monkeypatch, date_from=None, date_to=None, llm=True, submissions=[
+        {"pmids": ["10", "50", "60"], "observed": ["60"]}])
+    assert set(ledger) == {"10", "20", "30", "40", "50", "60"} and ledger["50"]["found_by"] == ["clinvar"]
+    kept = {p: ledger[p]["triage"]["keep"] for p in ("20", "50", "60")}
+    assert kept == {"20": True, "50": False, "60": True}, "the model turned all three down"
+    assert manifest["clinvar_comment_pmids"] == 2, "10 is linked already"
+
+
+def test_new_only_leaves_a_paper_already_read_where_it_is(tmp_path, monkeypatch):
+    _st, snap, manifest, ledger = _fetch(tmp_path, monkeypatch, new_only=True, read=["10"])
+    assert [r["pmid"] for r in jsonl.read(snap / "papers.jsonl")] == ["20"] and manifest["already_read"] == 1
+    assert ledger["10"]["stage"] == "extracted", "nothing is recorded against it"
 
 
 def test_skip_clinvar_asks_nothing_of_it(tmp_path, monkeypatch):

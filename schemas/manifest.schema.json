@@ -22,6 +22,18 @@
       "default": null,
       "title": "Affiliations"
     },
+    "already_read": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Already Read"
+    },
     "body_scan_promoted": {
       "anyOf": [
         {
@@ -158,6 +170,18 @@
       ],
       "default": null,
       "title": "Clinvar Cited Pmids"
+    },
+    "clinvar_comment_pmids": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Clinvar Comment Pmids"
     },
     "clinvar_out_of_window": {
       "anyOf": [

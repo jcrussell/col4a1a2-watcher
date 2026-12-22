@@ -3564,3 +3564,58 @@
 {"pmid": "3054158", "written_at": "2026-12-14T12:37:35.136456+00:00", "geo_version": "1", "country": "US", "matched": "New York", "method": "us_state", "status": "resolved"}
 {"pmid": "3224982", "written_at": "2026-12-14T12:37:35.136544+00:00", "geo_version": "1", "country": "US", "matched": "Maryland", "method": "us_state", "status": "resolved"}
 {"pmid": "2895928", "written_at": "2026-12-14T12:37:35.136628+00:00", "geo_version": "1", "country": "US", "matched": "CA", "method": "us_state", "status": "resolved"}
+{"pmid": "43210292", "written_at": "2026-12-22T19:18:26.209419+00:00", "geo_version": "1", "country": "CN", "matched": "China", "method": "alias", "status": "resolved"}
+{"pmid": "43205698", "written_at": "2026-12-22T19:18:26.210826+00:00", "geo_version": "1", "country": "IN", "matched": "India", "method": "alias", "status": "resolved"}
+{"pmid": "43199788", "written_at": "2026-12-22T19:18:26.211007+00:00", "geo_version": "1", "country": "AU", "matched": "Australia", "method": "alias", "status": "resolved"}
+{"pmid": "18414213", "written_at": "2026-12-22T19:18:26.211793+00:00", "geo_version": "1", "country": "US", "matched": "USA", "method": "alias", "status": "resolved"}
+{"pmid": "10752524", "written_at": "2026-12-22T19:18:26.212754+00:00", "geo_version": "1", "country": "FR", "matched": "France", "method": "alias", "status": "resolved"}
+{"pmid": "21421911", "written_at": "2026-12-22T19:18:26.213849+00:00", "geo_version": "1", "country": "FR", "matched": "France", "method": "alias", "status": "resolved"}
+{"pmid": "24077912", "written_at": "2026-12-22T19:18:26.214870+00:00", "geo_version": "1", "country": null, "matched": "", "method": "none", "status": "no_affiliation"}
+{"pmid": "24036952", "written_at": "2026-12-22T19:18:26.215113+00:00", "geo_version": "1", "country": "US", "matched": "USA", "method": "alias", "status": "resolved"}
+{"pmid": "25356970", "written_at": "2026-12-22T19:18:26.216336+00:00", "geo_version": "1", "country": "US", "matched": "USA", "method": "alias", "status": "resolved"}
+{"pmid": "25525159", "written_at": "2026-12-22T19:18:26.218989+00:00", "geo_version": "1", "country": "CA", "matched": "Canada", "method": "alias", "status": "resolved"}
+{"pmid": "26795593", "written_at": "2026-12-22T19:18:26.219693+00:00", "geo_version": "1", "country": "US", "matched": "USA", "method": "alias", "status": "resolved"}
+{"pmid": "26582918", "written_at": "2026-12-22T19:18:26.221033+00:00", "geo_version": "1", "country": "US", "matched": "USA", "method": "alias", "status": "resolved"}
+{"pmid": "28098148", "written_at": "2026-12-22T19:18:26.221627+00:00", "geo_version": "1", "country": "GB", "matched": "UK", "method": "alias", "status": "resolved"}
+{"pmid": "27535533", "written_at": "2026-12-22T19:18:26.222539+00:00", "geo_version": "1", "country": "US", "matched": "USA", "method": "alias", "status": "resolved"}
+{"pmid": "2844531", "written_at": "2026-12-22T19:18:26.223010+00:00", "geo_version": "1", "country": "DE", "matched": "Federal Republic of Germany", "method": "alias", "status": "resolved"}
+{"pmid": "29114093", "written_at": "2026-12-22T19:18:26.223341+00:00", "geo_version": "1", "country": "US", "matched": "CT", "method": "us_state", "status": "resolved"}
+{"pmid": "29100083", "written_at": "2026-12-22T19:18:26.223574+00:00", "geo_version": "1", "country": "CA", "matched": "Canada", "method": "alias", "status": "resolved"}
+{"pmid": "28845540", "written_at": "2026-12-22T19:18:26.223712+00:00", "geo_version": "1", "country": "US", "matched": "Tennessee", "method": "us_state", "status": "resolved"}
+{"pmid": "29778030", "written_at": "2026-12-22T19:18:26.224955+00:00", "geo_version": "1", "country": "US", "matched": "USA", "method": "alias", "status": "resolved"}
+{"pmid": "29632050", "written_at": "2026-12-22T19:18:26.225718+00:00", "geo_version": "1", "country": "US", "matched": "USA", "method": "alias", "status": "resolved"}
+{"pmid": "30712878", "written_at": "2026-12-22T19:18:26.226745+00:00", "geo_version": "1", "country": "US", "matched": "USA", "method": "alias", "status": "resolved"}
+{"pmid": "30661751", "written_at": "2026-12-22T19:18:26.226976+00:00", "geo_version": "1", "country": "US", "matched": "USA", "method": "alias", "status": "resolved"}
+{"pmid": "30476936", "written_at": "2026-12-22T19:18:26.227202+00:00", "geo_version": "1", "country": "US", "matched": "New York", "method": "us_state", "status": "resolved"}
+{"pmid": "30467950", "written_at": "2026-12-22T19:18:26.227324+00:00", "geo_version": "1", "country": "DK", "matched": "Denmark", "method": "alias", "status": "resolved"}
+{"pmid": "31172278", "written_at": "2026-12-22T19:18:26.228398+00:00", "geo_version": "1", "country": "CA", "matched": "Canada", "method": "alias", "status": "resolved"}
+{"pmid": "30840888", "written_at": "2026-12-22T19:18:26.229319+00:00", "geo_version": "1", "country": "US", "matched": "USA", "method": "alias", "status": "resolved"}
+{"pmid": "31738409", "written_at": "2026-12-22T19:18:26.229806+00:00", "geo_version": "1", "country": "US", "matched": "USA", "method": "alias", "status": "resolved"}
+{"pmid": "31618753", "written_at": "2026-12-22T19:18:26.230004+00:00", "geo_version": "1", "country": "US", "matched": "USA", "method": "alias", "status": "resolved"}
+{"pmid": "31628766", "written_at": "2026-12-22T19:18:26.230133+00:00", "geo_version": "1", "country": "US", "matched": "California", "method": "us_state", "status": "resolved"}
+{"pmid": "31564432", "written_at": "2026-12-22T19:18:26.230755+00:00", "geo_version": "1", "country": "US", "matched": "USA", "method": "alias", "status": "resolved"}
+{"pmid": "32154576", "written_at": "2026-12-22T19:18:26.231736+00:00", "geo_version": "1", "country": "CN", "matched": "China", "method": "alias", "status": "resolved"}
+{"pmid": "32368696", "written_at": "2026-12-22T19:18:26.231864+00:00", "geo_version": "1", "country": "US", "matched": "Pennsylvania", "method": "us_state", "status": "resolved"}
+{"pmid": "31996268", "written_at": "2026-12-22T19:18:26.232859+00:00", "geo_version": "1", "country": "GB", "matched": "UK", "method": "alias", "status": "resolved"}
+{"pmid": "32799327", "written_at": "2026-12-22T19:18:26.233357+00:00", "geo_version": "1", "country": "PK", "matched": "Pakistan", "method": "alias", "status": "resolved"}
+{"pmid": "33144682", "written_at": "2026-12-22T19:18:26.234848+00:00", "geo_version": "1", "country": "US", "matched": "USA", "method": "alias", "status": "resolved"}
+{"pmid": "32980267", "written_at": "2026-12-22T19:18:26.235809+00:00", "geo_version": "1", "country": "CA", "matched": "Canada", "method": "alias", "status": "resolved"}
+{"pmid": "33528536", "written_at": "2026-12-22T19:18:26.237393+00:00", "geo_version": "1", "country": "US", "matched": "Pennsylvania", "method": "us_state", "status": "resolved"}
+{"pmid": "33486335", "written_at": "2026-12-22T19:18:26.237519+00:00", "geo_version": "1", "country": "CN", "matched": "China", "method": "alias", "status": "resolved"}
+{"pmid": "34426522", "written_at": "2026-12-22T19:18:26.239903+00:00", "geo_version": "1", "country": "TR", "matched": "Turkey", "method": "alias", "status": "resolved"}
+{"pmid": "34382650", "written_at": "2026-12-22T19:18:26.240147+00:00", "geo_version": "1", "country": "GB", "matched": "UK", "method": "alias", "status": "resolved"}
+{"pmid": "34930662", "written_at": "2026-12-22T19:18:26.242758+00:00", "geo_version": "1", "country": "US", "matched": "AL", "method": "us_state", "status": "resolved"}
+{"pmid": "35132093", "written_at": "2026-12-22T19:18:26.242873+00:00", "geo_version": "1", "country": "IT", "matched": "Italy", "method": "alias", "status": "resolved"}
+{"pmid": "35568357", "written_at": "2026-12-22T19:18:26.246239+00:00", "geo_version": "1", "country": "IN", "matched": "India", "method": "alias", "status": "resolved"}
+{"pmid": "35830949", "written_at": "2026-12-22T19:18:26.247439+00:00", "geo_version": "1", "country": "GB", "matched": "UK", "method": "alias", "status": "resolved"}
+{"pmid": "35982159", "written_at": "2026-12-22T19:18:26.247621+00:00", "geo_version": "1", "country": "US", "matched": "USA", "method": "alias", "status": "resolved"}
+{"pmid": "35982160", "written_at": "2026-12-22T19:18:26.247726+00:00", "geo_version": "1", "country": "US", "matched": "USA", "method": "alias", "status": "resolved"}
+{"pmid": "35885981", "written_at": "2026-12-22T19:18:26.248367+00:00", "geo_version": "1", "country": "GB", "matched": "UK", "method": "alias", "status": "resolved"}
+{"pmid": "36403551", "written_at": "2026-12-22T19:18:26.250791+00:00", "geo_version": "1", "country": "US", "matched": "Massachusetts", "method": "us_state", "status": "resolved"}
+{"pmid": "36307859", "written_at": "2026-12-22T19:18:26.251722+00:00", "geo_version": "1", "country": "CN", "matched": "China", "method": "alias", "status": "resolved"}
+{"pmid": "36580209", "written_at": "2026-12-22T19:18:26.252408+00:00", "geo_version": "1", "country": "TW", "matched": "Taiwan", "method": "alias", "status": "resolved"}
+{"pmid": "36747048", "written_at": "2026-12-22T19:18:26.252932+00:00", "geo_version": "1", "country": "AU", "matched": "Australia", "method": "alias", "status": "resolved"}
+{"pmid": "36755623", "written_at": "2026-12-22T19:18:26.253260+00:00", "geo_version": "1", "country": "CN", "matched": "People's Republic of China", "method": "alias", "status": "resolved"}
+{"pmid": "37432431", "written_at": "2026-12-22T19:18:26.255974+00:00", "geo_version": "1", "country": "US", "matched": "Rhode Island", "method": "us_state", "status": "resolved"}
+{"pmid": "39039281", "written_at": "2026-12-22T19:18:26.263178+00:00", "geo_version": "1", "country": "DE", "matched": "Germany", "method": "alias", "status": "resolved"}
+{"pmid": "42979714", "written_at": "2026-12-22T19:18:26.272777+00:00", "geo_version": "1", "country": "US", "matched": "CA", "method": "us_state", "status": "resolved"}

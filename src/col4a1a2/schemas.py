@@ -417,10 +417,12 @@ class ManifestRow(Row):
     # own input, so they understate the pool roughly fourfold.
     candidates_before_limit: int | None = None
     candidates_cut_by_limit: int | None = None
+    already_read: int | None = None  # kept papers `--new-only` left alone
     europepmc_hits_without_pmid: int | None = None
     pmid_lookup_requested: int | None = None
     clinvar_records: int | None = None
     clinvar_cited_pmids: int | None = None
+    clinvar_comment_pmids: int | None = None  # named in a submission's comment and linked by no record
     clinvar_out_of_window: int | None = None
     # The ClinVar searches this run used ([] with --skip-clinvar), and the
     # cited papers a windowed run left out because no date could be found.
