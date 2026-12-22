@@ -109,9 +109,8 @@ def body(rel, data: Path) -> str:
                   "variant <code>complete</code>, since the review upheld everything the paper says. In the "
                   "evidence file, <code>unsettled</code> and <code>not_stated</code> name the empty columns of "
                   "each kind."),
-                 ("To join the evidence file, match <code>variant_id</code> to an evidence row's "
-                  "<code>protein_key</code>, or to its <code>variant_key</code> when <code>protein_key</code> is "
-                  "empty.")) if x]),
+                 ("To join the evidence file, match <code>variant_id</code> in both. It is empty in an evidence row "
+                  "that has no row here.")) if x]),
         _facts([("Rows", f"{len(rel.variants)}, {multi} reported in more than one paper"), ("Key", "variant_id")])
         + _files(data, "variants"),
         _columns(schemas.VariantRow)))
@@ -125,19 +124,25 @@ def body(rel, data: Path) -> str:
         + _list([("The review is a second pass of the same model, not a person. Every quote is checked to appear word for "
                   "word in the paper, which catches an invented quote but not a real sentence applied to the "
                   "wrong patient."),
-                 ("<code>completeness</code> is <code>partial</code> where the review could not settle a count "
-                  "or the inheritance, which <code>unsettled</code> names and which are left empty, never 0"
+                 ("<code>completeness</code> is <code>partial</code> where the review could not settle a field, "
+                  "which <code>unsettled</code> names and which is left empty, never 0"
                   + (". Every row is here, with its counts, whatever the review found; <code>reviewer_verdict</code> "
                      "and <code>review_flags</code> say which were not checked." if rel.include_all else
                      ". Every number given was judged stated by the review in the text that was read: the full "
                      "text where it was open, otherwise the abstract.")),
+                 ("A row whose <code>unsettled</code> names <code>gene</code>, <code>variant_as_written</code> or "
+                  "<code>evidence_quotes</code> is weaker evidence: the paper may never name the variant, or the "
+                  "review could not settle that a person carries it. It has no <code>variant_id</code> and no "
+                  "ClinVar columns. Leave these rows out to count carriers."),
+                 ("An empty count or field means the paper does not say, or the review could not settle it. A 0 means "
+                  "the paper says there were none."),
                  "<code>figure_sourced</code> marks a record read from a machine transcription of a figure.",
                  ("<code>abstract_only</code> marks a record read from the title and abstract alone, because "
                   "PubMed Central has no full text for the paper or its publisher withholds it; its counts and "
                   "phenotypes are what the abstract states. "
                   + ("Records read from a title alone are flagged <code>title_only</code>." if rel.include_all
                      else "A paper with a title and no abstract releases nothing.")),
-                 ("<code>same_family_as_prior_report</code> means the paper says these patients were published "
+                 ("<code>reported_family_before</code> yes means the paper says these patients were published "
                   "before, so their counts may repeat another row's."),
                  ("The <code>clinvar_</code> columns say whether ClinVar has the variant and knows this paper. "
                   "Filter on <code>clinvar_knows_paper</code> false for papers it does not cite, which is a missing "

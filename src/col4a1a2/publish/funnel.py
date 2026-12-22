@@ -39,6 +39,7 @@ TRIAGE_BRANCHES = {
 READ_LABELS = {"full": "Full text", "abstract": "Abstract only", "title": "Title only", "unknown": "Not recorded"}
 SOURCE_LABELS = {"europepmc": "Europe PMC", "pubtator": "PubTator", "clinvar": "ClinVar"}
 VERDICT_LABELS = {"upheld": "Upheld", "unverifiable": "Could not verify", "disputed": "Disputed",
+                  "not a carrier finding": "Not a carrier finding",
                   "dispute not grounded": "Dispute not grounded", "not reviewed": "Not reviewed"}
 # Exactly this, before the model's own reason: the words are the model's, not ours.
 MODEL_SAID = "The model's words:"
@@ -251,12 +252,13 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
             _part(v.replace(" ", "_"), VERDICT_LABELS.get(v, v), verdicts[v]) for v in VERDICT_LABELS if verdicts[v]],
          "notes": [(f"A second pass of {model_name(rel.model)} reviews each record against the paper: upheld means the text states every "
                     "field; disputed means the text contradicts one, with the sentence that does; could not verify "
-                    "means nothing contradicts the record but the text does not settle every field."),
+                    "means nothing contradicts the record but the text does not settle every field; not a carrier "
+                    "finding means the paper does not report the variant in a person of its own."),
                    (f"{plural(upheld_flagged, 'upheld record is', 'upheld records are')} held back by a flag, so "
                     f"{plural(verdicts['upheld'] - upheld_flagged, 'is', 'are')} published as complete. "
                     f"{plural(n_partial, 'record', 'records')} the review could not verify "
-                    f"{'is' if n_partial == 1 else 'are'} published as partial, since only "
-                    f"{'its' if n_partial == 1 else 'their'} counts or inheritance were unsettled: "
+                    f"{'is' if n_partial == 1 else 'are'} published as partial, with what it could not settle left empty "
+                    "or marked, since not being able to tell is not an error: "
                     f"{plural(n_released, 'record', 'records')} in all.")]},
         {"id": "published_from", "label": "Published records, by what was read", "parts": [
             _part(k, READ_LABELS[k], conf_reads[k]) for k in (*READ_KINDS, "unknown") if conf_reads[k]],

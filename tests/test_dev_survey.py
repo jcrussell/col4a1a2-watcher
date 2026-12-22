@@ -35,10 +35,10 @@ def test_a_survey_table_is_read_and_its_pairs_classified(tmp_path):
     assert [u["as_written"] for u in unresolved] == ["p.R1069fs"], "no PMID, DOI or title the ledger knows"
 
     # 101: full text, a record in three-letter form. 102: abstract only, a record in the other gene.
-    ex = {"101": make_extraction_row("101", [make_variant(as_written="p.Gly749Ser", hgvs_c="", hgvs_p="p.Gly749Ser")],
+    ex = {"101": make_extraction_row("101", [make_variant(variant_as_written="p.Gly749Ser", variant_hgvs_c="", variant_hgvs_p="p.Gly749Ser")],
                                      text_sha256="a"),
-          "102": make_extraction_row("102", [make_variant(gene="COL4A2", as_written="p.Arg1069GlyfsTer12",
-                                                          hgvs_c="", hgvs_p="p.Arg1069GlyfsTer12")],
+          "102": make_extraction_row("102", [make_variant(gene="COL4A2", variant_as_written="p.Arg1069GlyfsTer12",
+                                                          variant_hgvs_c="", variant_hgvs_p="p.Arg1069GlyfsTer12")],
                                      text_sha256="b")}
     texts = {("101", "a"): {"abstract_only": False}, ("102", "b"): {"abstract_only": True, "has_abstract": True}}
     papers = {("102", "b"): {"text": "A frameshift, R1069fs, in COL4A1.", "regions": []}}
@@ -58,11 +58,11 @@ def test_a_survey_table_is_read_and_its_pairs_classified(tmp_path):
 
 def test_the_survey_loosenings_are_survey_only():
     keys = survey.survey_keys({"gene": "COL4A2", "c": None, "p": "p.R1069fs"}, {})
-    assert keys & survey.record_match_keys({"gene": "COL4A2", "as_written": "p.Arg1069GlyfsTer12"}, {})
+    assert keys & survey.record_match_keys({"gene": "COL4A2", "variant_as_written": "p.Arg1069GlyfsTer12"}, {})
     assert survey.survey_keys({"gene": "COL4A1", "c": None, "p": "p.Prp654Gln"}, {}) & \
-        survey.record_match_keys({"gene": "COL4A1", "as_written": "p.Pro654Gln"}, {}), "the survey's typo"
+        survey.record_match_keys({"gene": "COL4A1", "variant_as_written": "p.Pro654Gln"}, {}), "the survey's typo"
     eq = survey.survey_keys({"gene": "COL4A1", "c": "c.1A>T", "p": None}, {})
-    assert eq & survey.record_match_keys({"gene": "COL4A1", "as_written": "p.M1L"}, {})
+    assert eq & survey.record_match_keys({"gene": "COL4A1", "variant_as_written": "p.M1L"}, {})
     from col4a1a2.normalize import designation_keys
     assert not designation_keys("p.R1069fs", "COL4A2") & designation_keys("p.Arg1069GlyfsTer12", "COL4A2"), \
         "the shared rule stays strict"

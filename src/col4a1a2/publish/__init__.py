@@ -29,7 +29,6 @@ from col4a1a2 import __repository__, __version__, jsonl, normalize, schemas
 from col4a1a2 import withdrawn as withdrawn_mod
 from col4a1a2.config import Settings
 from col4a1a2.extract import rows as rows_mod
-from col4a1a2.extract.challenge import record_key
 from col4a1a2.extract.schema import PHENOTYPE_SYSTEMS, VARIANT_TYPES, phenotype_tokens
 from col4a1a2.ledger import STATUS_MEANINGS, fetched_texts, fold_rows, paper_status, read_kind
 from col4a1a2.publish import funnel as funnel_mod
@@ -107,10 +106,14 @@ class Release:
             return (f"All {self.n_extracted} extracted records, including those the adversarial review "
                     "disputed, could not verify, or that carry a flag; see the status columns.")
         n_partial = sum(1 for e in self.evidence if e["completeness"] == "partial")
+        n_identity = sum(map(rows_mod.identity_unsettled, self.evidence))
         return (f"{len(self.evidence)} of {self.n_extracted} extracted records. {len(self.evidence) - n_partial} are "
                 "complete: an adversarial review upheld them, every quote was found in the paper and nothing flags "
-                f"them. {n_partial} are partial: the paper plainly reports the variant in its own carriers, but the "
-                "review could not settle a count or the inheritance, which are left empty rather than given as 0."
+                f"them. {n_partial} are partial: the review found nothing wrong, but could not settle every field. A "
+                "count it could not settle is left empty rather than given as 0."
+                + (f" In {n_identity} of them it could not settle the variant, the gene or that a person carries it, "
+                   "often because the paper never names the variant; these are marked and are not in the variants "
+                   "table." if n_identity else "")
                 + self.withdrawn_note())
 
     def withdrawn_note(self) -> str:
@@ -232,24 +235,24 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
         verdict_by_key = {v.get("record_key"): v for v in (challenge or {}).get("challenge", {}).get("verdicts", [])}
         g = r.get("grounding") or {}
         ungrounded = {u[0] for u in g.get("ungrounded") or []}
-        build = normalize.paper_build(r["extraction"].get("variants") or [], answers)
-        for i, v in enumerate(r["extraction"].get("variants") or []):
+        found = rows_mod.records(r)
+        build = normalize.paper_build([x.variant for x in found], answers)
+        for x in found:
+            key, v = x.key, x.variant
             n_extracted += 1
             keys = normalize.link(v, answers, build)
-            key = record_key(r["pmid"], i, v)
             verdict, flags = rows_mod.record_review(key, v, g, challenge, title_only=title_only,
                                                     judgment=judgments.get(key), withdrawn=withdrawn.get(r["pmid"]))
             verdicts[verdict] = verdicts.get(verdict, 0) + 1
             reviews.append({"pmid": r["pmid"], "verdict": verdict, "flags": flags})
-            fields = rows_mod.fields_at_issue(key, challenge)
-            grade = rows_mod.completeness(verdict, flags, fields)
+            grade = rows_mod.completeness(verdict, flags)
             reviews[-1]["completeness"] = grade
             if not include_all and grade is None:
                 continue
             row = {f: v.get(f) for f in EVIDENCE_COLUMNS if f in v}
-            # A count the review could not settle is published empty, never as the extractor's number;
-            # so is a 0 that means the paper did not state the count.
-            gaps = rows_mod.unsettled(verdict, flags, fields)
+            # A field the review could not settle is published empty, never as the extractor's value; one that
+            # says which variant this is stays as written, and is marked (`rows.identity_unsettled`).
+            gaps = rows_mod.fields_unsettled(key, challenge, v)
             absent = rows_mod.withhold(row, gaps)
             if "phenotype_systems" in row:  # one written form, the variants table's: sorted, ", " between
                 row["phenotype_systems"] = ", ".join(sorted(set(phenotype_tokens(row["phenotype_systems"]))))
@@ -257,12 +260,12 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
                 "record_key": key, "pmid": r["pmid"], "pmcid": r.get("pmcid"), "doi": meta.get("doi"),
                 "paper_type": r["extraction"].get("paper_type"),
                 "citation": meta.get("citation"), "year": (meta.get("first_pub_date") or "")[:4],
-                "quotes_grounded": v["as_written"] not in ungrounded,
+                "quotes_grounded": v["variant_as_written"] not in ungrounded,
                 "figure_sourced": rows_mod.is_figure_sourced(v, g),
                 "abstract_only": facts.get("abstract_only"),
                 "reviewer_verdict": verdict,
-                "reviewer_problem": ((verdict_by_key.get(key) or {}).get("problem")
-                                     if verdict == "disputed" else None),
+                "reviewer_problem": ((verdict_by_key.get(key) or {}).get("explanation")
+                                     if verdict in ("disputed", rows_mod.NOT_A_CARRIER) else None),
                 "completeness": grade or "held_back", "unsettled": ", ".join(gaps),
                 "not_stated": ", ".join(absent),
                 "review_flags": ", ".join(flags),
@@ -270,12 +273,13 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
                 "extracted_at": r["written_at"],
                 **keys,
             })
+            row["variant_id"] = variants_mod.group_key(row)
             evidence.append(_blank_strings(row, schemas.EvidenceRow))
     # Along the protein, as the Variants table runs; records with no variant key last.
     def along(e: dict) -> tuple:
         key = variants_mod.group_key(e)
         pos = variants_mod.protein_position(key) if key else None
-        return (e["gene"], pos is None, pos or 0, e["variant_key"], e["as_written"].lower(), e["pmid"], e["record_key"])
+        return (e["gene"], pos is None, pos or 0, e["variant_key"], e["variant_as_written"].lower(), e["pmid"], e["record_key"])
     evidence.sort(key=along)
 
     released: dict[str, int] = {}
@@ -312,7 +316,7 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
     # Every extraction held, not only the current one: a later reading can miss a variant an earlier one found.
     records = []
     for r in jsonl.read_tolerant(st.extractions, what="extractions"):
-        found = (r.get("extraction") or {}).get("variants") or []
+        found = rows_mod.variants(r)
         build = normalize.paper_build(found, answers)
         records += [{"pmid": r["pmid"], "gene": v.get("gene"), **normalize.link(v, answers, build)} for v in found]
     gaps.annotate(rel.evidence, clinvar_rows, papers, records)

@@ -17,8 +17,9 @@ def _challenge(row, verdicts, *, disputed=(), digest=None, fields=None):
     return make_challenge_row(
         row["pmid"], text_sha256=row["text_sha256"], records_digest=digest or records_digest_for(row),
         challenge={"pmid": row["pmid"], "duplicate_record_keys": [], "missed_variants": [], "notes": "",
-                   "verdicts": [{"record_key": k, "verdict": v, "problem": f"problem with {k}",
-                                 "fields_at_issue": (fields or {}).get(k, [])}
+                   "verdicts": [{"record_key": k, "verdict": v, "explanation": f"problem with {k}",
+                                 "fields_contradicted": ["n_probands"] if v == "disputed" else [],
+                                 "fields_unsettled": (fields or {}).get(k, [])}
                                 for k, v in verdicts.items()]},
         report={"pmid": row["pmid"], "disputed": list(disputed), "fabricated": [], "duplicates": []})
 
@@ -29,13 +30,13 @@ def world(tmp_path):
     st = make_settings(tmp_path)
     led = Ledger(st.curated_dir / "ledger.jsonl")
     variants = [
-        make_variant(as_written="c.1G>A", evidence_quotes=["Quote, with a comma and \"marks\"."]),
-        make_variant(as_written="c.2G>A"),
-        make_variant(as_written="c.3G>A", confidence="low"),
-        make_variant(as_written="c.4G>A"),
+        make_variant(variant_as_written="c.1G>A", evidence_quotes=["Quote, with a comma and \"marks\"."]),
+        make_variant(variant_as_written="c.2G>A", n_probands_inherited=1),
+        make_variant(variant_as_written="c.3G>A"),
+        make_variant(variant_as_written="c.4G>A"),
     ]
     row = make_extraction_row("1", variants=variants)
-    other = make_extraction_row("2", variants=[make_variant(as_written="c.9G>A")])
+    other = make_extraction_row("2", variants=[make_variant(variant_as_written="c.9G>A")])
     jsonl.write(st.extractions, [row, other])
     keys = [record_key("1", i, v) for i, v in enumerate(variants)]
     jsonl.write(st.curated_dir / "challenges.jsonl", [
@@ -62,13 +63,12 @@ def test_the_default_release_is_complete_and_partial_records(world):
     st, keys = world
     rel = publish.gather(st)
     assert [e["record_key"] for e in rel.evidence] == [keys[0], keys[2]], \
-        "disputed, unverifiable-naming-no-field and stale-challenge records stay out"
+        "disputed, unverifiable-naming-no-field (it contradicts itself) and stale-challenge records stay out"
     by = {e["record_key"]: e for e in rel.evidence}
     assert by[keys[0]]["completeness"] == "complete" and by[keys[0]]["review_flags"] == ""
     assert by[keys[2]]["completeness"] == "partial" and by[keys[2]]["unsettled"] == "n_families"
-    assert by[keys[2]]["review_flags"] == "", "the extractor's low confidence flags nothing"
+    assert by[keys[2]]["review_flags"] == ""
     assert by[keys[2]]["n_families"] is None and by[keys[2]]["n_probands"] == 1
-    assert "confidence" not in by[keys[2]], "self-rated confidence is not published"
     assert rel.n_extracted == 5
     assert "2 of 5 extracted records. 1 are complete" in rel.selection() and "1 are partial" in rel.selection()
 
@@ -78,28 +78,32 @@ def test_a_partial_record_publishes_its_unsettled_counts_empty_never_zero(world)
     row = jsonl.read(st.extractions)[0]
     verdicts = {keys[0]: "upheld", keys[1]: "unverifiable", keys[2]: "upheld", keys[3]: "unverifiable"}
     jsonl.append(st.curated_dir / "challenges.jsonl", _challenge(
-        row, verdicts, fields={keys[1]: ["n_families", "inheritance"], keys[3]: ["variant", "n_probands"]}))
+        row, verdicts, fields={keys[1]: ["n_families", "inheritance"], keys[3]: ["variant_as_written", "n_probands"]}))
     rel = publish.gather(st)
     by = {e["record_key"]: e for e in rel.evidence}
-    assert set(by) == {keys[0], keys[1], keys[2]}, "a variant at issue is never released"
-    assert by[keys[2]]["completeness"] == "complete" and by[keys[2]]["review_flags"] == "", \
-        "upheld with the extractor's low confidence is complete: the review checked the counts"
+    assert set(by) == set(keys), "an abstention holds nothing back"
+    assert by[keys[2]]["completeness"] == "complete"
     p = by[keys[1]]
     assert p["completeness"] == "partial" and p["unsettled"] == "inheritance, n_families"
-    assert p["n_families"] is None and p["inh_unknown"] is None and p["inh_inherited"] is None
+    assert p["n_families"] is None and p["n_probands_inherited"] is None
     assert p["n_probands"] == 1, "a settled count is kept"
+    d = by[keys[3]]
+    assert d["variant_as_written"] == "c.4G>A" and d["n_probands"] is None, "marked, and shown as the paper writes it"
+    assert d["unsettled"] == "n_probands, variant_as_written" and d["clinvar"] is None
+    assert not any(keys[3] in json.dumps(v) for v in rel.variants) and "could not settle the variant" in rel.selection()
+    assert "whose variant, gene or carrier the review could not settle" in rel.unkeyed_note()
 
 
-def test_a_zero_the_paper_does_not_mean_is_published_empty_and_named(world):
+def test_a_count_the_paper_does_not_state_is_empty_and_named(world):
     st, _ = world
-    v = make_variant(as_written="c.7G>A", n_probands=3, n_families=0, n_tested=0)
+    v = make_variant(variant_as_written="c.7G>A", n_probands=3, n_families=None, n_tested=None, n_carriers=0)
     row = make_extraction_row("1", variants=[v])
     jsonl.append(st.extractions, {**row, "written_at": "2027-01-01T00:00:00+00:00"})
     jsonl.append(st.curated_dir / "challenges.jsonl", _challenge(row, {record_key("1", 0, v): "upheld"}))
     [e] = [e for e in publish.gather(st).evidence if e["pmid"] == "1"]
     assert e["completeness"] == "complete", "not stated is the paper's gap, not the review's"
-    assert (e["n_families"], e["n_tested"], e["n_probands"]) == (None, None, 3)
-    assert e["not_stated"] == "n_families, n_tested" and e["unsettled"] == ""
+    assert (e["n_families"], e["n_tested"], e["n_probands"], e["n_carriers"]) == (None, None, 3, 0)
+    assert {"n_families", "n_tested"} < set(e["not_stated"].split(", ")) and e["unsettled"] == ""
 
 
 def test_a_variant_whose_every_proband_count_is_unsettled_is_variant_only():
@@ -107,8 +111,9 @@ def test_a_variant_whose_every_proband_count_is_unsettled_is_variant_only():
 
     base = {"gene": "COL4A1", "protein_key": "NP_001836.3:p.Gly1Arg", "variant_key": "NM_001845.6:c.1G>A",
             "key_level": "coding", "grch38": "", "variant_type": "missense_glycine", "paper_type": "case_report",
-            "n_families": None, "n_tested": None, "inh_de_novo_confirmed": None, "inh_de_novo_assumed": None,
-            "inh_inherited": None, "functional_evidence": "", "same_family_as_prior_report": False,
+            "n_families": None, "n_tested": None, "n_probands_de_novo_confirmed": None,
+            "n_probands_de_novo_assumed": None, "n_probands_inherited": None, "reported_function": "",
+            "reported_family_before": "",
             "phenotype_systems": "", "year": "2020", "normalization_flags": "", "completeness": "partial"}
     [v] = roll_up([{**base, "pmid": "1", "n_probands": None}, {**base, "pmid": "2", "n_probands": None}])
     assert v["completeness"] == "variant_only" and v["n_papers_unsettled"] == 2
@@ -126,12 +131,12 @@ def test_a_variant_whose_every_proband_count_is_unsettled_is_variant_only():
 def test_all_releases_everything_with_the_reasons(world):
     st, _keys = world
     rel = publish.gather(st, include_all=True)
-    by = {e["as_written"]: e for e in rel.evidence}
+    by = {e["variant_as_written"]: e for e in rel.evidence}
     assert len(by) == 5
     assert by["c.2G>A"]["reviewer_verdict"] == "disputed" and "disputed" in by["c.2G>A"]["review_flags"]
     assert by["c.2G>A"]["reviewer_problem"].startswith("problem with")
     assert by["c.3G>A"]["review_flags"] == ""
-    assert by["c.4G>A"]["reviewer_verdict"] == "unverifiable"
+    assert by["c.4G>A"]["reviewer_verdict"] == "not reviewed", "unverifiable, and names nothing it could not verify"
     assert by["c.9G>A"]["reviewer_verdict"] == "not reviewed", "a stale challenge must not attach"
     assert "including those the adversarial review disputed" in rel.selection()
 
@@ -452,7 +457,6 @@ def test_abstract_only_comes_from_the_fetched_text_not_the_model(world):
     st, _ = world
     led = Ledger(st.curated_dir / "ledger.jsonl")
     rows = {r["pmid"]: r for r in jsonl.read(st.extractions)}
-    assert rows["1"]["extraction"]["input_was_abstract_only"] is False
     led.record(identity="1", stage="fetched", text_sha256=rows["1"]["text_sha256"], abstract_only=True)
     led.record(identity="2", stage="fetched", text_sha256="an earlier text", abstract_only=True)
     by = {e["pmid"]: e["abstract_only"] for e in publish.gather(st, include_all=True).evidence}
@@ -482,10 +486,10 @@ def test_status_agrees_with_the_release_and_counts_what_holds_records_back(world
     genes = {r[0]: r for r in ts["genes"][1]}
     assert genes["all"][2:4] == [5, sum(e["completeness"] == "complete" for e in publish.gather(st).evidence)]
     held = {r[0]: r[1:] for r in ts["held back"][1]}
-    assert held["not reviewed"] == [1, 1]
-    assert held["disputed"] == [1, 1] and held["unverifiable"] == [1, 1]
+    assert held["not reviewed"] == [2, 2], "one never reviewed, one whose verdict disagrees with its own lists"
+    assert held["disputed"] == [1, 1] and "unverifiable" not in held
     assert {r[0]: r[1] for r in ts["verdicts"][1]} == {
-        "upheld": 1, "disputed": 1, "unverifiable": 2, "not reviewed": 1}
+        "upheld": 1, "disputed": 1, "unverifiable": 1, "not reviewed": 2}
     text = status.render(ts)
     assert "held back" in text and "sole reason" in text
     assert "comparison rows, never counted" not in ts, "no second model, no empty table"
@@ -527,7 +531,7 @@ def test_funnel_counts_match_the_release(world):
         if s["parts"]:
             assert sum(p["n"] for p in s["parts"]) == s["n"], f"{s['id']}: parts partition the stage"
     held = {h["reason"]: (h["records"], h["sole"]) for h in rel.funnel["held_back"]}
-    assert held == {"disputed": (1, 1), "unverifiable": (1, 1), "not reviewed": (1, 1)}, \
+    assert held == {"disputed": (1, 1), "not reviewed": (2, 2)}, \
         "a partial record is released, so nothing holds it back"
     assert publish.gather(st, include_all=True).funnel["held_back"] == rel.funnel["held_back"], \
         "what holds records back does not depend on what the release shows"
@@ -536,7 +540,7 @@ def test_funnel_counts_match_the_release(world):
 def test_the_extracted_branch_is_not_nested_in_kept(world):
     """A paper read under an earlier rule, which today's rule drops, is extracted but not kept."""
     st, _ = world
-    row = make_extraction_row("5", variants=[make_variant(as_written="c.5G>A")])
+    row = make_extraction_row("5", variants=[make_variant(variant_as_written="c.5G>A")])
     jsonl.append(st.extractions, row)
     led = Ledger(st.curated_dir / "ledger.jsonl")
     led.record_candidate(pmid="5", doi=None, title="Paper 5", journal="J", first_pub_date="2026-05-01",
@@ -617,7 +621,7 @@ def test_ungrouped_records_are_explained_by_what_they_are():
 
     def rec(t="missense_glycine", key="", flags="", hgvs=""):
         return {"variant_type": t, "variant_key": key, "protein_key": "", "normalization_flags": flags,
-                "hgvs_c": hgvs, "hgvs_p": ""}
+                "variant_hgvs_c": hgvs, "variant_hgvs_p": ""}
 
     assert unkeyed_note([rec(key="NM_001845.6:c.1G>A")]) == ""
     note = unkeyed_note([rec(flags="not-normalized"), rec(flags="not-normalized"), rec("deletion_cnv"),
@@ -630,13 +634,12 @@ def test_ungrouped_records_are_explained_by_what_they_are():
 
 
 def test_every_grouped_evidence_row_joins_to_its_variant_as_downloads_says(world, tmp_path):
-    """Downloads tells readers to join on protein_key, else variant_key; the built files must agree."""
+    """Downloads tells readers to join on variant_id; the built files must agree."""
     st, _ = world
     for every in (False, True):
         rel = publish.gather(st, include_all=every)
         ids = {v["variant_id"] for v in rel.variants}
-        keys = {e["protein_key"] or e["variant_key"] for e in rel.evidence} - {""}
-        assert keys == ids
+        assert {e["variant_id"] for e in rel.evidence} - {""} == ids
 
 
 def test_literature_not_relevant_differs_from_triage_by_the_papers_an_earlier_rule_kept(world):
@@ -803,12 +806,12 @@ def test_map_bins_are_round_and_increasing():
 def test_phenotype_systems_publish_in_one_written_form(tmp_path):
     """The model writes the list as "a,b" and as "a, b", in either order; the tables carry one form."""
     st = make_settings(tmp_path)
-    variants = [make_variant(as_written="c.1G>A", phenotype_systems="ocular,cerebrovascular"),
-                make_variant(as_written="c.2G>A", phenotype_systems="cerebrovascular, ocular"),
-                make_variant(as_written="c.3G>A", phenotype_systems="")]
+    variants = [make_variant(variant_as_written="c.1G>A", phenotype_systems="ocular,cerebrovascular"),
+                make_variant(variant_as_written="c.2G>A", phenotype_systems="cerebrovascular, ocular"),
+                make_variant(variant_as_written="c.3G>A", phenotype_systems="")]
     jsonl.write(st.extractions, [make_extraction_row("1", variants=variants)])
     rel = publish.gather(st, include_all=True)
-    by = {e["as_written"]: e["phenotype_systems"] for e in rel.evidence}
+    by = {e["variant_as_written"]: e["phenotype_systems"] for e in rel.evidence}
     assert by == {"c.1G>A": "cerebrovascular, ocular", "c.2G>A": "cerebrovascular, ocular", "c.3G>A": ""}
 
 

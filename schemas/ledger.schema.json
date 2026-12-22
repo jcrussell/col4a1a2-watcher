@@ -40,6 +40,18 @@
           "default": null,
           "title": "N Fabricated"
         },
+        "n_not_carrier": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "N Not Carrier"
+        },
         "n_records": {
           "anyOf": [
             {

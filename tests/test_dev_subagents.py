@@ -71,6 +71,7 @@ def test_an_imported_review_is_checked_and_never_counts_toward_confidence(tmp_pa
 
     key = rows_mod.review_records(jsonl.read(st.extractions)[0])[0]["record_key"]
     ch = PaperChallenge(pmid="1", verdicts=[RecordVerdict(record_key=key, verdict=Verdict.disputed,
+                                                          fields_contradicted=["n_probands"], explanation="e",
                                                           refuting_quote="The cohort had three families.")])
     (out / "out" / "1.json").write_text(ch.model_dump_json())
     assert subagents.import_challenges(_args(st, snap, src=str(out / "out")), st, snap) == 0
@@ -104,7 +105,7 @@ def test_the_gate_needs_the_minimum_and_every_record_reviewed(tmp_path):
 
     run = tmp_path / "run"
     run.mkdir()
-    ch = PaperChallenge(pmid="1", verdicts=[RecordVerdict(record_key="1:0:ab", verdict=Verdict.upheld)])
+    ch = PaperChallenge(pmid="1", verdicts=[RecordVerdict(record_key="1:0:ab", verdict=Verdict.upheld, explanation="e")])
     (run / "1.json").write_text(ch.model_dump_json())
     assert subagents.run_verdicts(run) == {"1:0:ab": "upheld"}
     work = tmp_path / "work"

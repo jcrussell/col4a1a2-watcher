@@ -218,11 +218,6 @@
       "description": "The paper's full text was not available, so the record was read from its title and abstract alone; empty if not recorded",
       "title": "Abstract Only"
     },
-    "as_written": {
-      "description": "The variant exactly as the paper writes it",
-      "title": "As Written",
-      "type": "string"
-    },
     "citation": {
       "description": "Short citation: first author, journal, year, PMID, DOI",
       "title": "Citation",
@@ -241,13 +236,18 @@
       "description": "ClinVar's record of this record's variant, and whether it knows this paper; null when none was found, or when the variant could not be normalized (empty variant_key) and so was never looked up"
     },
     "completeness": {
-      "description": "complete (upheld by the review, nothing flagged), partial (the variant is plainly reported in the paper's own carriers, but the review could not settle the fields in unsettled), or held_back (only under --all)",
+      "description": "complete (upheld by the review, nothing flagged), partial (the review found nothing wrong, but could not settle the fields in unsettled), or held_back (only under --all)",
       "title": "Completeness",
       "type": "string"
     },
     "doi": {
       "description": "DOI of the paper, if known",
       "title": "Doi",
+      "type": "string"
+    },
+    "evidence_notes": {
+      "description": "The extractor's notes for a curator: how a count was reached, what is ambiguous, where the family was reported before. Machine-written",
+      "title": "Evidence Notes",
       "type": "string"
     },
     "evidence_quotes": {
@@ -269,14 +269,9 @@
       "type": "string"
     },
     "figure_sourced": {
-      "description": "The record rests on a machine transcription of a figure",
+      "description": "The record rests on a machine transcription of a figure, or its variant is named only there",
       "title": "Figure Sourced",
       "type": "boolean"
-    },
-    "functional_evidence": {
-      "description": "One-sentence summary of functional work on the variant in this paper; machine-written, not a quote",
-      "title": "Functional Evidence",
-      "type": "string"
     },
     "gene": {
       "description": "COL4A1 or COL4A2",
@@ -288,68 +283,34 @@
       "title": "Grch38",
       "type": "string"
     },
-    "hgvs_c": {
-      "description": "Coding-DNA HGVS if the paper gives it or it is unambiguous; empty if not",
-      "title": "Hgvs C",
-      "type": "string"
-    },
-    "hgvs_p": {
-      "description": "Protein HGVS if the paper gives it; empty if not",
-      "title": "Hgvs P",
-      "type": "string"
-    },
-    "inh_de_novo_assumed": {
-      "anyOf": [
-        {
-          "type": "integer"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "Probands called de novo without parental testing described",
-      "title": "Inh De Novo Assumed"
-    },
-    "inh_de_novo_confirmed": {
-      "anyOf": [
-        {
-          "type": "integer"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "Probands whose variant is de novo with both parents tested; empty, like every inh_ column, if the review could not settle the inheritance",
-      "title": "Inh De Novo Confirmed"
-    },
-    "inh_inherited": {
-      "anyOf": [
-        {
-          "type": "integer"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "Probands who inherited the variant from a parent",
-      "title": "Inh Inherited"
-    },
-    "inh_unknown": {
-      "anyOf": [
-        {
-          "type": "integer"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "Probands whose inheritance is not reported",
-      "title": "Inh Unknown"
-    },
     "key_level": {
       "description": "coding, protein (the paper gives only a protein change; its reference residue is verified), or none",
       "title": "Key Level",
       "type": "string"
+    },
+    "n_carriers": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Everyone in this paper who carries the variant, relatives included",
+      "title": "N Carriers"
+    },
+    "n_carriers_unaffected": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Carriers the paper says are unaffected or asymptomatic",
+      "title": "N Carriers Unaffected"
     },
     "n_families": {
       "anyOf": [
@@ -360,7 +321,7 @@
           "type": "null"
         }
       ],
-      "description": "Kindreds with the variant in this paper; empty if the paper does not state it (see not_stated) or the review could not settle it",
+      "description": "Kindreds with the variant in this paper; empty for most cohorts, which list carriers without kindreds",
       "title": "N Families"
     },
     "n_probands": {
@@ -372,8 +333,44 @@
           "type": "null"
         }
       ],
-      "description": "Unrelated index cases carrying the variant in this paper (one per family); empty if the review could not settle it",
+      "description": "Unrelated index cases carrying the variant in this paper, one per family",
       "title": "N Probands"
+    },
+    "n_probands_de_novo_assumed": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Probands called de novo without parental testing described",
+      "title": "N Probands De Novo Assumed"
+    },
+    "n_probands_de_novo_confirmed": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Probands whose variant is de novo with both parents tested. The three routes are empty together when the paper gives none; probands in none of them are ones whose route it does not give",
+      "title": "N Probands De Novo Confirmed"
+    },
+    "n_probands_inherited": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Probands who inherited the variant from a parent",
+      "title": "N Probands Inherited"
     },
     "n_tested": {
       "anyOf": [
@@ -384,20 +381,8 @@
           "type": "null"
         }
       ],
-      "description": "Everyone the study screened or sequenced; empty if the paper does not state it (see not_stated) or the review could not settle it",
+      "description": "Everyone the study screened or sequenced. Like every count here, 0 means the paper says there were none, and empty means there is no count: the paper does not state it (not_stated) or the review could not settle it (unsettled)",
       "title": "N Tested"
-    },
-    "n_total_carriers": {
-      "anyOf": [
-        {
-          "type": "integer"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "All reported carriers including relatives; empty if not stated, or if the review could not settle n_probands",
-      "title": "N Total Carriers"
     },
     "normalization_flags": {
       "description": "Why normalization disagrees with the paper, comma-separated (c-p-mismatch: VEP's translation of the coding change or coordinates is not the paper's protein change): reference-mismatch, c-p-mismatch, vep-rejected, transcript-other, build-inferred-grch37, build-ambiguous (bare coordinates whose reference base matches both builds), build-from-paper-grch37 or -grch38 (such coordinates placed on the build the paper's other coordinates show), not-normalized; empty if none",
@@ -405,7 +390,7 @@
       "type": "string"
     },
     "not_stated": {
-      "description": "Count columns published empty because the paper does not state them, comma-separated: n_families (a cohort listing carriers without kindreds) or n_tested. Not a review finding: a complete record can have them",
+      "description": "Count columns published empty because the paper does not state them, comma-separated. Not a review finding: a complete record can have them",
       "title": "Not Stated",
       "type": "string"
     },
@@ -420,7 +405,7 @@
       "type": "string"
     },
     "phenotype_systems": {
-      "description": "Organ systems affected in at least one carrier, comma-separated: cerebrovascular, small_vessel, renal_hanac, ocular, muscle, other",
+      "description": "Organ systems affected in at least one carrier, comma-separated: cerebrovascular, small_vessel, renal_hanac, ocular, muscle, epilepsy, developmental, cardiac, other. As extracted: the review does not check phenotypes",
       "title": "Phenotype Systems",
       "type": "string"
     },
@@ -432,11 +417,6 @@
     "pmid": {
       "description": "PubMed ID of the paper the record comes from",
       "title": "Pmid",
-      "type": "string"
-    },
-    "prior_report_reason": {
-      "description": "Why the record is marked as a prior report",
-      "title": "Prior Report Reason",
       "type": "string"
     },
     "prompt_version": {
@@ -464,34 +444,54 @@
       "title": "Reported Classification",
       "type": "string"
     },
+    "reported_family_before": {
+      "description": "yes if the paper says this family or proband was reported before, so counts may overlap with that paper; no if it says they were not; empty if it does not say",
+      "title": "Reported Family Before",
+      "type": "string"
+    },
+    "reported_function": {
+      "description": "One-sentence summary of functional work on the variant in this paper; machine-written, not a quote",
+      "title": "Reported Function",
+      "type": "string"
+    },
     "review_flags": {
-      "description": "What holds the record back, comma-separated: figure-sourced, ungrounded-quote, disputed, duplicate, title_only, somatic, person-rejected, retracted or removed_on_request; always empty in the default release, only filled under --all",
+      "description": "What holds the record back, comma-separated: figure-sourced, ungrounded-quote, disputed, not a carrier finding, duplicate, title_only, somatic, person-rejected, retracted or removed_on_request; always empty in the default release, only filled under --all",
       "title": "Review Flags",
       "type": "string"
     },
     "reviewer_problem": {
-      "description": "The reviewer's stated problem, if it disputed the record",
+      "description": "The reviewer's explanation, if it disputed the record or judged it no carrier finding",
       "title": "Reviewer Problem",
       "type": "string"
     },
     "reviewer_verdict": {
-      "description": "Outcome of the adversarial review, checked against the text: upheld, disputed, unverifiable (the Pipeline page's \"could not verify\"), dispute not grounded, or not reviewed",
+      "description": "Outcome of the adversarial review, checked against the text: upheld, disputed, unverifiable (nothing is wrong, but the text does not settle every field), not a carrier finding, dispute not grounded, or not reviewed",
       "title": "Reviewer Verdict",
       "type": "string"
     },
-    "same_family_as_prior_report": {
-      "description": "The paper says this family or proband was reported before; counts may overlap with that paper",
-      "title": "Same Family As Prior Report",
-      "type": "boolean"
-    },
-    "transcript_if_stated": {
-      "description": "Reference transcript the paper names; empty if none",
-      "title": "Transcript If Stated",
+    "unsettled": {
+      "description": "Fields the review could not settle, comma-separated. Each is published empty, never 0; inheritance is the three n_probands_ routes. The exceptions are gene, variant_as_written and evidence_quotes, shown as extracted: a record with one of them here may not be this variant in a carrier, and is left out of the variants table. Empty for a complete record",
+      "title": "Unsettled",
       "type": "string"
     },
-    "unsettled": {
-      "description": "Fields the review could not settle, comma-separated (n_probands, n_families, n_tested, inheritance); they are published empty, never 0. Empty for a complete record",
-      "title": "Unsettled",
+    "variant_as_written": {
+      "description": "The variant exactly as the paper writes it, or the paper's own phrase where it never names it (variant_as_written is then in unsettled)",
+      "title": "Variant As Written",
+      "type": "string"
+    },
+    "variant_hgvs_c": {
+      "description": "Coding-DNA HGVS if the paper gives it or it is unambiguous; empty if not",
+      "title": "Variant Hgvs C",
+      "type": "string"
+    },
+    "variant_hgvs_p": {
+      "description": "Protein HGVS if the paper gives it; empty if not",
+      "title": "Variant Hgvs P",
+      "type": "string"
+    },
+    "variant_id": {
+      "description": "The record's row in the variants table; empty if it has none, because the variant could not be normalized or the review could not settle which variant it is or that a person carries it",
+      "title": "Variant Id",
       "type": "string"
     },
     "variant_key": {
@@ -499,9 +499,24 @@
       "title": "Variant Key",
       "type": "string"
     },
+    "variant_origin": {
+      "description": "germline (the person carries it, mosaic carriers included) or somatic (found only in a tumor or lesion; held back); empty if not stated",
+      "title": "Variant Origin",
+      "type": "string"
+    },
+    "variant_transcript": {
+      "description": "Reference transcript the paper names; empty if none",
+      "title": "Variant Transcript",
+      "type": "string"
+    },
     "variant_type": {
-      "description": "missense_glycine, missense_other, splice, nonsense, frameshift, inframe_indel, intronic, utr, deletion_cnv or other; deletion_cnv holds every copy-number change, duplications and other gains included",
+      "description": "missense_glycine, missense_other, splice, nonsense, frameshift, inframe_indel, intronic, utr, deletion_cnv (a copy-number loss or other rearrangement), duplication_cnv (a copy-number gain) or other; empty if the paper does not say enough to tell",
       "title": "Variant Type",
+      "type": "string"
+    },
+    "variant_zygosity": {
+      "description": "heterozygous, homozygous or compound_heterozygous (two variants of the same gene, one on each copy) in the probands; empty if not stated or if they differ",
+      "title": "Variant Zygosity",
       "type": "string"
     },
     "year": {
@@ -519,19 +534,22 @@
     "year",
     "paper_type",
     "gene",
-    "as_written",
-    "hgvs_c",
-    "hgvs_p",
-    "transcript_if_stated",
+    "variant_as_written",
+    "variant_hgvs_c",
+    "variant_hgvs_p",
+    "variant_transcript",
     "variant_type",
-    "n_probands",
-    "n_families",
-    "n_total_carriers",
+    "variant_origin",
+    "variant_zygosity",
     "n_tested",
-    "inh_de_novo_confirmed",
-    "inh_de_novo_assumed",
-    "inh_inherited",
-    "inh_unknown",
+    "n_families",
+    "n_carriers",
+    "n_carriers_unaffected",
+    "n_probands",
+    "n_probands_de_novo_confirmed",
+    "n_probands_de_novo_assumed",
+    "n_probands_inherited",
+    "variant_id",
     "variant_key",
     "key_level",
     "protein_key",
@@ -539,11 +557,11 @@
     "normalization_flags",
     "phenotype_systems",
     "phenotype_details",
-    "functional_evidence",
     "reported_classification",
-    "same_family_as_prior_report",
-    "prior_report_reason",
+    "reported_function",
+    "reported_family_before",
     "evidence_quotes",
+    "evidence_notes",
     "quotes_grounded",
     "figure_sourced",
     "abstract_only",

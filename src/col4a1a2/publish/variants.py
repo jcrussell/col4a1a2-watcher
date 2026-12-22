@@ -71,7 +71,9 @@ RESIDUAL_RISK = ("Proband counts are ranges: probands_min if every possible over
 
 
 def group_key(e: dict) -> str:
-    return e.get("protein_key") or e.get("variant_key") or ""
+    """What the variants table groups a record on; "" for one it leaves out: no key, or the review could not settle
+    which variant it is or that a person carries it."""
+    return "" if rows_mod.identity_unsettled(e) else e.get("protein_key") or e.get("variant_key") or ""
 
 
 def unkeyed_note(evidence: list[dict]) -> str:
@@ -81,18 +83,20 @@ def unkeyed_note(evidence: list[dict]) -> str:
     described as a copy-number change: the reason is read from the data, never
     assumed.
     """
-    why_n = dict.fromkeys(("cnv", "unwritten", "rejected", "unplaced", "pending"), 0)
+    why_n = dict.fromkeys(("doubtful", "cnv", "unwritten", "rejected", "unplaced", "pending"), 0)
     for e in evidence:
         if group_key(e):
             continue
         flags = set((e.get("normalization_flags") or "").split(", "))
-        if "not-normalized" in flags:
+        if rows_mod.identity_unsettled(e):
+            why_n["doubtful"] += 1
+        elif "not-normalized" in flags:
             why_n["pending"] += 1
-        elif e.get("variant_type") == "deletion_cnv":
+        elif e.get("variant_type") in ("deletion_cnv", "duplication_cnv"):
             why_n["cnv"] += 1
         elif flags & {"vep-rejected", "reference-mismatch", "build-ambiguous"}:
             why_n["rejected"] += 1
-        elif not (e.get("hgvs_c") or e.get("hgvs_p")):
+        elif not (e.get("variant_hgvs_c") or e.get("variant_hgvs_p")):
             # Nothing normalization reads: a fusion, an insertion of another element, a change written only in
             # prose, or a genomic position `normalize.parse_genomic` does not read (counted by `variants normalize`).
             why_n["unwritten"] += 1
@@ -101,7 +105,8 @@ def unkeyed_note(evidence: list[dict]) -> str:
     n = sum(why_n.values())
     if not n:
         return ""
-    words = {"cnv": lambda k: f"copy-number {'change' if k == 1 else 'changes'}",
+    words = {"doubtful": lambda k: "whose variant, gene or carrier the review could not settle",
+             "cnv": lambda k: f"copy-number {'change' if k == 1 else 'changes'}",
              "unwritten": lambda k: "in a form normalization does not read",
              "rejected": lambda k: "that Ensembl VEP rejected",
              "unplaced": lambda k: "that Ensembl VEP could not place",
@@ -127,7 +132,7 @@ def _range(records: list[dict], field: str) -> tuple[int | None, int | None]:
     for r in settled:
         per_paper[r["pmid"]] += r[field]
     low = max(per_paper.values())
-    independent = sum(r[field] for r in settled if not r["same_family_as_prior_report"])
+    independent = sum(r[field] for r in settled if r["reported_family_before"] != "yes")
     return low, max(independent, low)
 
 
@@ -232,12 +237,12 @@ def roll_up(evidence: list[dict]) -> list[dict]:
             "families_min": families[0], "families_max": families[1],
             "screened_carriers": sum(carriers) if carriers or not screens else None,
             "n_screens_uncounted": len(rows_mod.gaps(screens, "n_probands")[0]),
-            "papers_de_novo_confirmed": _papers(primary, "inh_de_novo_confirmed"),
-            "papers_de_novo_assumed": _papers(primary, "inh_de_novo_assumed"),
-            "papers_inherited": _papers(primary, "inh_inherited"),
+            "papers_de_novo_confirmed": _papers(primary, "n_probands_de_novo_confirmed"),
+            "papers_de_novo_assumed": _papers(primary, "n_probands_de_novo_assumed"),
+            "papers_inherited": _papers(primary, "n_probands_inherited"),
             "n_papers_unsettled_inheritance": _papers_unsettled_inheritance(primary),
-            "records_prior_report": sum(1 for r in primary if r["same_family_as_prior_report"]),
-            "papers_functional": _papers(primary, "functional_evidence"),
+            "records_prior_report": sum(1 for r in primary if r["reported_family_before"] == "yes"),
+            "papers_functional": _papers(primary, "reported_function"),
             "phenotype_systems": ", ".join(sorted({p for r in recs for p in phenotype_tokens(r["phenotype_systems"])})),
             "first_year": years[0] if years else "", "last_year": years[-1] if years else "",
             "pmids": sorted({r["pmid"] for r in recs}),

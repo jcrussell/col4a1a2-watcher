@@ -50,7 +50,7 @@ def _sub(scv, **kw):
 
 
 def _rec(pmid="1", subs=(), said=(), **kw):
-    r = {"pmid": pmid, "variant_key": "k", "clinvar": {
+    r = {"pmid": pmid, "variant_key": "k", "unsettled": "", "clinvar": {
         **CV, "knows_paper": False, "reporting_papers": 0, "unchecked_papers": 0, "submissions": list(subs),
         "unreported": [{"scv": s, "variation_id": "10", "submitter": "A Lab", "evaluated": "2024-06-20",
                         "sentence": f"{s} found none.", "scope": "literature", "paper_was_out": True} for s in said]}}
@@ -81,17 +81,18 @@ def test_papers_on_another_nucleotide_change_are_said_to_be_left_out():
 
 
 def test_the_counts_say_why_one_is_missing_and_never_who_the_others_are():
-    r = {"n_probands": 4, "n_families": None, "n_total_carriers": 6, "n_tested": 31058, "not_stated": "n_families"}
+    r = {"n_probands": 4, "n_families": None, "n_carriers": 6, "n_carriers_unaffected": None, "n_tested": 31058,
+         "not_stated": "n_families, n_carriers_unaffected"}
     assert _run('el("p", {text: people(r)})', r=r) == ["4 probands, 6 carriers in all, 31,058 tested; families not stated"]
-    r = {"n_probands": None, "n_families": 1, "n_total_carriers": None, "n_tested": 9, "not_stated": ""}
-    assert _run('el("p", {text: people(r)})', r=r) == ["1 family, 9 tested; probands not settled by the review"]
+    r = {"n_probands": None, "n_families": 1, "n_carriers": 3, "n_carriers_unaffected": 2, "n_tested": 9, "not_stated": ""}
+    assert _run('el("p", {text: people(r)})', r=r) == ["1 family, 3 carriers in all, 2 of them unaffected, 9 tested; probands not settled by the review"]
 
 
 def test_a_held_back_record_says_so_on_its_card():
-    r = _rec(citation="A. 2020.", paper_type="case_report", as_written="c.1A>G", n_probands=1, n_families=1,
-             n_total_carriers=1, n_tested=1, not_stated="", inh_unknown=1, phenotype_systems="",
+    r = _rec(citation="A. 2020.", paper_type="case_report", variant_as_written="c.1A>G", n_probands=1, n_families=1,
+             n_carriers=1, n_tested=1, not_stated="", phenotype_systems="",
              phenotype_details="stroke", reviewer_verdict="disputed", completeness="held_back", review_flags="disputed",
              evidence_quotes=["q"], extracted_by="m", prompt_version="v1", extracted_at="2026-11-05T00:00:00")
     assert "disputed; held back (disputed)" in _run("paperCard(r, false, cv)", r=r, cv=CV, D={"include_all": True})
     shown = _run("paperCard(r, false, cv)", r=r, cv=CV)
-    assert "ClinVar does not cite this paper" in shown and "not reported" in shown and "Review" not in shown
+    assert "ClinVar does not cite this paper" in shown and "not stated" in shown and "Review" not in shown

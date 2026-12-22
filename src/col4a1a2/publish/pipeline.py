@@ -32,10 +32,12 @@ TERMS = (
 # What each held-back reason means, in plain words; a reason not listed is shown as it is.
 HELD_BACK = {
     "unverifiable": "The reviewer could not confirm every field from the text.",
-    "figure-sourced": "The record rests only on a machine transcription of a figure, which a person should check.",
+    "figure-sourced": "The record, or the name of its variant, rests on a machine transcription of a figure, which a person should check.",
     "title_only": "The paper had no abstract or open text, so only its title was read.",
     "disputed": "The reviewer quoted a sentence that contradicts the record.",
     "ungrounded-quote": "A supporting quote was not found word for word in the paper.",
+    "not a carrier finding": ("The reviewer judged that the paper does not report this variant in a person of its own: "
+                              "it is only an input to a statistical test, say, or cited from elsewhere."),
     "duplicate": "The reviewer judged it a repeat of another record in the same paper.",
     "somatic": "The change was found in a tumor or lesion and not carried in the germline, so nobody is a carrier.",
     "person-rejected": ("A person read the paper and judged that this is not a carrier record, or repeats "

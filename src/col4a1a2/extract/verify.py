@@ -7,7 +7,7 @@ import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from col4a1a2.extract.schema import Confidence, PaperExtraction
+from col4a1a2.extract.schema import PaperExtraction, VariantEvidence
 from col4a1a2.sources.fulltext import TextRegion
 
 _DASHES = dict.fromkeys(map(ord, "‐‑‒–—−"), "-")
@@ -168,23 +168,37 @@ def _region_at(offset: int, bounds: Sequence[tuple[int, int, TextRegion]]) -> Te
     return None
 
 
+def named_only_in_figures(v: VariantEvidence, text_norm: str, bounds: Sequence[tuple[int, int, TextRegion]]) -> bool:
+    """The variant's designations occur in the text, and every occurrence is in a figure's transcription.
+
+    Where the quotes sit does not show this: a record can pair a designation read off a figure with a general
+    sentence from the body, and nothing an author wrote then names the variant.
+    """
+    kinds = set()
+    for name in (v.variant_as_written, v.variant_hgvs_c, v.variant_hgvs_p):
+        q = normalise(name)
+        i = text_norm.find(q) if q else -1
+        while i >= 0:
+            region = _region_at(i, bounds)
+            kinds.add(region.kind if region else None)
+            i = text_norm.find(q, i + len(q))
+    return kinds == {"figure_transcript"}
+
+
 @dataclass
 class GroundingReport:
     pmid: str
     total_quotes: int = 0
     grounded_quotes: int = 0
     ungrounded: list[tuple[str, str]] = field(default_factory=list)  # (variant as_written, quote)
-    low_confidence_variants: list[str] = field(default_factory=list)
     # Provenance, computed from where each quote matched rather than self-reported.
     quote_regions: list[tuple[int, str, str]] = field(default_factory=list)  # (variant index, as_written, "kind:label")
     region_counts: dict[str, int] = field(default_factory=dict)              # kind -> grounded quote count
-    figure_sourced: list[str] = field(default_factory=list)                   # variants with ANY figure-transcription support
+    figure_sourced: list[str] = field(default_factory=list)                   # ANY figure-transcription support, or named only there
     model_transcribed_only: list[str] = field(default_factory=list)          # ... and no other support at all
-    overconfident_transcribed: list[str] = field(default_factory=list)        # figure-sourced yet claiming high confidence
 
     @property
     def needs_review(self) -> bool:
-        # Not low confidence: it is self-reported, and the review checks the counts it was about.
         return bool(self.ungrounded) or bool(self.figure_sourced)
 
 
@@ -220,14 +234,14 @@ def ground(
             rep.total_quotes += 1
             at = find_quote(q, text_norm)
             if at is None:
-                rep.ungrounded.append((v.as_written, q))
+                rep.ungrounded.append((v.variant_as_written, q))
                 continue
             rep.grounded_quotes += 1
             region = _region_at(at, bounds)
             if region is not None:
                 kinds.add(region.kind)
                 tag = f"{region.kind}:{region.label}" if region.label else region.kind
-                rep.quote_regions.append((idx, v.as_written, tag))
+                rep.quote_regions.append((idx, v.variant_as_written, tag))
                 rep.region_counts[region.kind] = rep.region_counts.get(region.kind, 0) + 1
         # Only meaningful when something grounded: a variant with no grounded quote
         # at all is already a louder, different problem.
@@ -235,15 +249,8 @@ def ground(
         # Exclusivity is too strict to be useful on its own: a model can pair a
         # figure quote with a generic body sentence ("variants are shown in
         # Figure 4") and escape it, even when every record came from a figure.
-        if "figure_transcript" in kinds:
-            rep.figure_sourced.append(v.as_written)
-            # The prompt asks for less than high confidence on figure evidence,
-            # but self-policing is not a guarantee. We know which variants these
-            # are, so check rather than trust.
-            if v.confidence == Confidence.high:
-                rep.overconfident_transcribed.append(v.as_written)
+        if "figure_transcript" in kinds or named_only_in_figures(v, text_norm, bounds):
+            rep.figure_sourced.append(v.variant_as_written)
         if kinds == {"figure_transcript"}:
-            rep.model_transcribed_only.append(v.as_written)
-        if v.confidence == Confidence.low:
-            rep.low_confidence_variants.append(v.as_written)
+            rep.model_transcribed_only.append(v.variant_as_written)
     return rep

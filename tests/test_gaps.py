@@ -79,7 +79,7 @@ def test_a_statement_carries_its_scope():
 def test_a_flagged_submission_and_a_somatic_record_are_held_against_nobody():
     e = _one(_cv(subs=[_sub(unreported=SAYS, review_status="flagged submission")]))
     assert e["clinvar"]["unreported"] == []
-    e = _one(_cv(subs=[_sub(unreported=SAYS)]), _ev(phenotype_details="Somatic mutation in breast cancer"))
+    e = _one(_cv(subs=[_sub(unreported=SAYS)]), _ev(variant_origin="somatic"))
     assert e["clinvar"]["unreported"][0]["paper_was_out"] is None
 
 
@@ -94,6 +94,12 @@ def test_two_nucleotide_changes_with_one_protein_change_stay_apart():
 def test_a_record_with_no_key_or_no_clinvar_record_has_none():
     assert _one(_cv(), _ev(key="", key_level="none", protein_key=""))["clinvar"] is None
     assert _one(_cv(), _ev(key="NM_001845.6:c.9G>A", protein_key="NP_001836.3:p.Lys3="))["clinvar"] is None
+
+
+def test_a_record_in_doubt_is_compared_with_nothing():
+    for f in ("variant_as_written", "gene", "evidence_quotes"):
+        assert _one(_cv(), _ev(unsettled=f))["clinvar"] is None
+    assert _one(_cv(), _ev(unsettled="n_probands"))["clinvar"]
 
 
 def test_a_row_written_before_citations_were_read_claims_no_gap():

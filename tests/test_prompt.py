@@ -21,10 +21,10 @@ def test_schema_stays_within_structured_output_budget():
     from col4a1a2.extract.schema import PaperExtraction
 
     # Measured on the schema as sent, with col4a1a2-dev probe: the goal-scoped
-    # schema is 30 properties, 1 anyOf and 2 objects, accepted in 72s. These
-    # bounds leave room to add a field without another three-minute probe.
+    # schema is 28 properties, 8 anyOf and 2 objects, accepted in 23s on
+    # 2026-12-22. An early schema with 12 anyOf and deeper nesting was refused.
     shape = schema_shape(PaperExtraction)
-    assert shape["anyOf"] <= 2
+    assert shape["anyOf"] <= 8
     assert shape["objects"] <= 3
     assert shape["properties"] <= 40, f"{shape['properties']} properties; 48 was rejected by the API"
 
@@ -47,7 +47,7 @@ def test_citation_line_is_built_without_double_periods():
 
 
 def test_the_challenge_schema_stays_within_the_budget_too():
-    """c3 added `fields_at_issue`; the reviewer's schema is sent with structured outputs as well."""
+    """The reviewer's schema is sent with structured outputs as well."""
     from col4a1a2.extract.challenge import PaperChallenge
     from col4a1a2.extract.llm import schema_shape
 

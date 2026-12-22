@@ -133,8 +133,8 @@ def record_match_keys(v: dict, answers: dict, build: str | None = None) -> set[s
 
 
 def _is_cnv_record(v: dict) -> bool:
-    blob = f"{v.get('variant_type') or ''} {v.get('as_written') or ''}"
-    return bool(re.search(r"cnv|copy|dup|del", blob, re.IGNORECASE)) and not (v.get("hgvs_c") or v.get("hgvs_p"))
+    blob = f"{v.get('variant_type') or ''} {v.get('variant_as_written') or ''}"
+    return bool(re.search(r"cnv|copy|dup|del", blob, re.IGNORECASE)) and not (v.get("variant_hgvs_c") or v.get("variant_hgvs_p"))
 
 
 # ---------------------------------------------------------------- the surveys' tables
@@ -372,7 +372,7 @@ def classify(pairs: list[dict], *, fold: dict, texts: dict, extractions: dict, a
     for pr in pairs:
         keys = survey_keys(pr, cp)
         state, ext = fold.get(pr["pmid"]), extractions.get(pr["pmid"])
-        variants = ((ext or {}).get("extraction") or {}).get("variants") or []
+        variants = rows_mod.variants(ext) if ext else []
         build = normalize.paper_build(variants, answers)
         hit = next((v for v in variants
                     if (_is_cnv_record(v) if pr["cnv"] else keys & record_match_keys(v, answers, build))), None)
@@ -395,7 +395,7 @@ def classify(pairs: list[dict], *, fold: dict, texts: dict, extractions: dict, a
             cat = f"not_extracted:{paper_status(state)}"
         else:
             cat = "not_found"
-        pr.update(category=cat, text_kind=text_kind, matched_record=(hit or {}).get("as_written"),
+        pr.update(category=cat, text_kind=text_kind, matched_record=(hit or {}).get("variant_as_written"),
                   hand_check=hand, in_ledger=state is not None, title=(state or {}).get("title"),
                   found_in_extracted_text=(_found_in(papers.get((pr["pmid"], ext["text_sha256"])), keys)
                                            if ext and hit is None else []),

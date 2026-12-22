@@ -1,20 +1,21 @@
 """The per-variant table: counts are ranges, reviews are pointers, screens are apart."""
 
-from col4a1a2.extract.rows import not_stated
+from col4a1a2.extract.schema import COUNTS, ROUTES
 from col4a1a2.publish.variants import PROTEINS, SCREEN_MIN, protein_position, roll_up
 
 
-def _e(pmid, n=1, fam=1, **kw):
-    """An evidence row as the release publishes it: a 0 that means "not stated" is empty (`rows.not_stated`)."""
+def _e(pmid, n=1, fam=1, unsettled=(), **kw):
+    """An evidence row as the release publishes it: a count the paper does not state is empty and named in
+    `not_stated`; one the review emptied (`unsettled`) is empty and is not."""
     e = {"pmid": pmid, "gene": "COL4A1", "year": "2020", "paper_type": "case_report",
          "variant_key": "NM_001845.6:c.1420G>A", "protein_key": "NP_001836.3:p.Gly474Arg", "key_level": "coding",
          "grch38": "13:110192875:G/A", "variant_type": "missense_glycine", "n_probands": n, "n_families": fam,
-         "n_tested": 0, "inh_de_novo_confirmed": 0, "inh_de_novo_assumed": 0, "inh_inherited": 0, "inh_unknown": 0,
-         "same_family_as_prior_report": False, "functional_evidence": "", "phenotype_systems": "cerebrovascular",
+         **dict.fromkeys(("n_tested", "n_carriers", "n_carriers_unaffected", *ROUTES)),
+         "reported_family_before": "", "reported_function": "", "unsettled": "", "phenotype_systems": "cerebrovascular",
          "normalization_flags": ""}
     e.update(kw)
-    absent = not_stated(e)
-    return {**e, **dict.fromkeys(absent), "not_stated": ", ".join(absent)}
+    e["not_stated"] = ", ".join(c for c in COUNTS if e[c] is None and c not in unsettled)
+    return {**e, **dict.fromkeys(unsettled)}
 
 
 def test_counts_are_a_range_from_full_overlap_to_independence():
@@ -25,13 +26,13 @@ def test_counts_are_a_range_from_full_overlap_to_independence():
 
 
 def test_a_family_the_paper_says_was_reported_before_does_not_raise_the_maximum():
-    [v] = roll_up([_e("1", 2), _e("2", 1, same_family_as_prior_report=True)])
+    [v] = roll_up([_e("1", 2), _e("2", 1, reported_family_before="yes")])
     assert (v["probands_min"], v["probands_max"]) == (2, 2)
     assert v["records_prior_report"] == 1
 
 
 def test_the_maximum_is_never_below_the_minimum():
-    [v] = roll_up([_e("1", 1), _e("2", 5, same_family_as_prior_report=True)])
+    [v] = roll_up([_e("1", 1), _e("2", 5, reported_family_before="yes")])
     assert (v["probands_min"], v["probands_max"]) == (5, 5)
 
 
@@ -41,7 +42,7 @@ def test_two_records_in_one_paper_add_up_within_it():
 
 
 def test_reviews_are_pointers_and_count_nothing():
-    [v] = roll_up([_e("1", 2), _e("9", 7, paper_type="review", inh_de_novo_confirmed=1)])
+    [v] = roll_up([_e("1", 2), _e("9", 7, paper_type="review", n_probands_de_novo_confirmed=1)])
     assert (v["probands_min"], v["probands_max"]) == (2, 2)
     assert v["pointer_pmids"] == ["9"] and v["n_papers"] == 2 and v["n_primary_papers"] == 1
     assert v["papers_de_novo_confirmed"] == 0
@@ -54,32 +55,29 @@ def test_population_screens_are_counted_apart_from_patients():
 
 
 def test_a_count_unsettled_in_every_paper_is_empty_never_zero():
-    [v] = roll_up([_e("1", 2, None), _e("2", 1, None)])
+    [v] = roll_up([_e("1", 2, unsettled=["n_families"]), _e("2", 1, unsettled=["n_families"])])
     assert (v["families_min"], v["families_max"]) == (None, None)
     assert v["n_papers_unsettled_families"] == 2 and v["n_papers_unsettled"] == 0
     assert (v["probands_min"], v["probands_max"]) == (2, 3)
 
 
 def test_a_family_count_left_out_is_counted_as_left_out():
-    [v] = roll_up([_e("1", 2, 1), _e("2", 1, None)])
+    [v] = roll_up([_e("1", 2, 1), _e("2", 1, unsettled=["n_families"])])
     assert (v["families_min"], v["families_max"]) == (1, 1) and v["n_papers_unsettled_families"] == 1
 
 
-def test_zero_families_beside_a_proband_means_not_stated():
-    [v] = roll_up([_e("1", 3, 0, paper_type="cohort"), _e("2", 1, 1)])
+def test_a_family_count_the_paper_does_not_state_is_left_out_and_a_stated_zero_is_not():
+    [v] = roll_up([_e("1", 3, None, paper_type="cohort"), _e("2", 1, 1)])
     assert (v["families_min"], v["families_max"]) == (1, 1)
     assert v["n_papers_not_stated_families"] == 1 and v["n_papers_unsettled_families"] == 0
-    [v] = roll_up([_e("1", 3, 0, paper_type="cohort")])
+    [v] = roll_up([_e("1", 3, None, paper_type="cohort")])
     assert (v["families_min"], v["families_max"]) == (None, None)
-    [v] = roll_up([_e("1", None, 0)])
-    assert (v["families_min"], v["families_max"]) == (None, None), "0 beside an unsettled proband count says nothing"
-    assert v["n_papers_unsettled"] == 1 and v["n_papers_not_stated_families"] == 1
-    [v] = roll_up([_e("1", 0, 0)])
-    assert (v["families_min"], v["families_max"]) == (0, 0), "no probands, no families: a true 0"
+    [v] = roll_up([_e("1", 3, 0)])
+    assert (v["families_min"], v["families_max"]) == (0, 0), "a 0 is what the paper says"
 
 
 def test_a_complete_variant_whose_papers_do_not_state_families_stays_complete():
-    [v] = roll_up([_e("1", 3, 0, paper_type="cohort", completeness="complete"), _e("2", 1, 1, completeness="complete")])
+    [v] = roll_up([_e("1", 3, None, paper_type="cohort", completeness="complete"), _e("2", 1, 1, completeness="complete")])
     assert v["completeness"] == "complete", "the pill is the review's; the paper not stating a count is not a review gap"
     assert v["n_papers_not_stated_families"] == 1 and v["n_papers_unsettled_families"] == 0
 
@@ -96,25 +94,25 @@ def test_an_unstated_n_tested_is_a_clinical_paper_not_a_possible_screen():
 
 
 def test_a_screen_whose_carriers_are_unsettled_is_not_summed_as_zero():
-    [v] = roll_up([_e("1", 1), _e("2", None, None, n_tested=SCREEN_MIN * 400)])
+    [v] = roll_up([_e("1", 1), _e("2", n_tested=SCREEN_MIN * 400, unsettled=["n_probands", "n_families"])])
     assert v["screened_carriers"] is None and v["n_screens_uncounted"] == 1
     assert v["n_papers_unsettled"] == 0, "a screen is not a clinical paper the proband range left out"
-    [v] = roll_up([_e("1", 1), _e("2", None, None, n_tested=SCREEN_MIN * 400), _e("3", 5, n_tested=SCREEN_MIN * 2)])
+    [v] = roll_up([_e("1", 1), _e("2", n_tested=SCREEN_MIN * 400, unsettled=["n_probands", "n_families"]), _e("3", 5, n_tested=SCREEN_MIN * 2)])
     assert v["screened_carriers"] == 5 and v["n_screens_uncounted"] == 1
     [v] = roll_up([_e("1", 1)])
     assert v["screened_carriers"] == 0 and v["n_screens_uncounted"] == 0
 
 
 def test_an_unsettled_n_tested_keeps_a_possible_screen_out_of_the_clinical_range():
-    [v] = roll_up([_e("1", 1), _e("2", 40, paper_type="cohort", n_tested=None)])
+    [v] = roll_up([_e("1", 1), _e("2", 40, paper_type="cohort", unsettled=["n_tested"])])
     assert (v["probands_min"], v["probands_max"]) == (1, 1), "40 carriers that may be a biobank's are not probands"
     assert v["n_papers_unsettled"] == 1 and v["n_papers_unsettled_families"] == 1
-    [v] = roll_up([_e("1", 1), _e("2", 1, paper_type="case_report", n_tested=None)])
+    [v] = roll_up([_e("1", 1), _e("2", 1, paper_type="case_report", unsettled=["n_tested"])])
     assert (v["probands_min"], v["probands_max"]) == (1, 2), "a case report is never a screen"
 
 
 def test_a_variant_no_clinical_paper_counted_has_empty_ranges_never_zero():
-    [v] = roll_up([_e("1", 1, 1, paper_type="functional", n_tested=None)])
+    [v] = roll_up([_e("1", 1, 1, paper_type="functional", unsettled=["n_tested"])])
     assert (v["probands_min"], v["probands_max"], v["families_min"]) == (None, None, None), "a possible screen only"
     assert v["n_papers_unsettled"] == 1
     [v] = roll_up([_e("1", 174, n_tested=SCREEN_MIN * 400)])
@@ -125,8 +123,8 @@ def test_a_variant_no_clinical_paper_counted_has_empty_ranges_never_zero():
 
 
 def test_inheritance_counts_papers_not_probands():
-    [v] = roll_up([_e("1", 3, inh_de_novo_confirmed=3), _e("2", 1, inh_de_novo_assumed=1),
-                   _e("3", 2, inh_inherited=2)])
+    [v] = roll_up([_e("1", 3, n_probands_de_novo_confirmed=3), _e("2", 1, n_probands_de_novo_assumed=1),
+                   _e("3", 2, n_probands_inherited=2)])
     assert (v["papers_de_novo_confirmed"], v["papers_de_novo_assumed"], v["papers_inherited"]) == (1, 1, 1)
 
 
@@ -165,8 +163,7 @@ def test_positions_fall_inside_the_drawn_proteins():
 
 
 def test_an_unsettled_inheritance_is_not_counted_as_no_case():
-    [v] = roll_up([_e("1", 1, inh_inherited=1), _e("2", 1, inh_de_novo_confirmed=None, inh_de_novo_assumed=None,
-                                                       inh_inherited=None, inh_unknown=None)])
+    [v] = roll_up([_e("1", 1, n_probands_inherited=1), _e("2", 1, unsettled=ROUTES)])
     assert v["papers_inherited"] == 1 and v["n_papers_unsettled_inheritance"] == 1
 
 
@@ -189,6 +186,8 @@ _FIXED = {"n_records", "n_papers", "n_primary_papers", "records_prior_report", "
 
 
 def _emptied(e: dict, cols: tuple[str, ...], why: str) -> dict:
+    if not set(cols) <= set(COUNTS):
+        return {**e, **dict.fromkeys(cols, "")}  # origin and zygosity: text, which no aggregate counts
     out = {**e, **dict.fromkeys(cols)}
     if why == "not_stated":
         out["not_stated"] = ", ".join(cols)
@@ -200,8 +199,8 @@ def test_no_aggregate_reads_an_empty_count_as_zero():
     value, or says what it left out, or is itself empty. None may quietly move as if the count were 0."""
     from col4a1a2.extract.rows import UNSETTLED_COLUMNS
 
-    full = dict(n_tested=5, n_total_carriers=3, inh_de_novo_confirmed=1, inh_de_novo_assumed=1, inh_inherited=1,
-                inh_unknown=0, functional_evidence="yes")
+    full = dict(n_tested=5, n_carriers=3, n_probands_de_novo_confirmed=1, n_probands_de_novo_assumed=1, n_probands_inherited=1,
+                n_carriers_unaffected=1, reported_function="yes")
     screen = dict(full, n_tested=SCREEN_MIN * 10, paper_type="cohort")
     cases = [(cols, "unsettled") for cols in UNSETTLED_COLUMNS.values()]
     cases += [(("n_families",), "not_stated"), (("n_tested",), "not_stated")]
@@ -223,3 +222,10 @@ def test_no_aggregate_reads_an_empty_count_as_zero():
                     continue
                 assert any(after[c] > base[c] for c in counters), \
                     f"{k} moved {base[k]} -> {after[k]} when {cols} was {why}, and nothing says what it left out"
+
+
+def test_a_record_whose_variant_or_carrier_is_in_doubt_is_in_no_group():
+    for f in ("variant_as_written", "gene", "evidence_quotes"):
+        assert roll_up([{**_e("1"), "unsettled": f"n_probands, {f}"}]) == [], f
+    [v] = roll_up([{**_e("1"), "unsettled": "n_probands"}])
+    assert v["n_records"] == 1

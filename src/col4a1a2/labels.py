@@ -46,8 +46,7 @@ from col4a1a2 import jsonl, schemas
 from col4a1a2.config import Settings
 from col4a1a2.digest import sha256_json, sha256_text
 from col4a1a2.extract import rows as rows_mod
-from col4a1a2.extract.challenge import record_key
-from col4a1a2.extract.schema import PHENOTYPE_SYSTEMS
+from col4a1a2.extract.schema import PHENOTYPE_SYSTEMS, is_v1
 from col4a1a2.extract.verify import locate, locate_all, normalise
 from col4a1a2.normalize import (
     designation_keys,
@@ -66,12 +65,17 @@ MISSED = "missed_labels.jsonl"
 PAPERS = "paper_labels.jsonl"
 PAGE = "labels-page.json"
 
-# What the person checks, and so what `fields_digest` covers.
-# `record_key` hashes `challenge.KEY_FIELDS`, which leaves out phenotype_systems.
+# What the person checks, in the words the page and the labels files use. They keep these names: the logs are
+# append-only, and a label is read against a record through `AS_NAMED`.
 IDENTITY = ("gene", "as_written", "hgvs_c", "hgvs_p")
 COUNTS = ("n_probands", "n_families", "inh_de_novo_confirmed", "inh_inherited")
 FIELDS = (*COUNTS, "phenotype_systems", "same_family_as_prior_report")  # asked only of an `ok` record
 JUDGED = (*IDENTITY, *FIELDS)
+# Each question's field in the extraction schema.
+AS_NAMED = {"gene": "gene", "as_written": "variant_as_written", "hgvs_c": "variant_hgvs_c", "hgvs_p": "variant_hgvs_p",
+            "n_probands": "n_probands", "n_families": "n_families",
+            "inh_de_novo_confirmed": "n_probands_de_novo_confirmed", "inh_inherited": "n_probands_inherited",
+            "phenotype_systems": "phenotype_systems", "same_family_as_prior_report": "reported_family_before"}
 # Questions no longer put to the person, nor scored. `phenotype_systems`, since
 # 2026-12-05: the quotes are chosen to support the variant and the counts, so
 # the symptoms are mostly not on the page, and the vocabulary is specialist.
@@ -101,25 +105,73 @@ class LabelsError(RuntimeError):
 class Record:
     key: str
     pmid: str
-    variant: dict
+    raw: dict        # as stored, which the key and the digest are computed from
+    variant: dict    # in the schema's current shape
     extraction: dict
 
     @property
     def digest(self) -> str:
-        return fields_digest(self.variant)
+        return fields_digest(self.raw)
 
 
-def fields_digest(variant: dict) -> str:
-    return sha256_json({k: variant.get(k) for k in JUDGED})
+def fields_digest(raw: dict) -> str:
+    """The judged fields of a record as stored, `phenotype_systems` included, which `record_key` leaves out."""
+    return sha256_json({k: raw.get(k if is_v1(raw) else AS_NAMED[k]) for k in JUDGED})
+
+
+def _records_of(x: dict) -> dict[str, Record]:
+    return {r.key: Record(key=r.key, pmid=x["pmid"], raw=r.raw, variant=r.variant, extraction=x)
+            for r in rows_mod.records(x)}
 
 
 def current_records(st: Settings) -> dict[str, Record]:
     """Every current record by key, by the shared rule for what is current."""
     out: dict[str, Record] = {}
     for x in rows_mod.latest_extractions(st.extractions, st.extract_model):
-        for i, v in enumerate(x["extraction"].get("variants") or []):
-            key = record_key(x["pmid"], i, v)
-            out[key] = Record(key=key, pmid=x["pmid"], variant=v, extraction=x)
+        out.update(_records_of(x))
+    return out
+
+
+def _asked(variant: dict) -> dict:
+    """What a person was asked of a record, as it answers: 0 and "does not say" are one answer here, since prompt
+    v1 could not tell them apart."""
+    return {**{k: variant.get(AS_NAMED[k]) or 0 for k in COUNTS},
+            "same_family_as_prior_report": variant.get("reported_family_before") == "yes"}
+
+
+def successors(st: Settings, records: dict[str, Record] | None = None) -> dict[str, str]:
+    """Each superseded record that a current one restates, as old key to new.
+
+    A key hashes the quotes and the notes, so re-extracting a paper re-keys every record in it, and a person's
+    verdict was on neither. A record is restated when the paper's text is the same, exactly one current record of the
+    paper is the same variant of the same gene (`normalize.record_keys`), it is the only old one of that extraction
+    that is, and every field a person is asked about has the same answer. Anything less, and the verdict is on a
+    record that no longer exists.
+    """
+    records = current_records(st) if records is None else records
+    answers = load_answers(st.normalized)
+    now: dict[str, list[Record]] = {}
+    for r in records.values():
+        now.setdefault(r.pmid, []).append(r)
+
+    def keyed(rs: list[Record]) -> list[tuple[Record, set[str]]]:
+        build = paper_build([r.variant for r in rs], answers)
+        return [(r, record_keys(r.variant, answers, build)) for r in rs]
+
+    new = {pmid: keyed(rs) for pmid, rs in now.items()}
+    out: dict[str, str] = {}
+    for x in sorted(jsonl.read(st.extractions), key=lambda x: x.get("written_at", "")):
+        if x.get("error") or x.get("requested_model") != st.extract_model or x["pmid"] not in new:
+            continue
+        old = keyed([r for r in _records_of(x).values()])
+        for r, ks in old:
+            if r.key in records:
+                continue
+            hits = [n for n, nks in new[x["pmid"]] if n.variant["gene"] == r.variant["gene"] and ks & nks]
+            if (len(hits) == 1 and hits[0].extraction["text_sha256"] == x["text_sha256"]
+                    and sum(bool(ks & oks) and o.variant["gene"] == r.variant["gene"] for o, oks in old) == 1
+                    and _asked(hits[0].variant) == _asked(r.variant)):
+                out[r.key] = hits[0].key
     return out
 
 
@@ -144,16 +196,21 @@ def _paper_key(r: dict) -> tuple[str, str]:
 
 
 def current_verdicts(st: Settings, records: dict[str, Record] | None = None) -> dict[str, dict]:
-    """The person's verdict on each record as it now stands: same key, text,
-    prompt and judged fields. A verdict on a superseded record counts for nothing."""
+    """The person's verdict on each record as it now stands, by its current key: one given on this very record (same
+    key, text, prompt and judged fields), else one given on a record it restates (`successors`). A verdict on
+    anything else counts for nothing."""
     records = current_records(st) if records is None else records
-    out = {}
-    for (key, sha, pv), g in record_labels(st).items():
+    given = record_labels(st)
+    moved = successors(st, records) if any(k not in records for k, _, _ in given) else {}
+    out, carried = {}, {}
+    for (key, sha, pv), g in given.items():
         r = records.get(key)
         if r and r.extraction["text_sha256"] == sha and r.extraction["prompt_version"] == pv \
                 and r.digest == g["fields_digest"]:
             out[key] = g
-    return out
+        elif (n := records.get(moved.get(key, ""))) and n.extraction["text_sha256"] == sha:
+            carried[n.key] = g
+    return {**carried, **out}
 
 
 def checked_keys(st: Settings, records: dict[str, Record] | None = None) -> set[str]:
@@ -208,7 +265,7 @@ def sample(st: Settings, *, seed: int) -> dict:
     records = current_records(st)
 
     extractions = sorted(rows_mod.latest_extractions(st.extractions, st.extract_model), key=lambda x: x["pmid"])
-    n = {x["pmid"]: len(x["extraction"].get("variants") or []) for x in extractions}
+    n = {x["pmid"]: len(rows_mod.records(x)) for x in extractions}
     largest = max(n, key=lambda p: (n[p], p)) if n else None
     with_records = sorted(p for p, k in n.items() if k and p != largest)
     without = sorted(p for p, k in n.items() if not k)
@@ -275,7 +332,7 @@ def candidates(text: str, regions: list[TextRegion], variants: list[dict], repor
     in the text. Distinct, in order of first appearance. Offered, never counted."""
     # Every mention of every record, so a later mention of a recorded variant
     # is not taken for a variant nobody recorded.
-    names = sorted({v.get(f) for v in variants for f in IDENTITY[1:] if v.get(f)})
+    names = sorted({v[AS_NAMED[f]] for v in variants for f in IDENTITY[1:] if v.get(AS_NAMED[f])})
     covered = [(a, b) for name in names for a, b, _ in locate_all(name, text, regions)]
     found: list[tuple[int, str]] = []
     end_of_last = -1
@@ -391,7 +448,8 @@ def page(st: Settings) -> tuple[dict, Exported]:
     out = Exported(path=Path())
 
     page_records = []
-    queue = [("published", k) for k in s["published"]] + [("unpublished", k) for k in s["unpublished"]]
+    moved = successors(st, records)
+    queue = [(name, moved.get(k, k)) for name in ("published", "unpublished") for k in s[name]]
     recall = set(s["recall_pmids"])
     for position, (stratum, key) in enumerate(queue):
         r, e = records.get(key), evidence.get(key)
@@ -415,8 +473,7 @@ def page(st: Settings) -> tuple[dict, Exported]:
         page_records.append({
             "record_key": key, "queue": stratum, "position": position, "pmid": r.pmid,
             "citation": e.get("citation") or "", "pmc_url": pmc, "pubmed_url": pubmed,
-            "gene": r.variant.get("gene") or "", "as_written": r.variant.get("as_written") or "",
-            "hgvs_c": r.variant.get("hgvs_c") or "", "hgvs_p": r.variant.get("hgvs_p") or "",
+            **{k: r.variant.get(AS_NAMED[k]) or "" for k in IDENTITY},
             "figure_sourced": bool(e.get("figure_sourced")), "abstract_only": bool(e.get("abstract_only")),
             "quotes": quotes,
         })
@@ -576,8 +633,9 @@ def import_labels(st: Settings, path: Path) -> Imported:
         first = e.errors()[0]
         raise LabelsError(f"{path}: not a labels file ({'.'.join(map(str, first['loc']))}: {first['msg']})") from None
     s = load_sample(st)
-    queued = set(s["published"]) | set(s["unpublished"])
     records = current_records(st)
+    moved = successors(st, records)
+    queued = {moved.get(k, k) for name in ("published", "unpublished") for k in s[name]}
     now = dt.datetime.now(dt.UTC).isoformat()
     errors: list[str] = []
     out = Imported()
@@ -637,10 +695,10 @@ def import_labels(st: Settings, path: Path) -> Imported:
             continue
         p = _paper(st, x, cache)
         reported = reported_misses(x, challenges)
-        offered = candidates(p["text"], _regions(p), x["extraction"].get("variants") or [], reported)
-        variants = x["extraction"].get("variants") or []
+        variants = rows_mod.variants(x)
+        offered = candidates(p["text"], _regions(p), variants, reported)
         build = paper_build(variants, answers)
-        keys = {record_key(g.pmid, i, v): record_keys(v, answers, build) for i, v in enumerate(variants)}
+        keys = {r.key: record_keys(r.variant, answers, build) for r in rows_mod.records(x)}
         genes = {v["gene"] for v in variants if v.get("gene")}
         rows = _miss_rows(g, x, p, offered, reported, keys, genes, now, errors)
         if rows:
@@ -689,20 +747,17 @@ def _abstained(g: dict) -> list[str]:
 
 
 def published(record: Record, challenges: dict) -> dict:
-    """The record's fields as the release publishes them: each count the checked review left unsettled, and each
-    0 meaning the paper did not state the count, emptied (`rows.withhold`), as `release build` does."""
-    key, v = record.key, record.variant
-    verdict, flags = rows_mod.record_review(key, v, record.extraction.get("grounding") or {},
-                                            rows_mod.challenge_for(record.extraction, challenges))
-    fields = rows_mod.fields_at_issue(key, rows_mod.challenge_for(record.extraction, challenges))
-    out = dict(v)
-    rows_mod.withhold(out, rows_mod.unsettled(verdict, flags, fields))
+    """The record's fields as the release publishes them, each count the checked review left unsettled emptied
+    (`rows.withhold`), as `release build` does."""
+    challenge = rows_mod.challenge_for(record.extraction, challenges)
+    out = dict(record.variant)
+    rows_mod.withhold(out, rows_mod.fields_unsettled(record.key, challenge, record.variant))
     return out
 
 
 def withheld(variant: dict) -> list[str]:
     """The compared counts the release publishes empty in `variant` (`published`): it claims nothing there."""
-    return [k for k in COUNTS if variant.get(k) is None]
+    return [k for k in COUNTS if variant.get(AS_NAMED[k]) is None]
 
 
 def compare(variant: dict, g: dict) -> dict[str, bool]:
@@ -711,8 +766,8 @@ def compare(variant: dict, g: dict) -> dict[str, bool]:
     A question the person abstained on is left out: there is nothing to compare. So is a count the release
     publishes empty (`withheld`): an empty field claims nothing, so it can be neither right nor wrong."""
     out = {"variant": g["variant_ok"]}
-    out.update({k: variant.get(k) == g[k] for k in COUNTS if k not in withheld(variant)})
-    out["same_family_as_prior_report"] = bool(variant.get("same_family_as_prior_report")) \
+    out.update({k: variant[AS_NAMED[k]] == g[k] for k in COUNTS if k not in withheld(variant)})
+    out["same_family_as_prior_report"] = (variant.get("reported_family_before") == "yes") \
         == g["same_family_as_prior_report"]
     return {k: v for k, v in out.items() if k not in set(g.get("abstained") or ())}
 
@@ -723,7 +778,7 @@ def _supplement_only(r: Record, text: str, regions: list) -> bool:
     where the quotes are: a record's quotes may include a general sentence from
     the abstract that names no variant."""
     kinds = set()
-    for f in ("as_written", "hgvs_c", "hgvs_p"):
+    for f in ("variant_as_written", "variant_hgvs_c", "variant_hgvs_p"):
         if name := (r.variant.get(f) or "").strip():
             kinds |= {h[2].kind if h[2] else None for h in locate_all(name, text, regions)}
     return bool(kinds) and kinds <= {"supplement"}
@@ -740,10 +795,11 @@ def record_strata(st: Settings) -> tuple[dict[str, dict], list[tuple[str, str]]]
     records = current_records(st)
     by_key = current_verdicts(st, records)
     challenges = _challenge(st)
+    moved = successors(st, records)
     strata = {}
     disagreements = []
     for name in ("published", "unpublished"):
-        keys = [k for k in s[name] if k in by_key]
+        keys = [k for k in (moved.get(k, k) for k in s[name]) if k in by_key]
         judged = [k for k in keys if by_key[k]["judgment"] != "unresolvable"]
         ok = [k for k in judged if by_key[k]["judgment"] == "ok"]
         # A record with any abstained answer cannot be called all right or all
@@ -807,6 +863,7 @@ def score(st: Settings) -> dict:
     reader_found = reader_of = supplement_only = 0
     done, waiting, changed, listed = [], [], [], []
     by_scope: dict[str, int] = {}
+    moved = successors(st, records)
     cache: dict = {}
     for pmid in s["recall_pmids"]:
         sha = s["eligible"][pmid]
@@ -827,9 +884,9 @@ def score(st: Settings) -> dict:
         regions = _regions(text)
         scope = "full_text" if FULL_TEXT & {r.kind for r in regions} else "abstract"
         by_scope[scope] = by_scope.get(scope, 0) + 1
-        got = set(row["found_records"]) & {r.key for r in mine}
+        got = {moved.get(k, k) for k in row["found_records"]} & {r.key for r in mine}
         # Two records of one variant (two families, say) are one variant found.
-        build = paper_build(by_pmid[pmid]["extraction"].get("variants") or [], answers)
+        build = paper_build(rows_mod.variants(by_pmid[pmid]), answers)
         found += len(same_variant_groups([record_keys(r.variant, answers, build) for r in mine if r.key in got]))
         for r in mine:
             if r.key not in got and _supplement_only(r, text["text"], regions):

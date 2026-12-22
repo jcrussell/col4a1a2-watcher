@@ -27,8 +27,8 @@ TEXT = ("The proband carried c.1537G>A. "
 
 def _variant(as_written="c.1537G>A", **kw):
     # Through the schema, so a fixture cannot drift from the record it stands for.
-    return make_variant(**{"as_written": as_written, "hgvs_c": as_written, "hgvs_p": "",
-                           "variant_type": "other", "inh_inherited": 1, "inh_unknown": 0,
+    return make_variant(**{"variant_as_written": as_written, "variant_hgvs_c": as_written, "variant_hgvs_p": "",
+                           "variant_type": "other", "n_probands_inherited": 1,
                            "evidence_quotes": ["The proband carried c.1537G>A."], **kw})
 
 
@@ -50,8 +50,23 @@ def test_record_key_is_pinned_and_independent_of_the_review_payload(monkeypatch)
          "variant_type": "missense_glycine", "n_probands": 1, "n_families": 1, "confidence": "high",
          "evidence_quotes": ["q"]}
     assert record_key("123", 0, v) == "123:0:373fbda4"
+    now = _variant()
+    pinned = record_key("123", 0, now)
     monkeypatch.setattr(challenge, "SLIM_FIELDS", ("gene",))
-    assert record_key("123", 0, v) == "123:0:373fbda4"
+    assert record_key("123", 0, v) == "123:0:373fbda4" and record_key("123", 0, now) == pinned
+
+
+def test_a_v1_record_keeps_the_key_it_was_stored_under():
+    """Its reviews and labels are joined on it, so it is hashed as stored and never after `schema.upgrade`."""
+    from conftest import make_v1_variant
+
+    from col4a1a2.extract.rows import records
+    from col4a1a2.extract.schema import upgrade
+
+    raw = make_v1_variant(n_families=0)
+    [r] = records({"pmid": "1", "extraction": {"variants": [raw]}})
+    assert r.key == record_key("1", 0, raw) != record_key("1", 0, upgrade(raw))
+    assert r.raw is raw and r.variant["variant_as_written"] == raw["as_written"] and r.variant["n_families"] is None
 
 
 def test_record_keys_of_stored_labels_still_resolve():
@@ -83,7 +98,7 @@ def test_slim_records_attach_provenance_rather_than_asking_for_it():
     assert "provenance_note" not in recs[0]
     assert "figure" in recs[1]["provenance_note"]
     # The free-text phenotype prose is deliberately absent; it halves the payload.
-    assert "phenotype_details" not in recs[0] and "functional_evidence" not in recs[0]
+    assert "phenotype_details" not in recs[0] and "reported_function" not in recs[0]
 
 
 def test_effort_scales_with_record_count():
@@ -101,13 +116,13 @@ def test_a_grounded_refutation_is_kept_and_an_ungrounded_one_is_fabrication():
     recs = slim_records("1", [_variant()], [])
     key = recs[0]["record_key"]
     good = _ch(verdicts=[RecordVerdict(record_key=key, verdict=Verdict.disputed,
-                                       problem="only one family", refuting_quote="Only one family was studied.")])
+                                       fields_contradicted=["n_probands"], explanation="only one family", refuting_quote="Only one family was studied.")])
     rep = check(good, recs, TEXT)
     assert rep.disputed == [key] and rep.fabricated == []
     assert rep.fabrication_rate == 0.0
 
     bad = _ch(verdicts=[RecordVerdict(record_key=key, verdict=Verdict.disputed,
-                                      problem="invented", refuting_quote="Twelve families were studied.")])
+                                      fields_contradicted=["n_probands"], explanation="invented", refuting_quote="Twelve families were studied.")])
     rep = check(bad, recs, TEXT)
     assert rep.disputed == [] and len(rep.fabricated) == 1
     assert rep.fabrication_rate == 1.0
@@ -117,24 +132,24 @@ def test_an_incomplete_verdict_list_is_detected():
     """A reviewer handed 38 records can return five and still satisfy the
     schema, which would store a partial audit as a complete one."""
     recs = slim_records("1", [_variant(), _variant("c.9A>T")], [])
-    one = _ch(verdicts=[RecordVerdict(record_key=recs[0]["record_key"], verdict=Verdict.upheld)])
+    one = _ch(verdicts=[RecordVerdict(record_key=recs[0]["record_key"], verdict=Verdict.upheld, explanation="e")])
     assert check(one, recs, TEXT).incomplete is True
-    both = _ch(verdicts=[RecordVerdict(record_key=r["record_key"], verdict=Verdict.upheld) for r in recs])
+    both = _ch(verdicts=[RecordVerdict(record_key=r["record_key"], verdict=Verdict.upheld, explanation="e") for r in recs])
     assert check(both, recs, TEXT).incomplete is False
 
 
 def test_duplicate_verdicts_for_one_record_are_incomplete():
     recs = slim_records("1", [_variant(), _variant("c.9A>T")], [])
     k = recs[0]["record_key"]
-    twice = _ch(verdicts=[RecordVerdict(record_key=k, verdict=Verdict.upheld),
-                          RecordVerdict(record_key=k, verdict=Verdict.upheld)])
+    twice = _ch(verdicts=[RecordVerdict(record_key=k, verdict=Verdict.upheld, explanation="e"),
+                          RecordVerdict(record_key=k, verdict=Verdict.upheld, explanation="e")])
     assert check(twice, recs, TEXT).incomplete is True
 
 
 def test_missed_variants_are_split_into_grounded_and_invented():
     """Grounding this is what makes extraction recall computable at all."""
     recs = slim_records("1", [_variant()], [])
-    ch = _ch(verdicts=[RecordVerdict(record_key=recs[0]["record_key"], verdict=Verdict.upheld)],
+    ch = _ch(verdicts=[RecordVerdict(record_key=recs[0]["record_key"], verdict=Verdict.upheld, explanation="e")],
              missed=["c.4493C>T", "c.9999G>A"])
     rep = check(ch, recs, TEXT)
     assert rep.missed_grounded == ["c.4493C>T"]
@@ -143,8 +158,8 @@ def test_missed_variants_are_split_into_grounded_and_invented():
 
 def test_verdicts_for_unknown_keys_are_ignored():
     recs = slim_records("1", [_variant()], [])
-    ch = _ch(verdicts=[RecordVerdict(record_key=recs[0]["record_key"], verdict=Verdict.upheld),
-                       RecordVerdict(record_key="bogus", verdict=Verdict.disputed,
+    ch = _ch(verdicts=[RecordVerdict(record_key=recs[0]["record_key"], verdict=Verdict.upheld, explanation="e"),
+                       RecordVerdict(record_key="bogus", verdict=Verdict.disputed, explanation="e",
                                      refuting_quote="Only one family was studied.")])
     rep = check(ch, recs, TEXT)
     assert rep.upheld == [recs[0]["record_key"]] and rep.disputed == []
@@ -155,7 +170,7 @@ def test_cache_keys_on_both_text_and_records(tmp_path):
     the paper text, so a verdict made against pre-supplement text must not be
     served for post-supplement text."""
     recs = slim_records("1", [_variant()], [])
-    ch = _ch(verdicts=[RecordVerdict(record_key=recs[0]["record_key"], verdict=Verdict.upheld)])
+    ch = _ch(verdicts=[RecordVerdict(record_key=recs[0]["record_key"], verdict=Verdict.upheld, explanation="e")])
     rep = check(ch, recs, TEXT)
     c = ChallengeCache(tmp_path / "c.jsonl")
     d = records_digest(recs)
@@ -207,7 +222,7 @@ def test_challenge_rejects_a_missing_parsed_output(fake_anthropic, fake_response
 
 def test_challenge_sends_the_records_and_the_fallback_beta(fake_anthropic):
     recs = slim_records("1", [_variant()], [])
-    ch = _ch(verdicts=[RecordVerdict(record_key=recs[0]["record_key"], verdict=Verdict.upheld)])
+    ch = _ch(verdicts=[RecordVerdict(record_key=recs[0]["record_key"], verdict=Verdict.upheld, explanation="e")])
     client = fake_anthropic(default_output=ch)
     out, reply = challenge_paper(client, pmid="1", source_text=TEXT, records=recs, model="m")
     usage, prov = reply.usage_row(), reply.provenance()

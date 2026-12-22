@@ -307,9 +307,7 @@ def test_the_ledger_reads_needs_review_as_grounding_decides_it():
 
     for ungrounded in ([], [("c.1G>A", "q")]):
         for figure in ([], ["c.1G>A"]):
-            for low in ([], ["c.1G>A"]):
-                rep = GroundingReport(pmid="1", ungrounded=ungrounded, figure_sourced=figure,
-                                      low_confidence_variants=low)
-                state = {"n_ungrounded": len(rep.ungrounded), "n_figure_sourced": len(rep.figure_sourced),
-                         "needs_review": rep.needs_review}
-                assert needs_review(state) == rep.needs_review
+            rep = GroundingReport(pmid="1", ungrounded=ungrounded, figure_sourced=figure)
+            state = {"n_ungrounded": len(rep.ungrounded), "n_figure_sourced": len(rep.figure_sourced),
+                     "needs_review": rep.needs_review}
+            assert needs_review(state) == rep.needs_review

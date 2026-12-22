@@ -243,8 +243,7 @@ def make_triage_row(pmid: str = "1", **over) -> dict:
 def make_paper_extraction(pmid: str = "1", **over):
     from col4a1a2.extract.schema import PaperExtraction, PaperType
 
-    return PaperExtraction(**{"pmid": pmid, "paper_type": PaperType.case_report,
-                              "input_was_abstract_only": False, "has_variant_level_data": False, **over})
+    return PaperExtraction(**{"pmid": pmid, "paper_type": PaperType.case_report, **over})
 
 
 #
@@ -252,29 +251,41 @@ def make_paper_extraction(pmid: str = "1", **over):
 # fixture cannot drift from the schema it is meant to represent.
 
 def make_variant(**over) -> dict:
-    from col4a1a2.extract.schema import Confidence, Gene, VariantEvidence
+    from col4a1a2.extract.schema import Gene, VariantEvidence
 
     v = VariantEvidence(
-        gene=Gene.COL4A1, as_written="p.Gly1Arg", hgvs_c="c.1G>A", hgvs_p="p.Gly1Arg",
-        variant_type="missense_glycine", n_probands=1, n_families=1,
-        inh_de_novo_confirmed=0, inh_de_novo_assumed=0, inh_inherited=0, inh_unknown=1,
-        same_family_as_prior_report=False,
-        evidence_quotes=["a quote"], confidence=Confidence.high,
+        gene=Gene.COL4A1, variant_as_written="p.Gly1Arg", variant_hgvs_c="c.1G>A", variant_hgvs_p="p.Gly1Arg",
+        variant_type="missense_glycine", variant_origin="germline", variant_zygosity="",
+        n_tested=None, n_families=1, n_carriers=None, n_carriers_unaffected=None, n_probands=1,
+        n_probands_de_novo_confirmed=None, n_probands_de_novo_assumed=None, n_probands_inherited=None,
+        reported_family_before="", evidence_quotes=["a quote"],
     )
-    return {**v.model_dump(mode="json"), **over}
+    out = v.model_dump(mode="json")
+    assert not (wrong := set(over) - set(out)), f"no such field: {wrong}"
+    return {**out, **over}
+
+
+def make_v1_variant(**over) -> dict:
+    """A record as prompt v1 wrote it; `schema.upgrade` is the only reader of this shape."""
+    return {"gene": "COL4A1", "as_written": "p.Gly1Arg", "hgvs_c": "c.1G>A", "hgvs_p": "p.Gly1Arg",
+            "transcript_if_stated": "", "variant_type": "missense_glycine", "n_probands": 1, "n_families": 1,
+            "n_total_carriers": None, "n_tested": 0, "inh_de_novo_confirmed": 0, "inh_de_novo_assumed": 0,
+            "inh_inherited": 0, "inh_unknown": 1, "phenotype_systems": "", "phenotype_details": "",
+            "functional_evidence": "", "reported_classification": "", "same_family_as_prior_report": False,
+            "prior_report_reason": "", "evidence_quotes": ["a quote"], "confidence": "high", "notes": "", **over}
 
 
 def make_extraction_row(pmid="1", variants=None, **over) -> dict:
     from col4a1a2.extract.prompt import PROMPT_VERSION
 
-    ex = make_paper_extraction(pmid, has_variant_level_data=True)
+    ex = make_paper_extraction(pmid)
     row = {
         "pmid": pmid, "pmcid": f"PMC{pmid}", **PROVENANCE, "snapshot": "s1", "prompt_version": PROMPT_VERSION,
         "text_sha256": "h", "schema_version": "1", "stop_reason": "end_turn",
         "usage": {"input": 1, "output": 1, "cache_read": 0, "cache_write": 0},
-        "grounding": {"total": 1, "grounded": 1, "ungrounded": [], "low_confidence": [],
+        "grounding": {"total": 1, "grounded": 1, "ungrounded": [],
                       "region_counts": {}, "quote_regions": [], "figure_sourced": [],
-                      "model_transcribed_only": [], "overconfident_transcribed": [],
+                      "model_transcribed_only": [],
                       "needs_review": False},
         "extraction": {**ex.model_dump(mode="json"),
                        "variants": list(variants if variants is not None else [])},

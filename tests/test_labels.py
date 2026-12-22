@@ -33,12 +33,14 @@ def _regions(text):
 @pytest.fixture
 def world(tmp_path):
     st = make_settings(tmp_path)
-    variants = [make_variant(as_written="c.1537G>A", hgvs_c="c.1537G>A", hgvs_p="p.Gly513Ser",
-                             n_probands=2, n_families=2, inh_de_novo_confirmed=2, inh_unknown=0,
+    variants = [make_variant(variant_as_written="c.1537G>A", variant_hgvs_c="c.1537G>A", variant_hgvs_p="p.Gly513Ser",
+                             n_probands=2, n_families=2, n_probands_de_novo_confirmed=2,
+                             n_probands_de_novo_assumed=0, n_probands_inherited=0,
                              phenotype_systems="cerebrovascular",
                              evidence_quotes=["We found two unrelated probands carrying COL4A1 c.1537G>A",
                                               "Both variants arose de novo"]),
-                make_variant(as_written="c.2000C>T", gene="COL4A2", hgvs_c="c.2000C>T", hgvs_p="",
+                make_variant(variant_as_written="c.2000C>T", gene="COL4A2", variant_hgvs_c="c.2000C>T", variant_hgvs_p="",
+                             n_probands_de_novo_confirmed=0, n_probands_de_novo_assumed=0, n_probands_inherited=0,
                              evidence_quotes=["A third patient carried c.2000C>T in COL4A2.", "not in the text"])]
     rows = [make_extraction_row("1", variants=variants, text_sha256=sha256_text(TEXT_1)),
             make_extraction_row("2", variants=[], text_sha256=sha256_text(TEXT_2))]
@@ -393,27 +395,25 @@ def test_a_record_listed_twice_is_refused(world, tmp_path):
 
 
 def test_a_count_the_release_publishes_empty_is_neither_right_nor_wrong():
-    shown = {"n_probands": 3, "n_families": None, "inh_de_novo_confirmed": 0, "inh_inherited": 0,
-             "same_family_as_prior_report": False}
+    shown = make_variant(n_probands=3, n_families=None, n_probands_de_novo_confirmed=0, n_probands_inherited=0)
     cmp = labels.compare(shown, _record("k", n_probands=3, n_families=1, inh_de_novo_confirmed=0, inh_inherited=0))
     assert "n_families" not in cmp and all(cmp.values()), "an empty field claims nothing"
     assert labels.withheld(shown) == ["n_families"]
 
 
 def test_the_score_reads_a_record_as_the_release_publishes_it():
-    v = make_variant(n_probands=3, n_families=0, inh_de_novo_confirmed=1, inh_unknown=2)
+    v = make_variant(n_probands=3, n_families=None, n_probands_de_novo_confirmed=1, n_probands_inherited=0)
     x = make_extraction_row("7", variants=[v])
     key = record_key("7", 0, v)
-    rec = labels.Record(key=key, pmid="7", variant=v, extraction=x)
+    rec = labels.Record(key=key, pmid="7", raw=v, variant=v, extraction=x)
     shown = labels.published(rec, {})
-    assert shown["n_families"] is None, "0 families beside 3 probands is not stated, published empty"
-    assert shown["inh_de_novo_confirmed"] == 1
+    assert shown["n_families"] is None and shown["n_probands_de_novo_confirmed"] == 1
     ch = make_challenge_row("7", text_sha256=x["text_sha256"], records_digest=records_digest_for(x),
                             challenge={"pmid": "7", "duplicate_record_keys": [], "missed_variants": [], "notes": "",
                                        "verdicts": [{"record_key": key, "verdict": "unverifiable",
-                                                     "fields_at_issue": ["inheritance"]}]})
+                                                     "fields_unsettled": ["inheritance"]}]})
     shown = labels.published(rec, {("7", x["text_sha256"], records_digest_for(x)): ch})
-    assert shown["inh_de_novo_confirmed"] is None and shown["inh_inherited"] is None, "unsettled: published empty"
+    assert shown["n_probands_de_novo_confirmed"] is None and shown["n_probands_inherited"] is None, "unsettled: published empty"
     assert shown["n_probands"] == 3
 
 
@@ -441,6 +441,42 @@ def test_a_found_variant_is_matched_to_its_record_in_any_spelling(world, tmp_pat
     assert row["misses"] == [] and row["found_records"] == [keys[0]]
     rc = labels.score(st)["recall"]
     assert rc["reader_found_records"] == "1 of 2" and rc["misses"] == []
+
+
+def test_a_verdict_follows_its_record_through_a_re_extraction(world, tmp_path):
+    """A key hashes the quotes and notes, so every key changes; the verdict was on neither."""
+    from conftest import make_v1_variant
+
+    st, _ = world
+    old = [make_v1_variant(as_written="c.1537G>A", hgvs_c="c.1537G>A", hgvs_p="p.Gly513Ser", n_probands=2, n_families=2,
+                           inh_de_novo_confirmed=2, inh_unknown=0),
+           make_v1_variant(as_written="c.2000C>T", gene="COL4A2", hgvs_c="c.2000C>T", hgvs_p="", n_families=0),
+           make_v1_variant(as_written="c.3000C>T", hgvs_c="c.3000C>T", hgvs_p="", n_probands=4)]
+    first = make_extraction_row("1", variants=old, text_sha256=sha256_text(TEXT_1), prompt_version="v1",
+                                written_at="2026-01-01T00:00:00+00:00")
+    now = [make_variant(variant_as_written="p.Gly513Ser", variant_hgvs_c="c.1537G>A", variant_hgvs_p="p.Gly513Ser", n_probands=2,
+                        n_families=2, n_probands_de_novo_confirmed=2, n_probands_de_novo_assumed=0, n_probands_inherited=0),
+           make_variant(variant_as_written="c.2000C>T", gene="COL4A2", variant_hgvs_c="c.2000C>T", variant_hgvs_p="", n_families=None),
+           make_variant(variant_as_written="c.3000C>T", variant_hgvs_c="c.3000C>T", variant_hgvs_p="", n_probands=5)]
+    second = make_extraction_row("1", variants=now, text_sha256=sha256_text(TEXT_1))
+    jsonl.write(st.extractions, [first, second])
+    was, new = ([record_key("1", i, v) for i, v in enumerate(vs)] for vs in (old, now))
+    assert labels.successors(st) == {was[0]: new[0], was[1]: new[1]}, "a count that changed ends the third's verdict"
+
+    given = [{**_label(k, v, first), "judgment": j} for k, v, j in
+             zip(was, old, ("ok", "not_a_carrier_record", "ok"))]
+    jsonl.write(st.labels_dir / labels.RECORDS, given)
+    got = labels.current_verdicts(st)
+    assert {k: g["judgment"] for k, g in got.items()} == {new[0]: "ok", new[1]: "not_a_carrier_record"}
+    # A text that changed is another reading: nothing carries.
+    jsonl.write(st.extractions, [first, {**second, "text_sha256": "other"}])
+    assert labels.successors(st) == {} and labels.current_verdicts(st) == {}
+
+
+def _label(key, raw, row):
+    return {"pmid": row["pmid"], "record_key": key, "text_sha256": row["text_sha256"], "prompt_version": "v1",
+            "fields_digest": labels.fields_digest(raw), "variant_ok": True, "judgment": "ok",
+            "annotated_at": "2026-12-01T10:00:00+00:00", "written_at": "2026-12-01T10:00:00+00:00"}
 
 
 def test_designation_keys_compare_spellings():

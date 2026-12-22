@@ -79,7 +79,7 @@ class FakeClient:
 
 
 def _rec(**kw):
-    v = {"gene": "COL4A1", "as_written": "", "hgvs_c": "", "hgvs_p": "", "transcript_if_stated": "",
+    v = {"gene": "COL4A1", "variant_as_written": "", "variant_hgvs_c": "", "variant_hgvs_p": "", "variant_transcript": "",
          "variant_type": "missense_glycine"}
     v.update(kw)
     return v
@@ -113,14 +113,14 @@ def test_coding_changes_lose_their_transcript(raw, want):
 def test_queries_go_to_the_reference_transcript_never_the_papers():
     """VEP serves only current versions: `.5` is a 400 and unversioned a 500."""
     for stated in ("NM_001845.5", "NM_001845", "NM_0018456.6", ""):
-        q = normalize.query_for(_rec(hgvs_c="c.1420G>A", transcript_if_stated=stated))
+        q = normalize.query_for(_rec(variant_hgvs_c="c.1420G>A", variant_transcript=stated))
         assert q["notation"] == "NM_001845.6:c.1420G>A" and q["transcript_id"] == "NM_001845.6"
-    q = normalize.query_for(_rec(gene="COL4A2", hgvs_c="c.2267G>A"))
+    q = normalize.query_for(_rec(gene="COL4A2", variant_hgvs_c="c.2267G>A"))
     assert q["notation"] == "NM_001846.4:c.2267G>A"
 
 
 def test_a_substitution_keys_on_vep_and_stores_nothing_third_party():
-    v = _rec(hgvs_c="c.1420G>A", hgvs_p="p.(Gly474Arg)", transcript_if_stated="NM_001845.6")
+    v = _rec(variant_hgvs_c="c.1420G>A", variant_hgvs_p="p.(Gly474Arg)", variant_transcript="NM_001845.6")
     answers = _answers(v)
     row = next(iter(answers.values()))
     assert "colocated" not in json.dumps(row) and "sift" not in json.dumps(row)
@@ -132,7 +132,7 @@ def test_a_substitution_keys_on_vep_and_stores_nothing_third_party():
 
 
 def test_two_spellings_of_one_insertion_share_a_key():
-    a = _rec(hgvs_c="c.4611_4612insG", hgvs_p="p.T1537fs")
+    a = _rec(variant_hgvs_c="c.4611_4612insG", variant_hgvs_p="p.T1537fs")
     out = normalize.link(a, _answers(a))
     assert out["variant_key"] == "NM_001845.6:c.4615dup"
     assert out["grch38"] == "13:110161221-110161220:-/C", "on the forward strand; COL4A1 is read from the other"
@@ -140,28 +140,28 @@ def test_two_spellings_of_one_insertion_share_a_key():
 
 
 def test_a_wrong_reference_base_is_flagged_not_keyed():
-    v = _rec(hgvs_c="c.1420C>A")
+    v = _rec(variant_hgvs_c="c.1420C>A")
     out = normalize.link(v, _answers(v))
     assert out["variant_key"] == "" and out["key_level"] == "none"
     assert out["normalization_flags"] == "reference-mismatch"
 
 
 def test_a_protein_the_coding_change_does_not_translate_to_is_flagged():
-    v = _rec(hgvs_c="c.1420G>A", hgvs_p="p.Gly475Arg")
+    v = _rec(variant_hgvs_c="c.1420G>A", variant_hgvs_p="p.Gly475Arg")
     assert normalize.link(v, _answers(v))["normalization_flags"] == "c-p-mismatch"
 
 
 def test_protein_only_input_is_keyed_at_protein_level_once_its_residue_checks():
-    good = _rec(hgvs_p="p.G474R")
+    good = _rec(variant_hgvs_p="p.G474R")
     out = normalize.link(good, _answers(good))
     assert out["key_level"] == "protein" and out["variant_key"] == "NP_001836.3:p.Gly474Arg"
-    bad = _rec(hgvs_p="p.Ala474Arg")
+    bad = _rec(variant_hgvs_p="p.Ala474Arg")
     out = normalize.link(bad, _answers(bad))
     assert out["key_level"] == "none" and out["normalization_flags"] == "reference-mismatch"
 
 
 def test_bare_coordinates_take_the_build_their_reference_base_matches():
-    v = _rec(as_written="13: 110804862: C: T", variant_type="intronic")
+    v = _rec(variant_as_written="13: 110804862: C: T", variant_type="intronic")
     client = FakeClient()
     answers = _answers(v, client=client)
     row = next(iter(answers.values()))
@@ -174,15 +174,15 @@ def test_bare_coordinates_take_the_build_their_reference_base_matches():
 
 def test_coordinates_win_over_a_protein_change_they_can_pin_down():
     """A protein change cannot say which nucleotide changed; the coordinates can."""
-    q = normalize.query_for(_rec(as_written="13: 110804862: C: T", hgvs_p="p.Gly474Arg"))
+    q = normalize.query_for(_rec(variant_as_written="13: 110804862: C: T", variant_hgvs_p="p.Gly474Arg"))
     assert q["kind"] == "genomic"
-    assert normalize.query_for(_rec(as_written="13: 110804862: C: T", hgvs_c="c.1420G>A"))["kind"] == "hgvs_c"
+    assert normalize.query_for(_rec(variant_as_written="13: 110804862: C: T", variant_hgvs_c="c.1420G>A"))["kind"] == "hgvs_c"
 
 
 def test_a_base_both_builds_share_gives_no_key():
     answers = {**ANSWERS, "sequence/region/human/13:110866346..110866346:1?GRCh38": (200, {"seq": "G"}),
                "sequence/region/human/13:110866346..110866346:1?GRCh37": (200, {"seq": "G"})}
-    v = _rec(as_written="13:110866346 G/A")
+    v = _rec(variant_as_written="13:110866346 G/A")
     out = normalize.link(v, _answers(v, client=FakeClient(answers)))
     assert out["variant_key"] == "" and out["normalization_flags"] == "build-ambiguous"
 
@@ -190,7 +190,7 @@ def test_a_base_both_builds_share_gives_no_key():
 def test_ambiguous_coordinates_fall_back_to_the_protein_change():
     answers = {**ANSWERS, "sequence/region/human/13:110866346..110866346:1?GRCh38": (200, {"seq": "G"}),
                "sequence/region/human/13:110866346..110866346:1?GRCh37": (200, {"seq": "G"})}
-    v = _rec(as_written="13:110866346 G/A", hgvs_p="p.Gly474Arg")
+    v = _rec(variant_as_written="13:110866346 G/A", variant_hgvs_p="p.Gly474Arg")
     out = normalize.link(v, _answers(v, client=FakeClient(answers)))
     assert out["key_level"] == "protein" and out["variant_key"] == "NP_001836.3:p.Gly474Arg"
     assert out["normalization_flags"] == "build-ambiguous"
@@ -199,45 +199,45 @@ def test_ambiguous_coordinates_fall_back_to_the_protein_change():
 def test_coordinates_that_translate_to_another_protein_are_flagged():
     answers = {**ANSWERS, "vep/human/region/13:110152515-110152515:1/T": _vep(
         "13", 110152515, 110152515, "C/T", "NM_001845.6:c.4756G>A", "NP_001836.3:p.Gly1586Arg", ["missense_variant"])}
-    v = _rec(as_written="13: 110804862: C: T", hgvs_p="p.Gly474Arg")
+    v = _rec(variant_as_written="13: 110804862: C: T", variant_hgvs_p="p.Gly474Arg")
     out = normalize.link(v, _answers(v, client=FakeClient(answers)))
     assert out["key_level"] == "coding" and "c-p-mismatch" in out["normalization_flags"]
 
 
 def test_a_transcript_with_other_numbering_is_flagged_and_a_known_equivalent_is_not():
-    answers = _answers(_rec(hgvs_c="c.1420G>A"))
+    answers = _answers(_rec(variant_hgvs_c="c.1420G>A"))
     for stated, flagged in (("NM_001303110.2", True), ("NM_00185", True), ("ENST00000375820", False),
                             ("NM_001845.4", False), ("", False)):
-        flags = normalize.link(_rec(hgvs_c="c.1420G>A", transcript_if_stated=stated), answers)["normalization_flags"]
+        flags = normalize.link(_rec(variant_hgvs_c="c.1420G>A", variant_transcript=stated), answers)["normalization_flags"]
         assert ("transcript-other" in flags) is flagged, stated
 
 
 def test_structural_variants_are_not_forced_into_hgvs():
-    v = _rec(as_written="Exon 30-31 2.4 kb del", variant_type="deletion_cnv")
+    v = _rec(variant_as_written="Exon 30-31 2.4 kb del", variant_type="deletion_cnv")
     assert normalize.query_for(v) is None
     assert normalize.link(v, {}) == {"variant_key": "", "key_level": "none", "protein_key": "", "grch38": "",
                                      "normalization_flags": ""}
 
 
 def test_an_unasked_query_reads_not_normalized():
-    assert normalize.link(_rec(hgvs_c="c.1420G>A"), {})["normalization_flags"] == "not-normalized"
+    assert normalize.link(_rec(variant_hgvs_c="c.1420G>A"), {})["normalization_flags"] == "not-normalized"
 
 
 def test_an_outage_stores_nothing_so_the_next_run_asks_again():
-    q = normalize.query_for(_rec(hgvs_c="c.1420G>A"))
+    q = normalize.query_for(_rec(variant_hgvs_c="c.1420G>A"))
     assert normalize.ask(FakeClient(down=True), q, 116) is None
 
 
 def test_a_refresh_bypasses_the_http_cache():
     """A cached answer must never be stamped with a newer release."""
     client = FakeClient()
-    normalize.ask(client, normalize.query_for(_rec(hgvs_c="c.1420G>A")), 116, ttl=0)
+    normalize.ask(client, normalize.query_for(_rec(variant_hgvs_c="c.1420G>A")), 116, ttl=0)
     assert client.ttls == [0]
 
 
 def test_rows_validate_and_the_newest_answer_wins(tmp_path):
     path = tmp_path / "normalized.jsonl"
-    v = _rec(hgvs_c="c.1420G>A")
+    v = _rec(variant_hgvs_c="c.1420G>A")
     q = normalize.query_for(v)
     old = normalize.ask(FakeClient(), q, 115)
     new = {**normalize.ask(FakeClient(), q, 116), "written_at": "9999-01-01T00:00:00+00:00"}
@@ -253,11 +253,11 @@ def test_a_fallback_is_asked_only_when_the_better_query_fails():
         asked.append(q["kind"])
         return normalize.ask(FakeClient(), q, 116)
 
-    good = _rec(hgvs_c="c.1420G>A", hgvs_p="p.Gly474Arg")
+    good = _rec(variant_hgvs_c="c.1420G>A", variant_hgvs_p="p.Gly474Arg")
     answers: dict = {}
     assert normalize.normalize_records([good], answers, ask_one) == (1, 1)
     assert asked == ["hgvs_c"], "a resolving coding change costs no protein query"
-    bad = _rec(hgvs_c="c.1420C>A", hgvs_p="p.Gly474Arg")
+    bad = _rec(variant_hgvs_c="c.1420C>A", variant_hgvs_p="p.Gly474Arg")
     normalize.normalize_records([bad], answers, ask_one)
     assert asked == ["hgvs_c", "hgvs_c", "hgvs_p"]
     assert normalize.link(bad, answers)["key_level"] == "protein"
@@ -274,14 +274,14 @@ def test_coordinates_are_read_with_trailing_annotation_and_other_separators():
             ("13:110866346 | G/A | COL4A1*", "110866346", "G", "A"),
             ("g.chr13:110838828C>A | p.Gly601Cys", "110838828", "C", "A"),
             ("Chr13: 110,804,862 C>T", "110804862", "C", "T")):
-        q = normalize.query_for(_rec(as_written=written))
+        q = normalize.query_for(_rec(variant_as_written=written))
         assert q and q["kind"] == "genomic" and q["notation"] == f"13:{pos}:{ref}:{alt}", written
 
 
 def test_one_variant_reached_by_its_coding_change_and_by_coordinates_has_one_grch38():
     """VEP answers an HGVS query on the transcript's strand, and COL4A1 is on the minus strand."""
-    by_c = _rec(hgvs_c="c.4756-29G>A")
-    by_pos = _rec(as_written="13: 110804862: C: T")
+    by_c = _rec(variant_hgvs_c="c.4756-29G>A")
+    by_pos = _rec(variant_as_written="13: 110804862: C: T")
     answers = {**ANSWERS, "vep/human/hgvs/NM_001845.6%3Ac.4756-29G%3EA": _vep(
         "13", 110152515, 110152515, "G/A", "NM_001845.6:c.4756-29G>A", "", ["intron_variant"])}
     client = FakeClient(answers)
@@ -306,14 +306,14 @@ def _paper(n_grch37: int, n_grch38: int = 0):
         at = pos - 652347 if on37 else pos
         answers[f"vep/human/region/13:{at}-{at}:1/T"] = _vep("13", at, at, "C/T", f"NM_001845.6:c.{100 + i}G>A", "",
                                                              ["missense_variant"])
-        recs.append(_rec(as_written=f"13:{pos} C>T"))
+        recs.append(_rec(variant_as_written=f"13:{pos} C>T"))
     answers["sequence/region/human/13:110866346..110866346:1?GRCh38"] = (200, {"seq": "G"})
     answers["sequence/region/human/13:110866346..110866346:1?GRCh37"] = (200, {"seq": "G"})
     answers["map/human/GRCh37/13:110866346..110866346:1/GRCh38"] = (200, {"mappings": [
         {"mapped": {"start": 110213999, "end": 110213999}, "original": {"start": 110866346}}]})
     answers["vep/human/region/13:110213999-110213999:1/A"] = _vep(
         "13", 110213999, 110213999, "G/A", "NM_001845.6:c.999C>T", "", ["missense_variant"])
-    return recs + [_rec(as_written="13:110866346 G>A")], answers
+    return recs + [_rec(variant_as_written="13:110866346 G>A")], answers
 
 
 def test_a_paper_whose_other_coordinates_show_its_build_places_the_ambiguous_one():
@@ -341,7 +341,7 @@ def test_too_few_coordinates_or_two_builds_show_no_paper_build():
         assert normalize.paper_build(recs, answers) is None, (n37, n38)
         assert not any(a.get("assembly") for a in answers.values()), "nothing is asked on a guessed build"
         assert normalize.link(recs[-1], answers)["normalization_flags"] == "build-ambiguous"
-    same = [_rec(as_written="13: 110804862: C: T")] * 3 + [_rec(as_written="13:110866346 G>A")]
+    same = [_rec(variant_as_written="13: 110804862: C: T")] * 3 + [_rec(variant_as_written="13:110866346 G>A")]
     _, routes = _paper(0)
     client, answers = FakeClient(routes), {}
     normalize.normalize_papers([same], answers, lambda q: normalize.ask(client, q, 116))
@@ -350,7 +350,7 @@ def test_too_few_coordinates_or_two_builds_show_no_paper_build():
 
 def test_the_papers_build_must_still_carry_the_reference_base():
     recs, routes = _paper(3)
-    wrong = _rec(as_written="13:110866346 T>A")
+    wrong = _rec(variant_as_written="13:110866346 T>A")
     client, answers = FakeClient(routes), {}
     normalize.normalize_papers([recs[:-1] + [wrong]], answers, lambda q: normalize.ask(client, q, 116))
     out = normalize.link(wrong, answers, "GRCh37")
@@ -358,13 +358,13 @@ def test_the_papers_build_must_still_carry_the_reference_base():
 
 
 def test_a_refseq_chromosome_accession_states_its_build():
-    q = normalize.query_for(_rec(as_written="NC_000013.11:g.110409638C>T"))
+    q = normalize.query_for(_rec(variant_as_written="NC_000013.11:g.110409638C>T"))
     assert q == {"kind": "genomic", "gene": "COL4A1", "notation": "13:110409638:C:T",
                  "transcript_id": normalize.REFERENCE["COL4A1"].transcript, "assembly": "GRCh38", "build_stated": True}
-    assert normalize.query_for(_rec(as_written="NC_000013.10:g.110409638C>T"))["assembly"] == "GRCh37"
-    assert normalize.query_for(_rec(as_written="NC_000013.11:g.110174539dupT"))["notation"] == "13:110174539:T:TT"
+    assert normalize.query_for(_rec(variant_as_written="NC_000013.10:g.110409638C>T"))["assembly"] == "GRCh37"
+    assert normalize.query_for(_rec(variant_as_written="NC_000013.11:g.110174539dupT"))["notation"] == "13:110174539:T:TT"
     for not_one in ("NC_000012.12:g.110409638C>T", "NC_000013.11:g.110409638C>C"):
-        assert normalize.query_for(_rec(as_written=not_one)) is None, not_one
+        assert normalize.query_for(_rec(variant_as_written=not_one)) is None, not_one
 
 
 def test_one_rule_says_which_accessions_number_like_the_reference():
@@ -410,17 +410,18 @@ def test_every_coordinate_spelling_parses_as_read(row):
 
 @pytest.mark.parametrize("row", QUERY_DICTS, ids=lambda r: f"{r['gene']}-{r['paper_build']}-{r['as_written'][:40]}")
 def test_a_spelling_already_asked_keeps_its_query(row):
-    v = {"gene": row["gene"], "as_written": row["as_written"]}
+    v = {"gene": row["gene"], "variant_as_written": row["as_written"]}
     got = [q for q in normalize.queries_for(v, row["paper_build"]) if q["kind"] == "genomic"]
     assert got == row["queries"]
 
 
 def test_every_coordinate_in_the_corpus_is_in_the_fixture():
     """A spelling a future extraction brings must be added with its parse, not pass unseen."""
+    from col4a1a2.extract.schema import upgrade
     from col4a1a2.patterns import GENOMIC_LOOSE
 
     known = {r["as_written"] for r in SPELLINGS}
-    seen = {(v.get("as_written") or "").strip()
+    seen = {upgrade(v)["variant_as_written"].strip()
             for r in jsonl.read(corpus_file("data/curated/extractions.jsonl"))
             for v in (r.get("extraction") or {}).get("variants") or []}
     # What the detector flags, and what the parser reads whether or not the detector would have flagged it.
@@ -469,7 +470,7 @@ INDELS = {
 
 
 def test_a_deletion_written_as_coordinates_is_checked_on_every_base_and_lifted_whole():
-    v = _rec(as_written="chr13_110150367_GTTC_G", variant_type="inframe_indel")
+    v = _rec(variant_as_written="chr13_110150367_GTTC_G", variant_type="inframe_indel")
     client = FakeClient({**ANSWERS, **INDELS})
     out = normalize.link(v, _answers(v, client=client))
     assert "vep/human/region/13:109498021-109498023:1/-" in client.urls
@@ -478,7 +479,7 @@ def test_a_deletion_written_as_coordinates_is_checked_on_every_base_and_lifted_w
 
 
 def test_an_insertion_written_as_coordinates_is_asked_between_two_bases():
-    v = _rec(as_written="13:110853816 A>AG frameshift_variant (sample 82339, GDX)", variant_type="frameshift")
+    v = _rec(variant_as_written="13:110853816 A>AG frameshift_variant (sample 82339, GDX)", variant_type="frameshift")
     out = normalize.link(v, _answers(v, client=FakeClient({**ANSWERS, **INDELS})))
     assert out["variant_key"] == "NM_001845.6:c.1001dup" and out["grch38"] == "13:110853817-110853816:-/G"
 
@@ -486,14 +487,14 @@ def test_an_insertion_written_as_coordinates_is_asked_between_two_bases():
 def test_a_span_that_does_not_lift_intact_is_rejected():
     broken = {**INDELS, "map/human/GRCh37/13:110150370..110150370:1/GRCh38": (200, {"mappings": [
         {"mapped": {"start": 109498030, "end": 109498030}}]})}
-    v = _rec(as_written="chr13_110150367_GTTC_G", variant_type="inframe_indel")
+    v = _rec(variant_as_written="chr13_110150367_GTTC_G", variant_type="inframe_indel")
     answers = _answers(v, client=FakeClient({**ANSWERS, **broken}))
     assert next(iter(answers.values()))["status"] == "rejected"
     assert normalize.link(v, answers)["variant_key"] == ""
 
 
 def test_a_stated_build_is_asked_alone_and_never_inferred():
-    v = _rec(as_written="Chr13 [GRCh37]: g.110828842C>T; NM_001845.4:c.2987G>A; p.(Gly996Asp) and Exon 36")
+    v = _rec(variant_as_written="Chr13 [GRCh37]: g.110828842C>T; NM_001845.4:c.2987G>A; p.(Gly996Asp) and Exon 36")
     q = [q for q in normalize.queries_for(v) if q["kind"] == "genomic"]
     assert q == [{"kind": "genomic", "gene": "COL4A1", "notation": "13:110828842:C:T", "transcript_id": "NM_001845.6",
                   "assembly": "GRCh37", "build_stated": True}]
@@ -506,16 +507,16 @@ def test_a_stated_build_is_asked_alone_and_never_inferred():
 
 
 def test_coordinates_no_query_covers_are_counted():
-    recs = [_rec(as_written="NM_001845: c.G4442A, p.R1481Q (chr13: 110814597, rs376607450)"),
-            _rec(as_written="AluYa5 insertion in the 3′UTR of COL4A1 (insertion at position chr13:110149065 (hg38))"),
-            _rec(as_written="chr13:110449679‐110462186", variant_type="deletion_cnv"),
-            _rec(as_written="13:110853816 A>AG frameshift_variant (sample 82339, GDX)"),
-            _rec(hgvs_c="c.1420G>A")]
+    recs = [_rec(variant_as_written="NM_001845: c.G4442A, p.R1481Q (chr13: 110814597, rs376607450)"),
+            _rec(variant_as_written="AluYa5 insertion in the 3′UTR of COL4A1 (insertion at position chr13:110149065 (hg38))"),
+            _rec(variant_as_written="chr13:110449679‐110462186", variant_type="deletion_cnv"),
+            _rec(variant_as_written="13:110853816 A>AG frameshift_variant (sample 82339, GDX)"),
+            _rec(variant_hgvs_c="c.1420G>A")]
     assert normalize.unparsed_coordinates(recs) == recs[:2]
 
 
 def test_the_summary_counts_coordinates_no_query_covers(settings, capsys, caplog):
-    unread = make_variant(as_written="NM_001845: c.G4442A (chr13: 110814597, rs376607450)", hgvs_c="", hgvs_p="")
+    unread = make_variant(variant_as_written="NM_001845: c.G4442A (chr13: 110814597, rs376607450)", variant_hgvs_c="", variant_hgvs_p="")
     jsonl.write(settings.extractions, [make_extraction_row("1", [unread])])
     from col4a1a2.cli import cmd_normalize
 
@@ -529,7 +530,7 @@ def test_a_lifted_variant_whose_grch38_bases_differ_is_rejected():
     moved = {**INDELS, "vep/human/region/13:109498021-109498023:1/-": _vep(
         "13", 109498021, 109498023, "TTA/-", "NM_001845.6:c.4570_4572del", "NP_001836.3:p.Glu1524del",
         ["inframe_deletion"])}
-    v = _rec(as_written="chr13_110150367_GTTC_G", variant_type="inframe_indel")
+    v = _rec(variant_as_written="chr13_110150367_GTTC_G", variant_type="inframe_indel")
     answers = _answers(v, client=FakeClient({**ANSWERS, **moved}))
     row = next(iter(answers.values()))
     assert row["status"] == "rejected" and "GRCh38" in row["error"]
@@ -538,9 +539,9 @@ def test_a_lifted_variant_whose_grch38_bases_differ_is_rejected():
 
 def test_a_designation_that_is_the_gene_and_a_protein_change_is_asked():
     def asked(written, gene="COL4A1", **kw):
-        return [q["notation"] for q in normalize.queries_for({"gene": gene, "as_written": written, **kw})]
+        return [q["notation"] for q in normalize.queries_for({"gene": gene, "variant_as_written": written, **kw})]
 
     assert asked("COL4A1-P304L") == asked("COL4A1 P304L") == [f"{normalize.REFERENCE['COL4A1'].protein}:p.Pro304Leu"]
     assert asked("COL4A2-P304L") == [], "another gene's change"
     assert asked("COL4A1-G936A") == [], "both letters could be bases"
-    assert asked("COL4A1-P304L", hgvs_p="p.Gly755Arg") == [f"{normalize.REFERENCE['COL4A1'].protein}:p.Gly755Arg"]
+    assert asked("COL4A1-P304L", variant_hgvs_p="p.Gly755Arg") == [f"{normalize.REFERENCE['COL4A1'].protein}:p.Gly755Arg"]

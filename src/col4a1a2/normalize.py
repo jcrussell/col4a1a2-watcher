@@ -155,7 +155,7 @@ def written_p(v: dict) -> str | None:
 
     None if the gene is not the record's, or if both letters could be bases (G936A).
     """
-    m = _GENE_AND_P.match((v.get("as_written") or "").translate(_DASHES).strip())
+    m = _GENE_AND_P.match((v.get("variant_as_written") or "").translate(_DASHES).strip())
     if not m or m["gene"].upper() != v.get("gene") or (m["ref"] in "ACGT" and m["alt"] in "ACGT"):
         return None
     return clean_p(f"p.{m['ref']}{m['pos']}{m['alt']}")
@@ -252,7 +252,7 @@ def record_keys(v: dict, answers: dict[str, dict], build: str | None = None) -> 
     """
     gene = v.get("gene")
     out = set()
-    for f in ("as_written", "hgvs_c", "hgvs_p"):
+    for f in ("variant_as_written", "variant_hgvs_c", "variant_hgvs_p"):
         out |= designation_keys(v.get(f), gene)
     for q in queries_for(v, build):
         a = answers.get(query_key(q)) or {}
@@ -368,8 +368,9 @@ def unparsed_coordinates(records: list[dict]) -> list[dict]:
     changes are left out: an interval is not a point variant.
     """
     return [v for v in records
-            if v.get("variant_type") != "deletion_cnv" and GENOMIC_LOOSE.search(v.get("as_written") or "")
-            and parse_genomic(v.get("as_written")) is None]
+            if v.get("variant_type") not in ("deletion_cnv", "duplication_cnv")
+            and GENOMIC_LOOSE.search(v.get("variant_as_written") or "")
+            and parse_genomic(v.get("variant_as_written")) is None]
 
 
 def queries_for(v: dict, build: str | None = None) -> list[dict]:
@@ -391,11 +392,11 @@ def queries_for(v: dict, build: str | None = None) -> list[dict]:
     if ref is None:
         return []
     out = []
-    c = clean_c(v.get("hgvs_c"))
+    c = clean_c(v.get("variant_hgvs_c"))
     if c:
         out.append({"kind": "hgvs_c", "gene": v["gene"], "notation": f"{ref.transcript}:{c}",
                     "transcript_id": ref.transcript})
-    g = parse_genomic(v.get("as_written"))
+    g = parse_genomic(v.get("variant_as_written"))
     if g:
         q = {"kind": "genomic", "gene": v["gene"], "notation": g.notation, "transcript_id": ref.transcript}
         if g.build:  # the string states its build, so the coordinates are asked on it alone
@@ -404,7 +405,7 @@ def queries_for(v: dict, build: str | None = None) -> list[dict]:
             out.append(q)
             if build:
                 out.append({**q, "assembly": build})
-    p = clean_p(v.get("hgvs_p")) or (None if out else written_p(v))
+    p = clean_p(v.get("variant_hgvs_p")) or (None if out else written_p(v))
     if p and _SUBSTITUTION.match(p):
         out.append({"kind": "hgvs_p", "gene": v["gene"], "notation": f"{ref.protein}:{p}",
                     "transcript_id": ref.transcript})
@@ -568,7 +569,7 @@ def resolve(v: dict, q: dict, a: dict | None) -> tuple[dict | None, list[str]]:
         cols = {"variant_key": q["notation"], "key_level": "protein", "protein_key": q["notation"], "grch38": grch38}
     else:
         cols = {"variant_key": a["hgvs_c"], "key_level": "coding", "protein_key": protein, "grch38": grch38}
-        paper_p = clean_p(v.get("hgvs_p"))
+        paper_p = clean_p(v.get("variant_hgvs_p"))
         if paper_p and _SUBSTITUTION.match(paper_p) and protein and _bare_p(protein) != paper_p:
             flags.append("c-p-mismatch")
     if a.get("build_inferred") == "GRCh37":
@@ -588,8 +589,8 @@ def link(v: dict, answers: dict[str, dict], build: str | None = None) -> dict:
     out = {"variant_key": "", "key_level": "none", "protein_key": "", "grch38": "", "normalization_flags": ""}
     flags: list[str] = []
     ref = REFERENCE.get(v.get("gene", ""))
-    stated = ACCESSION.search(v.get("transcript_if_stated") or "")
-    if ref and (v.get("transcript_if_stated") or "").strip() and (
+    stated = ACCESSION.search(v.get("variant_transcript") or "")
+    if ref and (v.get("variant_transcript") or "").strip() and (
             not stated or not ref.numbers_like(stated.group(1))):
         flags.append("transcript-other")
     for q in queries_for(v, build):

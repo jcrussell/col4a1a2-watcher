@@ -109,6 +109,7 @@ class ChallengeSummary(Row):
     n_disputed: int | None = None
     n_unverifiable: int | None = None
     n_fabricated: int | None = None
+    n_not_carrier: int | None = None  # since review prompt c4
     incomplete: bool | None = None
 
 
@@ -173,12 +174,12 @@ class Grounding(Row):
     total: int
     grounded: int
     ungrounded: list[Any] = Field(default_factory=list)
-    low_confidence: list[Any] = Field(default_factory=list)
+    low_confidence: list[Any] = Field(default_factory=list)  # until prompt v2
     region_counts: dict[str, int] = Field(default_factory=dict)
     quote_regions: list[Any] = Field(default_factory=list)
     figure_sourced: list[str] = Field(default_factory=list)
     model_transcribed_only: list[str] = Field(default_factory=list)
-    overconfident_transcribed: list[str] = Field(default_factory=list)
+    overconfident_transcribed: list[str] = Field(default_factory=list)  # until prompt v2
     needs_review: bool = False
 
 
@@ -1099,27 +1100,39 @@ class EvidenceRow(Row):
                                         "assigned at extraction; reviews are pointers and contribute no counts "
                                         "to the variants table")
     gene: str = Field(description="COL4A1 or COL4A2")
-    as_written: str = Field(description="The variant exactly as the paper writes it")
-    hgvs_c: str = Field(description="Coding-DNA HGVS if the paper gives it or it is unambiguous; empty if not")
-    hgvs_p: str = Field(description="Protein HGVS if the paper gives it; empty if not")
-    transcript_if_stated: str = Field(description="Reference transcript the paper names; empty if none")
+    variant_as_written: str = Field(description="The variant exactly as the paper writes it, or the paper's own phrase "
+                                                "where it never names it (variant_as_written is then in unsettled)")
+    variant_hgvs_c: str = Field(description="Coding-DNA HGVS if the paper gives it or it is unambiguous; empty if not")
+    variant_hgvs_p: str = Field(description="Protein HGVS if the paper gives it; empty if not")
+    variant_transcript: str = Field(description="Reference transcript the paper names; empty if none")
     variant_type: str = Field(description="missense_glycine, missense_other, splice, nonsense, frameshift, "
-                                          "inframe_indel, intronic, utr, deletion_cnv or other; deletion_cnv "
-                                          "holds every copy-number change, duplications and other gains included")
-    n_probands: int | None = Field(description="Unrelated index cases carrying the variant in this paper (one per "
-                                               "family); empty if the review could not settle it")
-    n_families: int | None = Field(description="Kindreds with the variant in this paper; empty if the paper does "
-                                               "not state it (see not_stated) or the review could not settle it")
-    n_total_carriers: int | None = Field(description="All reported carriers including relatives; empty if not stated, "
-                                                     "or if the review could not settle n_probands")
-    n_tested: int | None = Field(description="Everyone the study screened or sequenced; empty if the paper does not "
-                                             "state it (see not_stated) or the review could not settle it")
-    inh_de_novo_confirmed: int | None = Field(description="Probands whose variant is de novo with both parents "
-                                                          "tested; empty, like every inh_ column, if the review "
-                                                          "could not settle the inheritance")
-    inh_de_novo_assumed: int | None = Field(description="Probands called de novo without parental testing described")
-    inh_inherited: int | None = Field(description="Probands who inherited the variant from a parent")
-    inh_unknown: int | None = Field(description="Probands whose inheritance is not reported")
+                                          "inframe_indel, intronic, utr, deletion_cnv (a copy-number loss or other "
+                                          "rearrangement), duplication_cnv (a copy-number gain) or other; empty if "
+                                          "the paper does not say enough to tell")
+    variant_origin: str = Field(description="germline (the person carries it, mosaic carriers included) or somatic "
+                                            "(found only in a tumor or lesion; held back); empty if not stated")
+    variant_zygosity: str = Field(description="heterozygous, homozygous or compound_heterozygous (two variants of the "
+                                              "same gene, one on each copy) in the probands; empty if not stated or "
+                                              "if they differ")
+    n_tested: int | None = Field(description="Everyone the study screened or sequenced. Like every count here, 0 "
+                                             "means the paper says there were none, and empty means there is no "
+                                             "count: the paper does not state it (not_stated) or the review could "
+                                             "not settle it (unsettled)")
+    n_families: int | None = Field(description="Kindreds with the variant in this paper; empty for most cohorts, "
+                                               "which list carriers without kindreds")
+    n_carriers: int | None = Field(description="Everyone in this paper who carries the variant, relatives included")
+    n_carriers_unaffected: int | None = Field(description="Carriers the paper says are unaffected or asymptomatic")
+    n_probands: int | None = Field(description="Unrelated index cases carrying the variant in this paper, one per family")
+    n_probands_de_novo_confirmed: int | None = Field(description="Probands whose variant is de novo with both parents "
+                                                                 "tested. The three routes are empty together when "
+                                                                 "the paper gives none; probands in none of them "
+                                                                 "are ones whose route it does not give")
+    n_probands_de_novo_assumed: int | None = Field(description="Probands called de novo without parental testing "
+                                                               "described")
+    n_probands_inherited: int | None = Field(description="Probands who inherited the variant from a parent")
+    variant_id: str = Field(description="The record's row in the variants table; empty if it has none, because the "
+                                        "variant could not be normalized or the review could not settle which "
+                                        "variant it is or that a person carries it")
     variant_key: str = Field(description="One spelling per variant, from Ensembl VEP: coding-DNA HGVS on the "
                                          "reference transcript (NM_001845.6, NM_001846.4), else the verified "
                                          "protein change; empty if it could not be resolved")
@@ -1136,39 +1149,46 @@ class EvidenceRow(Row):
                                                  "-grch38 (such coordinates placed on the build the paper's other "
                                                  "coordinates show), not-normalized; empty if none")
     phenotype_systems: str = Field(description="Organ systems affected in at least one carrier, comma-separated: "
-                                               "cerebrovascular, small_vessel, renal_hanac, ocular, muscle, other")
+                                               "cerebrovascular, small_vessel, renal_hanac, ocular, muscle, epilepsy, "
+                                               "developmental, cardiac, other. As extracted: the review does not "
+                                               "check phenotypes")
     phenotype_details: str = Field(description="The phenotype as reported, including age at onset if stated")
-    functional_evidence: str = Field(description="One-sentence summary of functional work on the variant in this "
-                                                 "paper; machine-written, not a quote")
     reported_classification: str = Field(description="The authors' own classification, verbatim; empty if none. "
                                                      "An excerpt under the article's copyright, not CC BY")
-    same_family_as_prior_report: bool = Field(description="The paper says this family or proband was reported "
-                                                          "before; counts may overlap with that paper")
-    prior_report_reason: str = Field(description="Why the record is marked as a prior report")
+    reported_function: str = Field(description="One-sentence summary of functional work on the variant in this paper; "
+                                               "machine-written, not a quote")
+    reported_family_before: str = Field(description="yes if the paper says this family or proband was reported before, "
+                                                    "so counts may overlap with that paper; no if it says they were "
+                                                    "not; empty if it does not say")
     evidence_quotes: list[str] = Field(description="Verbatim sentences from the paper supporting the record; "
                                                    "joined with ' | ' in the CSV. Excerpts under the article's "
                                                    "copyright, not CC BY")
+    evidence_notes: str = Field(description="The extractor's notes for a curator: how a count was reached, what is "
+                                            "ambiguous, where the family was reported before. Machine-written")
     quotes_grounded: bool = Field(description="Every quote was found verbatim in the paper's text")
-    figure_sourced: bool = Field(description="The record rests on a machine transcription of a figure")
+    figure_sourced: bool = Field(description="The record rests on a machine transcription of a figure, or its variant is "
+                                             "named only there")
     abstract_only: bool | None = Field(description="The paper's full text was not available, so the record was "
                                                    "read from its title and abstract alone; empty if not recorded")
     reviewer_verdict: str = Field(description="Outcome of the adversarial review, checked against the text: upheld, "
-                                              "disputed, unverifiable (the Pipeline page's \"could not verify\"), "
-                                              "dispute not grounded, or not reviewed")
-    reviewer_problem: str = Field(description="The reviewer's stated problem, if it disputed the record")
-    completeness: str = Field(description="complete (upheld by the review, nothing flagged), partial (the variant "
-                                          "is plainly reported in the paper's own carriers, but the review could "
-                                          "not settle the fields in unsettled), or held_back (only under --all)")
-    unsettled: str = Field(description="Fields the review could not settle, comma-separated (n_probands, "
-                                       "n_families, n_tested, inheritance); they are published empty, never 0. "
-                                       "Empty for a complete record")
+                                              "disputed, unverifiable (nothing is wrong, but the text does not settle "
+                                              "every field), not a carrier finding, dispute not grounded, or not "
+                                              "reviewed")
+    reviewer_problem: str = Field(description="The reviewer's explanation, if it disputed the record or judged it no "
+                                              "carrier finding")
+    completeness: str = Field(description="complete (upheld by the review, nothing flagged), partial (the review found "
+                                          "nothing wrong, but could not settle the fields in unsettled), or "
+                                          "held_back (only under --all)")
+    unsettled: str = Field(description="Fields the review could not settle, comma-separated. Each is published empty, "
+                                       "never 0; inheritance is the three n_probands_ routes. The exceptions are "
+                                       "gene, variant_as_written and evidence_quotes, shown as extracted: a record "
+                                       "with one of them here may not be this variant in a carrier, and is left "
+                                       "out of the variants table. Empty for a complete record")
     not_stated: str = Field(description="Count columns published empty because the paper does not state them, "
-                                        "comma-separated: n_families (a cohort listing carriers without "
-                                        "kindreds) or n_tested. Not a review finding: a complete record can "
-                                        "have them")
+                                        "comma-separated. Not a review finding: a complete record can have them")
     review_flags: str = Field(description="What holds the record back, comma-separated: figure-sourced, "
-                                          "ungrounded-quote, disputed, duplicate, title_only, somatic, "
-                                          "person-rejected, retracted or removed_on_request; "
+                                          "ungrounded-quote, disputed, not a carrier finding, duplicate, title_only, "
+                                          "somatic, person-rejected, retracted or removed_on_request; "
                                           "always empty in the default release, only filled under --all")
     extracted_by: str = Field(description="The model that extracted the record")
     prompt_version: str = Field(description="Version of the extraction prompt")

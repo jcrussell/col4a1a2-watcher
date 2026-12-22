@@ -7,7 +7,7 @@ from pathlib import Path
 
 from col4a1a2.sources.fulltext import TextRegion
 
-PROMPT_VERSION = "v1"
+PROMPT_VERSION = "v2"
 _PROMPT_DIR = Path(__file__).parent / "prompts"
 
 

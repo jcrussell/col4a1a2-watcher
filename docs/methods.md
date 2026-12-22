@@ -1,6 +1,6 @@
 # Methods
 
-How a paper becomes rows in the evidence table, and why each step works as it does. The field rules are the extraction prompt itself (`src/col4a1a2/extract/prompts/v1.md`) and the field descriptions in `extract/schema.py`; the numbers quoted here are recorded with their dates in `docs/measurements.md`. What a data user needs, how to read the published tables and what to beware of, is on the site's Pipeline and Downloads pages and is not repeated here.
+How a paper becomes rows in the evidence table, and why each step works as it does. The field rules are the extraction prompt itself (`src/col4a1a2/extract/prompts/v2.md`) and the field descriptions in `extract/schema.py`; the numbers quoted here are recorded with their dates in `docs/measurements.md`. What a data user needs, how to read the published tables and what to beware of, is on the site's Pipeline and Downloads pages and is not repeated here.
 
 ## Finding candidates
 
@@ -178,10 +178,17 @@ The release holds two grades of record (`extract.rows.completeness`), both in th
 
 A record is **complete** when the review upheld it, every quote grounded, and nothing flags it: not resting only on a figure transcription, not a duplicate, not read from a title alone, and not rejected by a person who read the paper (`extract.rows.is_complete`).
 
-A record is **partial** when its variant is plainly stated in the paper's own carriers but not everything about it is settled: the review could not verify it, nothing flags it, and every field it names as unsettled (`fields_at_issue`, review prompt c3) is a count or the inheritance. Those fields, named in `unsettled`, are published empty, never 0, and the variants table leaves them out of its ranges: a variant some of whose papers could not be counted is marked `partial` with `n_papers_uncounted`, read as "at least", and one with no settled proband count at all is `variant_only`. A record whose unsettled fields include the gene, the variant or the evidence quote is held back, and so is an unverifiable verdict that names no field. Which fields are unsettled is derived from the review, never asked of the extractor: the extraction schema stays at its grammar budget. The extractor still returns a `confidence` rating, because removing it from the schema would mean re-extracting every paper, but nothing reads it: it is self-reported, the review checks the counts it was about, and it is not published.
+A record is **partial** when the review found nothing wrong with it but could not settle every field. **Only something incorrect holds a record back, never an abstention.** The reviewer lists the fields the text contradicts apart from the ones it merely does not settle (`fields_contradicted`, `fields_unsettled`, review prompt c4):
 
-Nothing the reviewer proposes is applied. Count corrections are named
-`proposed_*`, and `extractions.jsonl` is never rewritten. A person's check
+- A contradiction, with a quote that is in the text, holds the record back. So does one whose quote is not in the text, since that review cannot be believed, and a verdict that disagrees with its own two lists. `n_tested`, `n_families` and a poor quote never contradict a record on their own.
+- "Not a carrier finding" holds it back: the paper names the variant only as input to a statistical test, or cites it from elsewhere, or never says that anyone carries it.
+- An unsettled count, inheritance, origin or zygosity is published empty, never 0, and named in `unsettled`. The variants table leaves it out of its ranges and says so.
+- An unsettled gene, variant or evidence quote (`rows.identity_unsettled`) is published as extracted, with a mark. Many such papers never name the variant ("a novel COL4A1 mutation"). The record stays out of the variants table and is not compared with ClinVar.
+- A field the extractor left empty is never a fault.
+
+**Empty and 0 are different things everywhere.** The extraction schema has one way to abstain, an empty field, and it means that the paper does not say (`extract/schema.py`). `not_stated` names the counts left empty that way, and `unsettled` the ones the review emptied. Rows from prompt v1 used 0 for some of this; `schema.upgrade` reads them in the current shape, and a record's key is always computed from the row as stored.
+
+Nothing the reviewer says is applied to `extractions.jsonl`, which is never rewritten. A person's check
 is the labels, below.
 
 ## Deterministic checks
@@ -200,7 +207,7 @@ One check guards the costliest counting error. `n_families <= n_probands` holds
 for a population biobank's carriers recorded as as many distinct families, so a
 separate check flags families equal to probands at implausible magnitude, and
 `many_families_from_a_cohort` flags a large family count out of a screen of
-thousands. The extraction prompt's rule (families are 0 for screened carriers) keeps
+thousands. The extraction prompt's rule (families are left empty for screened carriers) keeps
 both quiet on the current corpus.
 
 ## The labels
@@ -215,4 +222,4 @@ A person's verdicts, made on a private review page and imported by `col4a1a2-dev
 
 Candidate strings come from `patterns.HGVS_LIKE` and from the challenge's `missed_variants` that occur in the text. They were offered on the page at first and are hidden since 2026-12-08, because they point at Claude's answer. The import still records whether each miss is among them, and `score` splits misses into those inside a candidate and those outside.
 
-**Verdicts are tied to the record as reviewed.** A record label carries the record's key, its text hash, its prompt version, and a digest of the judged fields. That digest is needed because `record_key` does not cover `phenotype_systems`. When a paper is re-extracted, its old verdicts stop counting (`labels.current_verdicts`), `check` warns, and nothing is deleted. A quote's context comes from grounding's own match, mapped back to raw characters (`verify.locate`). A miss is located the same way, as code-point offsets in the paper's text; a miss that does not occur there refuses the import. Nothing is placed by guessing.
+**Verdicts are tied to the record as reviewed.** A record label carries the record's key, its text hash, its prompt version, and a digest of the judged fields. That digest is needed because `record_key` does not cover `phenotype_systems`. Re-extracting a paper re-keys its records, since a key also hashes the quotes and the notes. A verdict then follows its record if the text is the same, exactly one new record is the same variant of the same gene, and every field the person was asked about has the same answer (`labels.successors`). Otherwise it stops counting (`labels.current_verdicts`), `check` warns, and nothing is deleted. A quote's context comes from grounding's own match, mapped back to raw characters (`verify.locate`). A miss is located the same way, as code-point offsets in the paper's text; a miss that does not occur there refuses the import. Nothing is placed by guessing.

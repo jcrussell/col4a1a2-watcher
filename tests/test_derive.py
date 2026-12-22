@@ -60,11 +60,11 @@ def test_no_opinion_is_none_not_other(hgvs_p, hgvs_c):
 
 
 def _rec(**kw):
-    base = dict(as_written="c.1A>T", hgvs_c="c.1A>T", hgvs_p="", variant_type="other",
-                n_probands=1, n_families=1, n_total_carriers=None, n_tested=0,
-                inh_de_novo_confirmed=0, inh_de_novo_assumed=0, inh_inherited=1, inh_unknown=0,
+    base = dict(variant_as_written="c.1A>T", variant_hgvs_c="c.1A>T", variant_hgvs_p="", variant_type="other",
+                n_probands=1, n_families=1, n_carriers=None, n_tested=None,
+                n_probands_de_novo_confirmed=0, n_probands_de_novo_assumed=0, n_probands_inherited=1,
                 phenotype_systems="", phenotype_details="",
-                same_family_as_prior_report=False, prior_report_reason="")
+                reported_family_before="")
     base.update(kw)
     return base
 
@@ -73,25 +73,28 @@ def test_each_check_fires_on_a_synthetic_failure():
     def fired(r):
         return {f.check for f in check_record("1", r)}
 
-    assert "inheritance_sum" in fired(_rec(n_probands=3))
+    assert "inheritance_sum" in fired(_rec(n_probands_inherited=2))
+    assert "inheritance_sum" not in fired(_rec(n_probands=3)), "the route of two is not given"
+    assert "unaffected_gt_carriers" in fired(_rec(n_carriers=2, n_carriers_unaffected=3))
+    assert "cnv_loss_typed_as_duplication" in fired(_rec(variant_hgvs_c="", variant_type="duplication_cnv",
+                                                         variant_as_written="1.9 Mb deletion of 13q34"))
     assert "families_gt_probands" in fired(_rec(n_probands=1, n_families=2))
-    assert "carriers_lt_probands" in fired(_rec(n_total_carriers=0))
+    assert "carriers_lt_probands" in fired(_rec(n_carriers=0))
     assert "present_without_details" in fired(_rec(phenotype_systems="ocular"))
     assert "unknown_phenotype_system" in fired(
         _rec(phenotype_systems="kidney", phenotype_details="nephropathy"))
     # The two checks the denominator makes possible.
-    assert "probands_gt_tested" in fired(_rec(n_probands=5, n_tested=3, inh_inherited=5))
+    assert "probands_gt_tested" in fired(_rec(n_probands=5, n_tested=3, n_probands_inherited=5))
     assert "many_families_from_a_cohort" in fired(
-        _rec(n_probands=40, n_families=40, n_tested=500000, inh_inherited=40))
-    assert "prior_report_without_reason" in fired(_rec(same_family_as_prior_report=True))
-    assert "variant_type_disagreement" in fired(_rec(hgvs_p="p.Gly513Ser", variant_type="nonsense"))
+        _rec(n_probands=40, n_families=40, n_tested=500000, n_probands_inherited=40))
+    assert "variant_type_disagreement" in fired(_rec(variant_hgvs_p="p.Gly513Ser", variant_type="nonsense"))
     assert "cnv_gain_typed_as_deletion" in fired(_rec(
-        hgvs_c="", variant_type="deletion_cnv",
-        as_written="41.7 Mb duplication of 13q (partial trisomy) including COL4A1"))
+        variant_hgvs_c="", variant_type="deletion_cnv",
+        variant_as_written="41.7 Mb duplication of 13q (partial trisomy) including COL4A1"))
     # A deletion described as a deletion is fine, and so is a small c.dup,
     # which is a frameshift and never typed deletion_cnv in the first place.
     assert "cnv_gain_typed_as_deletion" not in fired(_rec(
-        hgvs_c="", variant_type="deletion_cnv", as_written="1.9 Mb deletion of 13q34"))
+        variant_hgvs_c="", variant_type="deletion_cnv", variant_as_written="1.9 Mb deletion of 13q34"))
 
 
 def test_clean_record_produces_nothing():
@@ -102,13 +105,9 @@ def test_families_equal_probands_fires_only_at_scale():
     """The corpus's worst record: 174 individuals from a population cohort
     recorded as 174 distinct families. Equality is normal for small numbers,
     so flag by magnitude."""
-    small = {f.check for f in check_record("1", _rec(n_probands=2, n_families=2,
-                                                     inheritance={"unknown": 2, "inherited": 0,
-                                                                  "de_novo_confirmed": 0, "de_novo_assumed": 0}))}
+    small = {f.check for f in check_record("1", _rec(n_probands=2, n_families=2))}
     assert "families_equal_probands_at_scale" not in small
-    big = {f.check for f in check_record("1", _rec(n_probands=174, n_families=174, n_total_carriers=174,
-                                                   inheritance={"unknown": 174, "inherited": 0,
-                                                                "de_novo_confirmed": 0, "de_novo_assumed": 0}))}
+    big = {f.check for f in check_record("1", _rec(n_probands=174, n_families=174, n_carriers=174))}
     assert "families_equal_probands_at_scale" in big
 
 
@@ -130,7 +129,9 @@ def test_checks_are_quiet_on_the_real_corpus():
     n_records = sum(len(r["extraction"]["variants"]) for r in rows.values())
     assert n_records >= 233, "the corpus only grows"
     assert len(findings) <= max(8, 0.035 * n_records), f"{len(findings)} findings over {n_records} records: {findings}"
-    assert any(f.check == "cnv_gain_typed_as_deletion" and f.pmid == "33375380" for f in findings)
+    # The real case the check was written for: prompt v1 had no type for a gain, and v2 does.
+    old = next(r for r in jsonl.read(snap) if r["pmid"] == "33375380" and r["prompt_version"] == "v1")
+    assert any(f.check == "cnv_gain_typed_as_deletion" for f in check_extraction(old["extraction"]))
 
 
 def test_the_variant_type_glossary_covers_exactly_the_values_the_model_is_given():

@@ -44,73 +44,104 @@ def test_a_challenge_is_attached_only_to_the_records_it_reviewed():
 
 
 
+def _verdict(key, verdict, wrong=(), open_=(), quote=""):
+    from col4a1a2.extract.challenge import RecordVerdict
+
+    return RecordVerdict(record_key=key, verdict=verdict, fields_contradicted=list(wrong), fields_unsettled=list(open_),
+                         explanation="e", refuting_quote=quote)
+
+
+def _stored(*verdicts, disputed=()):
+    from col4a1a2.extract.challenge import PaperChallenge
+
+    ch = PaperChallenge(pmid="1", verdicts=list(verdicts))
+    return make_challenge_row("1", challenge=ch.model_dump(mode="json"),
+                              report={"disputed": list(disputed), "fabricated": [], "duplicates": []})
+
+
 def test_reviewer_verdict_agrees_with_challenge_check():
-    """The stored report keeps only disputed and fabricated lists, so the verdict
-    is re-derived; it must sort every record exactly as `check` does."""
-    from col4a1a2.extract.challenge import PaperChallenge, RecordVerdict, Verdict, check, slim_records
+    """The verdict is re-derived from the stored review; it must sort every record exactly as `check` does."""
+    from col4a1a2.extract.challenge import PaperChallenge, check, slim_records
     from col4a1a2.extract.rows import reviewer_verdict
 
     text = "The proband carried c.1G>A. Nothing else."
-    variants = [make_variant(as_written=f"c.{i}G>A") for i in range(1, 6)]
+    variants = [make_variant(variant_as_written=f"c.{i}G>A") for i in range(1, 9)]
     recs = slim_records("1", variants, [])
     keys = [r["record_key"] for r in recs]
-    ch = PaperChallenge(pmid="1", duplicate_record_keys=[], missed_variants=[], notes="", verdicts=[
-        RecordVerdict(record_key=keys[0], verdict=Verdict.upheld),
-        RecordVerdict(record_key=keys[1], verdict=Verdict.disputed, refuting_quote="Nothing else.", problem="p"),
-        RecordVerdict(record_key=keys[2], verdict=Verdict.disputed, refuting_quote="not in the text", problem="p"),
-        RecordVerdict(record_key=keys[3], verdict=Verdict.unverifiable),
-        RecordVerdict(record_key=keys[4], verdict=Verdict.upheld, fields_at_issue=["n_probands"]),
+    ch = PaperChallenge(pmid="1", verdicts=[
+        _verdict(keys[0], "upheld"),
+        _verdict(keys[1], "disputed", ["n_probands"], quote="Nothing else."),
+        _verdict(keys[2], "disputed", ["n_probands"], quote="not in the text"),
+        _verdict(keys[3], "unverifiable", open_=["n_probands"]),
+        _verdict(keys[4], "upheld", open_=["n_probands"]),
+        _verdict(keys[5], "not_a_carrier_finding"),
+        _verdict(keys[6], "disputed", ["n_tested"], quote="not in the text"),
+        _verdict(keys[7], "disputed"),
     ])
     rep = check(ch, recs, text)
     stored = make_challenge_row("1", challenge=ch.model_dump(mode="json"), report=rep.as_dict())
     expected = {k: "upheld" for k in rep.upheld} | {k: "disputed" for k in rep.disputed} \
-        | {k: "unverifiable" for k in rep.unverifiable} | {k: "dispute not grounded" for k, _ in rep.fabricated}
+        | {k: "unverifiable" for k in rep.unverifiable} | {k: "dispute not grounded" for k, _ in rep.fabricated} \
+        | {k: "not a carrier finding" for k in rep.not_carrier}
     for k in keys:
         assert reviewer_verdict(k, stored) == expected.get(k, "not reviewed"), k
+    assert [reviewer_verdict(k, stored) for k in keys] == [
+        "upheld", "disputed", "dispute not grounded", "unverifiable", "not reviewed", "not a carrier finding",
+        "unverifiable", "not reviewed"], "a denominator alone never makes a record wrong"
+    assert rep.incomplete, "a verdict that disagrees with its own lists is not one"
 
 
 def test_a_self_contradicting_verdict_list_fails_closed():
-    from col4a1a2.extract.challenge import PaperChallenge, RecordVerdict, Verdict
-    from col4a1a2.extract.rows import completeness, fields_at_issue, reviewer_verdict
+    from col4a1a2.extract.rows import completeness, fields_unsettled, reviewer_verdict
 
-    def stored(*verdicts):
-        ch = PaperChallenge(pmid="1", duplicate_record_keys=[], missed_variants=[], notes="", verdicts=list(verdicts))
-        return make_challenge_row("1", challenge=ch.model_dump(mode="json"), report={"disputed": [], "fabricated": []})
-
-    twice = stored(RecordVerdict(record_key="k", verdict=Verdict.upheld),
-                   RecordVerdict(record_key="k", verdict=Verdict.unverifiable, fields_at_issue=["variant"]))
-    assert reviewer_verdict("k", twice) == "not reviewed" and fields_at_issue("k", twice) == []
-    same = stored(RecordVerdict(record_key="k", verdict=Verdict.upheld), RecordVerdict(record_key="k", verdict=Verdict.upheld))
+    twice = _stored(_verdict("k", "upheld"), _verdict("k", "unverifiable", open_=["variant_as_written"]))
+    assert reviewer_verdict("k", twice) == "not reviewed" and fields_unsettled("k", twice) == []
+    same = _stored(_verdict("k", "upheld"), _verdict("k", "upheld"))
     assert reviewer_verdict("k", same) == "upheld", "the same verdict twice is no contradiction"
-    named = stored(RecordVerdict(record_key="k", verdict=Verdict.upheld, fields_at_issue=["n_probands"]))
-    assert reviewer_verdict("k", named) == "unverifiable"
-    assert completeness(reviewer_verdict("k", named), [], fields_at_issue("k", named)) == "partial", \
-        "an upheld verdict naming a count publishes that count empty"
+    named = _stored(_verdict("k", "upheld", open_=["n_probands"]))
+    assert completeness(reviewer_verdict("k", named), []) is None
 
 
-def test_partial_means_the_variant_is_plain_and_only_counts_are_at_issue():
-    from col4a1a2.extract.rows import completeness, unsettled
+def test_only_something_incorrect_holds_a_record_back():
+    from col4a1a2.extract.challenge import ReviewedField
+    from col4a1a2.extract.rows import completeness, record_review
 
-    assert completeness("upheld", [], []) == "complete"
-    assert completeness("unverifiable", [], ["n_probands", "inheritance"]) == "partial"
-    assert unsettled("unverifiable", [], ["n_probands", "inheritance"]) == ["inheritance", "n_probands"]
-    assert completeness("unverifiable", [], []) is None, "no field named fails closed"
-    for f in ("variant", "gene", "evidence_quote"):
-        assert completeness("unverifiable", [], ["n_probands", f]) is None, f
-        assert unsettled("unverifiable", [], ["n_probands", f]) == [], "a held-back record blanks nothing"
-    for flag in ("figure-sourced", "ungrounded-quote", "duplicate", "title_only", "person-rejected"):
-        assert completeness("upheld", [flag], []) is None, flag
-        assert completeness("unverifiable", [flag], ["n_tested"]) is None, f"{flag}: any flag holds a partial back"
-    for verdict in ("disputed", "dispute not grounded", "not reviewed"):
-        assert completeness(verdict, [], ["n_probands"]) is None, verdict
-
-
-def test_every_reviewed_field_is_in_the_prompt_and_counts_are_a_subset():
-    from col4a1a2.extract.challenge import COUNT_FIELDS, SYSTEM, ReviewedField
-
-    assert COUNT_FIELDS < set(ReviewedField)
+    v = make_variant(**{k: 1 for k in ("n_tested", "n_carriers", "n_carriers_unaffected", "n_probands_inherited")},
+                     variant_zygosity="heterozygous")
     for f in ReviewedField:
-        assert f"\n- {f.value}:" in SYSTEM or f"\n- {f.value}," in SYSTEM, f"{f.value} is not named in the prompt"
+        verdict, flags = record_review("k", v, {}, _stored(_verdict("k", "unverifiable", open_=[f.value])))
+        assert (completeness(verdict, flags), flags) == ("partial", []), f"abstaining on {f.value} holds nothing back"
+    assert completeness("upheld", []) == "complete"
+    for flag in ("figure-sourced", "ungrounded-quote", "duplicate", "title_only", "person-rejected"):
+        assert completeness("upheld", [flag]) is None and completeness("unverifiable", [flag]) is None, flag
+    for verdict in ("disputed", "dispute not grounded", "not reviewed", "not a carrier finding"):
+        assert completeness(verdict, []) is None, verdict
+
+
+def test_a_field_the_extractor_left_empty_is_never_a_fault():
+    from col4a1a2.extract.rows import fields_unsettled, record_review
+
+    v = make_variant(n_families=None)
+    ch = _stored(_verdict("k", "unverifiable", open_=["n_families", "inheritance", "variant_zygosity"]))
+    assert record_review("k", v, {}, ch) == ("upheld", []) and fields_unsettled("k", ch, v) == []
+    ch = _stored(_verdict("k", "unverifiable", open_=["n_families", "n_probands"]))
+    assert record_review("k", v, {}, ch)[0] == "unverifiable" and fields_unsettled("k", ch, v) == ["n_probands"]
+
+
+def test_a_record_that_is_no_carrier_finding_is_held_back_and_says_so():
+    from col4a1a2.extract.rows import completeness, record_review
+
+    verdict, flags = record_review("k", make_variant(), {}, _stored(_verdict("k", "not_a_carrier_finding")))
+    assert (verdict, flags) == ("not a carrier finding", ["not a carrier finding"])
+    assert completeness(verdict, flags) is None
+
+
+def test_every_reviewed_field_is_in_the_prompt():
+    from col4a1a2.extract.challenge import SYSTEM, ReviewedField
+
+    listed = SYSTEM[SYSTEM.index("under these names:"):SYSTEM.index("**A field the record leaves empty")]
+    for f in ReviewedField:
+        assert f.value in listed, f"{f.value} is not named in the prompt"
 
 
 def test_a_snapshot_filter_never_returns_a_superseded_row(tmp_path):
@@ -126,47 +157,37 @@ def test_a_snapshot_filter_never_returns_a_superseded_row(tmp_path):
     assert [r["text_sha256"] for r in latest_extractions(p, st.extract_model, snapshot="new")] == ["b"]
 
 
-def test_the_extractors_own_confidence_never_flags_or_grades_a_record():
-    from col4a1a2.extract.rows import completeness, record_review
+def test_an_empty_count_says_whose_gap_it_is():
+    from col4a1a2.extract.rows import count_gap, withhold
 
-    v = {"as_written": "c.1G>A", "confidence": "low"}
-    ch = {"challenge": {"verdicts": [{"record_key": "k", "verdict": "upheld", "fields_at_issue": []}]},
-          "report": {"disputed": [], "fabricated": [], "duplicates": []}}
-    verdict, flags = record_review("k", v, {}, ch)
-    assert (verdict, flags) == ("upheld", []), "self-rated confidence is not a flag"
-    assert completeness(verdict, flags, []) == "complete", "the checked review settles the counts"
-
-
-def test_a_zero_that_means_not_stated_is_named_and_nothing_else_is():
-    from col4a1a2.extract.rows import count_gap, not_stated
-
-    assert not_stated({"n_probands": 3, "n_families": 0, "n_tested": 0}) == ["n_families", "n_tested"]
-    assert not_stated({"n_probands": None, "n_families": 0, "n_tested": 12}) == ["n_families"], \
-        "0 families beside an unsettled proband count cannot say there were none"
-    assert not_stated({"n_probands": 0, "n_families": 0, "n_tested": 500}) == [], "no probands, no families"
-    assert not_stated({"n_probands": 2, "n_families": None, "n_tested": None}) == [], "unsettled is not not-stated"
-    row = {"n_families": None, "n_tested": None, "n_probands": 4, "not_stated": "n_families"}
-    assert (count_gap(row, "n_families"), count_gap(row, "n_tested"), count_gap(row, "n_probands")) == \
-        ("not_stated", "unsettled", None)
+    row = make_variant(n_probands=4, n_families=2, n_tested=None, n_carriers=0, n_probands_inherited=1,
+                       n_probands_de_novo_confirmed=0, n_probands_de_novo_assumed=0)
+    absent = withhold(row, ["n_families", "n_tested", "inheritance"])
+    assert absent == ["n_tested", "n_carriers_unaffected"], "the review cannot unsettle what was never stated"
+    row["not_stated"] = ", ".join(absent)
+    assert [count_gap(row, c) for c in ("n_tested", "n_families", "n_probands_inherited", "n_probands", "n_carriers")] \
+        == ["not_stated", "unsettled", "unsettled", None, None]
+    assert row["n_carriers"] == 0, "a 0 is what the paper says"
 
 
-def test_the_unsettled_columns_cover_exactly_the_count_fields():
-    from col4a1a2.extract.challenge import COUNT_FIELDS
-    from col4a1a2.extract.rows import UNSETTLED_COLUMNS
+def test_what_identifies_a_record_is_marked_and_never_emptied():
+    from col4a1a2.extract.challenge import IDENTITY_FIELDS, ReviewedField
+    from col4a1a2.extract.rows import UNSETTLED_COLUMNS, identity_unsettled, withhold
 
-    assert set(UNSETTLED_COLUMNS) == {f.value for f in COUNT_FIELDS}
+    assert set(UNSETTLED_COLUMNS) | IDENTITY_FIELDS == {f.value for f in ReviewedField}
+    assert not set(UNSETTLED_COLUMNS) & IDENTITY_FIELDS
+    row = make_variant()
+    withhold(row, sorted(IDENTITY_FIELDS))
+    assert row == make_variant()
+    assert identity_unsettled({"unsettled": "n_probands, variant_as_written"})
+    assert not identity_unsettled({"unsettled": "n_probands"}) and not identity_unsettled({})
 
 
-def test_a_somatic_change_is_held_back_and_a_passing_mention_is_not():
+def test_a_somatic_change_is_held_back_by_its_origin_never_by_its_prose():
     from col4a1a2.extract.rows import completeness, is_somatic, record_review
 
-    v = make_variant(as_written="c.1G>A")
-    for text in ("Somatic mutation in breast cancer", "Aneurysm; somatic variant detected in the wall at 3%",
-                 "Somatic tumour fusion in myofibroma"):
-        verdict, flags = record_review("k", {**v, "phenotype_details": text}, {}, None)
-        assert "somatic" in flags and completeness(verdict, flags, []) is None, text
-    for text in ("", None, "No somatic mutation was found; stroke at 40", "Somatic growth was normal",
-                 "Germline variant in a boy with porencephaly"):
-        assert not is_somatic({**v, "phenotype_details": text}), text
-    quoted = {**v, "phenotype_details": "stroke", "evidence_quotes": ["Somatic mutations in KRAS were common."]}
-    assert not is_somatic(quoted), "a quote can be about another gene"
+    verdict, flags = record_review("k", make_variant(variant_origin="somatic", n_probands=None), {},
+                                   _stored(_verdict("k", "unverifiable", open_=["variant_origin"])))
+    assert "somatic" in flags and completeness(verdict, flags) is None, "whatever else is empty or unsettled"
+    for origin in ("germline", ""):
+        assert not is_somatic(make_variant(variant_origin=origin, phenotype_details="No somatic mutation was found"))

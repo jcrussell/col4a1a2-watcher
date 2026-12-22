@@ -25,7 +25,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from col4a1a2.extract.schema import PHENOTYPE_SYSTEMS, phenotype_tokens
+from col4a1a2.extract.schema import PHENOTYPE_SYSTEMS, ROUTES, phenotype_tokens, upgrade
 
 _CNV_GAIN = re.compile(r"\b(duplicat\w*|trisomy|triplicat\w*|copy[- ]number gain|gain)\b|\bx3\b", re.IGNORECASE)
 _CNV_LOSS = re.compile(r"\b(delet\w*|loss|monosomy)\b", re.IGNORECASE)
@@ -109,17 +109,18 @@ def derive_variant_type(hgvs_p: str, hgvs_c: str) -> str | None:
 def check_record(pmid: str, v: dict) -> list[Finding]:
     """Deterministic consistency checks on one variant record."""
     out: list[Finding] = []
-    w = v.get("as_written", "")
+    v = upgrade(v)
+    w = v.get("variant_as_written", "")
 
     def add(check: str, detail: str) -> None:
         out.append(Finding(pmid=pmid, as_written=w, check=check, detail=detail))
 
-    inh_fields = ("inh_de_novo_confirmed", "inh_de_novo_assumed", "inh_inherited", "inh_unknown")
-    total = sum(int(v.get(k) or 0) for k in inh_fields)
-    if total != v.get("n_probands"):
-        add("inheritance_sum", f"inheritance sums to {total}, n_probands is {v.get('n_probands')}")
-
     probands, families = v.get("n_probands"), v.get("n_families")
+    # The probands left over are those whose route the paper does not give (`schema.unstated_route`), so the
+    # stated routes may fall short of the probands and never exceed them.
+    stated = sum(v.get(k) or 0 for k in ROUTES)
+    if isinstance(probands, int) and stated > probands:
+        add("inheritance_sum", f"{stated} probands have a stated route, n_probands is {probands}")
     if isinstance(probands, int) and isinstance(families, int):
         if families > probands:
             add("families_gt_probands", f"{families} families for {probands} probands")
@@ -139,9 +140,12 @@ def check_record(pmid: str, v: dict) -> list[Finding]:
         add("many_families_from_a_cohort",
             f"{families} families claimed from a {tested}-person screen")
 
-    carriers = v.get("n_total_carriers")
+    carriers = v.get("n_carriers")
     if isinstance(carriers, int) and isinstance(probands, int) and carriers < probands:
         add("carriers_lt_probands", f"{carriers} total carriers below {probands} probands")
+    unaffected = v.get("n_carriers_unaffected")
+    if isinstance(carriers, int) and isinstance(unaffected, int) and unaffected > carriers:
+        add("unaffected_gt_carriers", f"{unaffected} unaffected of {carriers} carriers")
 
     systems = phenotype_tokens(v.get("phenotype_systems"))
     if systems and not (v.get("phenotype_details") or "").strip():
@@ -152,22 +156,17 @@ def check_record(pmid: str, v: dict) -> list[Finding]:
         # of free-text drift, so the vocabulary is checked here instead.
         add("unknown_phenotype_system", f"not in the vocabulary: {', '.join(unknown)}")
 
-    if v.get("same_family_as_prior_report") and not (v.get("prior_report_reason") or "").strip():
-        add("prior_report_without_reason", "flagged as a prior report with no reason given")
+    # Prompt v1 had deletion_cnv and nothing for a gain, so a duplication or partial trisomy had nowhere to go but
+    # there. v2 has duplication_cnv; the check stays, both ways, since a record can be typed against its own wording.
+    said = f"{w} {v.get('evidence_notes', '')}"
+    gain, loss = bool(_CNV_GAIN.search(said)), bool(_CNV_LOSS.search(said))
+    if v.get("variant_type") == "deletion_cnv" and gain and not loss:
+        add("cnv_gain_typed_as_deletion", "described as a duplication or gain but typed deletion_cnv")
+    elif v.get("variant_type") == "duplication_cnv" and loss and not gain:
+        add("cnv_loss_typed_as_duplication", "described as a deletion or loss but typed duplication_cnv")
 
-    # The vocabulary has deletion_cnv and nothing for a copy-number gain, so a
-    # duplication or partial trisomy has nowhere to go but there, and the
-    # challenge reviewer disputes records for exactly this.
-    # Free to check here; fixing the vocabulary waits for the next prompt
-    # revision, since any prompt bump re-extracts every paper.
-    if v.get("variant_type") == "deletion_cnv":
-        said = f"{v.get('as_written', '')} {v.get('notes', '')}"
-        if _CNV_GAIN.search(said) and not _CNV_LOSS.search(said):
-            add("cnv_gain_typed_as_deletion",
-                "described as a duplication or gain but typed deletion_cnv")
-
-    derived = derive_variant_type(v.get("hgvs_p", ""), v.get("hgvs_c", ""))
-    if derived is not None and derived != v.get("variant_type"):
+    derived = derive_variant_type(v.get("variant_hgvs_p", ""), v.get("variant_hgvs_c", ""))
+    if derived is not None and v.get("variant_type") and derived != v["variant_type"]:
         add("variant_type_disagreement",
             f"nomenclature implies {derived}, record says {v.get('variant_type')}")
 

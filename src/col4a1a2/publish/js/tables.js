@@ -191,15 +191,16 @@
   // The counts in words, and why any is missing: the paper does not state it, or the review could not settle it.
   function people(r) {
     var parts = [], gone = [], absent = (r.not_stated || "").split(", ");
-    function add(col, text, name) {
-      if (absent.indexOf(col) >= 0) gone.push(name + " not stated");
+    // `quiet`: a count few papers give, so its absence is not worth a word unless the review emptied it.
+    function add(col, text, name, quiet) {
+      if (absent.indexOf(col) >= 0) { if (!quiet) gone.push(name + " not stated"); }
       else if (r[col] == null) gone.push(name + " not settled by the review");
       else parts.push(text(r[col]));
     }
     add("n_probands", function (n) { return plural(n, "proband", "probands"); }, "probands");
     add("n_families", function (n) { return plural(n, "family", "families"); }, "families");
-    if (r.n_total_carriers != null) parts.push(plural(r.n_total_carriers, "carrier", "carriers") + " in all");
-    else if (r.n_probands != null) gone.push("total carriers not stated");
+    add("n_carriers", function (n) { return plural(n, "carrier", "carriers") + " in all"; }, "total carriers");
+    add("n_carriers_unaffected", function (n) { return n + " of them unaffected"; }, "unaffected carriers", true);
     add("n_tested", function (n) { return n.toLocaleString("en-US") + " tested"; }, "number tested");
     return [parts.join(", "), gone.join(", ")].filter(Boolean).join("; ");
   }
@@ -208,11 +209,14 @@
   function paperCard(r, open, cv) {
     var E = C.evidence, d = details();
     d.item("Carriers", people(r), E.n_probands);
-    d.item("Inheritance", r.inh_unknown === null ? "not settled by the review" : inheritance(r).replace(/^\d+ unknown$/, "not reported").replace("unknown", "not reported"), "How the probands' variants arose");
+    d.item("Inheritance", inheritance(r), "How the probands' variants arose");
+    d.item("Zygosity", words(r.variant_zygosity), E.variant_zygosity);
     d.item("Phenotype", el("span", null, chips(systems(r.phenotype_systems), G.phenotype_systems).concat(r.phenotype_details ? " " + r.phenotype_details : null)), E.phenotype_details);
     d.item("Authors' classification", r.reported_classification, E.reported_classification);
-    d.item("Functional work", r.functional_evidence ? r.functional_evidence + " (summary, not a quote)" : "", E.functional_evidence);
-    d.item("Reported before", r.same_family_as_prior_report ? (r.prior_report_reason || "yes") : "", E.same_family_as_prior_report);
+    d.item("Functional work", r.reported_function ? r.reported_function + " (summary, not a quote)" : "", E.reported_function);
+    d.item("Family reported before", r.reported_family_before, E.reported_family_before);
+    d.item("Notes", r.evidence_notes ? r.evidence_notes + " (machine-written)" : "", E.evidence_notes);
+    d.item("Not settled", r.unsettled ? words(r.unsettled) : "", E.unsettled);
     if (D.include_all) d.item("Review", r.reviewer_verdict + (r.completeness === "held_back" ? "; held back" + (r.review_flags ? " (" + r.review_flags + ")" : "") : ""), E.reviewer_verdict);
     if (cv) d.item("In ClinVar", !r.clinvar ? "Not matched: ClinVar's record is of another nucleotide change" : r.clinvar.knows_paper == null ? "" : r.clinvar.knows_paper ? "ClinVar cites this paper" : "ClinVar does not cite this paper", E.clinvar_knows_paper);
     d.item("Reviewer's problem", r.reviewer_problem, E.reviewer_problem);
@@ -223,7 +227,7 @@
     if (r.figure_sourced) kind.push("read from a figure");
     return el("article", {class: "paper"}, [
       el("p", {class: "paper-head"}, [pubmed(r.pmid, r.citation || r.pmid)]),
-      el("p", {class: "count", title: E.paper_type, text: kind.join("; ") + (open ? "" : "; written there as " + r.as_written)}),
+      el("p", {class: "count", title: E.paper_type, text: kind.join("; ") + (open ? "" : "; written there as " + r.variant_as_written)}),
       d.dl, quotes,
       el("p", {class: "count", title: E.extracted_by, text: "Extracted by " + r.extracted_by + ", prompt " + r.prompt_version + ", " + r.extracted_at.slice(0, 10)})
     ]);
@@ -233,8 +237,9 @@
   function clinvarSection(cv, recs) {
     var E = C.evidence, out = [el("h3", {text: "What ClinVar says"})];
     // Never "ClinVar has none": a variant with no key was never looked up, and one with a key can still be missed.
-    if (!cv) return out.concat(el("p", {class: "count", title: E.clinvar_match, text: recs.some(function (r) { return r.variant_key; })
-      ? "We found no ClinVar record of this variant." : "Not looked up: we could not normalize this variant, so ClinVar may still have it."}));
+    if (!cv) return out.concat(el("p", {class: "count", title: E.clinvar_match, text: recs.some(function (r) { return inDoubt(r).length; })
+      ? "Not looked up: the review could not settle which variant this is, or that a person carries it."
+      : recs.some(function (r) { return r.variant_key; }) ? "We found no ClinVar record of this variant." : "Not looked up: we could not normalize this variant, so ClinVar may still have it."}));
     var line = el("p", null, [el("strong", {text: cv.classification, title: E.clinvar_classification}),
                               " " + "★".repeat(cv.stars) + "☆".repeat(4 - cv.stars) + (cv.variation_ids.length === 1 ? ", variation " : ", variations ")]);
     cv.variation_ids.forEach(function (id, i) {
@@ -344,7 +349,7 @@
         evQ.value = r.variant_id; evGene.value = ""; evVerdict.value = ""; evComplete.value = ""; show("evidence"); drawEv();
         document.getElementById("tabs").scrollIntoView();
       });
-      var recs = ev.filter(function (e) { return e.gene === r.gene && (e.protein_key || e.variant_key) === r.variant_id; });
+      var recs = ev.filter(function (e) { return e.gene === r.gene && e.variant_id === r.variant_id; });
       var ident = identity([["Variant", r.variant_id, V.variant_id], ["Coding changes", r.coding_keys.join(", "), V.coding_keys],
         ["GRCh38", r.grch38.join(", "), V.grch38], ["Type", el("span", null, chips(r.variant_types, G.variant_types)), V.variant_types],
         ["Normalization flags", r.normalization_flags, V.normalization_flags]]);
@@ -377,15 +382,31 @@
     return author ? author.replace(/et al$/, "et al.") + " " + (r.year || "") : r.pmid;
   }
   // The normalized form shown in the table: the protein change, else the coding change.
-  function evVariant(r) { return r.variant_key ? short(r.protein_key || r.variant_key) : r.as_written; }
+  function evVariant(r) { return r.variant_key ? short(r.protein_key || r.variant_key) : r.variant_as_written; }
+  // Three routes, stated or not stated together; the probands left over are ones whose route the paper does not give.
   function inheritance(r) {
-    if (r.inh_unknown == null) return "not settled";
+    var c = r.n_probands_de_novo_confirmed, a = r.n_probands_de_novo_assumed, i = r.n_probands_inherited;
+    if (r.unsettled.split(", ").indexOf("inheritance") >= 0) return "not settled";
+    if (c == null && a == null && i == null) return "not stated";
     var parts = [];
-    if (r.inh_de_novo_confirmed) parts.push(r.inh_de_novo_confirmed + " de novo");
-    if (r.inh_de_novo_assumed) parts.push(r.inh_de_novo_assumed + " de novo (assumed)");
-    if (r.inh_inherited) parts.push(r.inh_inherited + " inherited");
-    if (r.inh_unknown) parts.push(r.inh_unknown + " unknown");
-    return parts.join(", ");
+    if (c) parts.push(c + " de novo");
+    if (a) parts.push(a + " de novo (assumed)");
+    if (i) parts.push(i + " inherited");
+    var rest = r.n_probands == null ? 0 : r.n_probands - c - a - i;
+    if (rest > 0) parts.push(rest + " not stated");
+    return parts.join(", ") || "not stated";
+  }
+  // The review could not settle which variant this is, or that a person carries it (`rows.identity_unsettled`).
+  function inDoubt(r) {
+    return r.unsettled.split(", ").filter(function (f) { return ["gene", "variant_as_written", "evidence_quotes"].indexOf(f) >= 0; });
+  }
+  var DOUBT = {variant_as_written: ["variant not settled", "variant, which the paper may never name"],
+               gene: ["gene not settled", "gene"],
+               evidence_quotes: ["carrier not settled", "quoted evidence that a person carries it"]};
+  function doubtChip(r) {
+    var mine = Object.keys(DOUBT).filter(function (f) { return inDoubt(r).indexOf(f) >= 0; });
+    return mine.length ? el("span", {class: "chip", text: DOUBT[mine[0]][0], title: "The review could not settle the "
+      + mine.map(function (f) { return DOUBT[f][1]; }).join(", or the ") + ". Not in the Variants table."}) : null;
   }
   var evCols = [
     {key: "gene", label: "Gene", fields: ["gene"], value: function (r) { return r.gene; }},
@@ -403,15 +424,16 @@
     var cells = [
       el("td", {class: "gene", text: r.gene}),
       r.variant_key
-        ? el("td", {class: "variant", text: evVariant(r), title: "As written in the paper: " + r.as_written})
-        : el("td", {class: "variant none", text: r.as_written.length > 40 ? r.as_written.slice(0, 38).trim() + "…" : r.as_written,
-                    title: "Not normalized" + (r.normalization_flags ? " (" + r.normalization_flags + ")" : "") + "; as written in the paper: " + r.as_written}),
-      el("td", {class: "hide-sm"}, chips([r.variant_type], G.variant_types).concat(
-        [pill(r.completeness, r.unsettled && "Not settled by the review: " + words(r.unsettled))].filter(Boolean))),
+        ? el("td", {class: "variant", text: evVariant(r), title: "As written in the paper: " + r.variant_as_written})
+        : el("td", {class: "variant none", text: r.variant_as_written.length > 40 ? r.variant_as_written.slice(0, 38).trim() + "…" : r.variant_as_written,
+                    title: "Not normalized" + (r.normalization_flags ? " (" + r.normalization_flags + ")" : "") + "; as written in the paper: " + r.variant_as_written}),
+      el("td", {class: "hide-sm"}, chips(r.variant_type ? [r.variant_type] : [], G.variant_types).concat(
+        [pill(r.completeness, r.unsettled && "Not settled by the review: " + words(r.unsettled)),
+         doubtChip(r)].filter(Boolean))),
       gapCell(r, "n_probands", "num") || el("td", {class: "num", text: String(r.n_probands), title: "Unrelated index cases in this paper"}),
       gapCell(r, "n_families", "num hide-sm") || count(r.n_families, "Kindreds with the variant in this paper"),
       gapCell(r, "n_tested", "num hide-sm") || count(r.n_tested, "People screened or sequenced in the study"),
-      el("td", {class: "hide-sm" + (r.inh_unknown == null ? " unsettled" : ""), text: inheritance(r)}),
+      el("td", {class: "hide-sm" + (/^not /.test(inheritance(r)) ? " unsettled" : ""), text: inheritance(r)}),
       el("td", {class: "hide-sm"}, chips(systems(r.phenotype_systems), G.phenotype_systems, pick("evidence"))),
       el("td", {class: "nowrap", title: r.citation}, [pubmed(r.pmid, shortCite(r))])
     ];
@@ -423,11 +445,11 @@
       var E = C.evidence;
       // The variant as the paper wrote it beside what normalization made of it; the paper's HGVS where the wording
       // does not already contain it.
-      var paper = [r.hgvs_c, r.hgvs_p].filter(function (x) {
-        return x && r.as_written.indexOf(x.replace(/^p\.\((.*)\)$/, "p.$1")) < 0 && r.as_written.indexOf(x) < 0;
+      var paper = [r.variant_hgvs_c, r.variant_hgvs_p].filter(function (x) {
+        return x && r.variant_as_written.indexOf(x.replace(/^p\.\((.*)\)$/, "p.$1")) < 0 && r.variant_as_written.indexOf(x) < 0;
       });
-      var ident = identity([["As written", r.as_written + (paper.length ? " (" + paper.join(", ") + ")" : "") +
-          (r.transcript_if_stated ? " on " + r.transcript_if_stated : ""), E.as_written],
+      var ident = identity([["As written", r.variant_as_written + (paper.length ? " (" + paper.join(", ") + ")" : "") +
+          (r.variant_transcript ? " on " + r.variant_transcript : ""), E.variant_as_written],
         ["Normalized", r.variant_key ? [r.protein_key, r.key_level === "coding" && r.variant_key !== r.protein_key ? r.variant_key : ""].filter(Boolean).join(", ")
                                      : "Not normalized", E.variant_key],
         ["GRCh38", r.grch38, E.grch38], ["Normalization flags", r.normalization_flags, E.normalization_flags]]);
@@ -442,7 +464,7 @@
       if (!hasAll(r, "evidence")) return false;
       if (v && r.reviewer_verdict !== v) return false;
       if (!q) return true;
-      return norm([r.as_written, r.hgvs_c, r.hgvs_p, r.variant_key, r.protein_key, r.citation, r.pmid, r.phenotype_systems, r.phenotype_details, r.variant_type].join(" ")).indexOf(q) >= 0;
+      return norm([r.variant_as_written, r.variant_hgvs_c, r.variant_hgvs_p, r.variant_key, r.protein_key, r.citation, r.pmid, r.phenotype_systems, r.phenotype_details, r.variant_type].join(" ")).indexOf(q) >= 0;
     });
   }, evRow, "records");
   [evQ, evGene, evVerdict, evComplete].forEach(function (n) { n.addEventListener("input", drawEv); });

@@ -199,7 +199,8 @@ class Checker:
                          f"{len(orphans)} PMIDs not in the ledger, e.g. {', '.join(orphans[:5])}")
         rows = data[f"labels/{labels.RECORDS}"]
         if rows:
-            current = set(labels.current_verdicts(self.st))
+            # A verdict carried to the record that restates its own still counts (`labels.successors`).
+            current = {g["record_key"] for g in labels.current_verdicts(self.st).values()}
             stale = sorted({r["record_key"] for r in rows} - current)
             if stale:
                 self.add("WARN", "stale-label", self.st.labels_dir / labels.RECORDS,

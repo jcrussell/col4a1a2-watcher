@@ -32,6 +32,7 @@ from col4a1a2.extract.batch import Batch, Deferred, passes
 from col4a1a2.extract.challenge import records_digest
 from col4a1a2.extract.llm import Policy, ResponseArchive, SpendMeter
 from col4a1a2.extract.prompt import PaperInput
+from col4a1a2.extract.schema import ROUTES
 from col4a1a2.extract.triage import TRIAGE_PROMPT_VERSION, TriageCache, decide, keyword_signals, llm_verdict
 from col4a1a2.http import PoliteClient, TooManyFailures
 from col4a1a2.ledger import Ledger, needs_review
@@ -949,12 +950,11 @@ def cmd_extract(a: argparse.Namespace) -> int:
 
 def _grounding_row(rep) -> dict:
     return {"total": rep.total_quotes, "grounded": rep.grounded_quotes,
-            "ungrounded": rep.ungrounded, "low_confidence": rep.low_confidence_variants,
+            "ungrounded": rep.ungrounded,
             "region_counts": rep.region_counts,
             "quote_regions": rep.quote_regions,
             "figure_sourced": rep.figure_sourced,
             "model_transcribed_only": rep.model_transcribed_only,
-            "overconfident_transcribed": rep.overconfident_transcribed,
             "needs_review": rep.needs_review}
 
 
@@ -1037,13 +1037,15 @@ def cmd_challenge(a: argparse.Namespace) -> int:
             ledger.record(identity=pmid, stage="challenged", snapshot=snap.name,
                           challenge={k: rep.as_dict()[k] for k in
                                      ("n_records", "n_upheld", "n_disputed", "n_unverifiable",
-                                      "n_fabricated", "incomplete")})
+                                      "n_fabricated", "n_not_carrier", "incomplete")})
             fate[pmid] = "ok"
             flags = []
             if rep.incomplete:
                 flags.append("INCOMPLETE")
             if rep.fabricated:
                 flags.append(f"{len(rep.fabricated)} FABRICATED")
+            if rep.not_carrier:
+                flags.append(f"{len(rep.not_carrier)} NOT A CARRIER")
             print(f"{pmid}: {len(recs)} records -> upheld={len(rep.upheld)} disputed={len(rep.disputed)} "
                   f"unverifiable={len(rep.unverifiable)} missed={len(rep.missed_grounded)}"
                   f"{'  ' + ' '.join(flags) if flags else ''}  [{reply.effort}]")
@@ -1164,7 +1166,7 @@ def cmd_normalize(a: argparse.Namespace) -> int:
     from col4a1a2.sources import ensembl
 
     st: Settings = a.settings
-    papers = [r["extraction"].get("variants") or []
+    papers = [rows_mod.variants(r)
               for r in rows_mod.latest_extractions(st.extractions, st.extract_model)]
     records = [v for variants in papers for v in variants]
     stored = normalize.load_answers(st.normalized)
@@ -1210,7 +1212,7 @@ def cmd_normalize(a: argparse.Namespace) -> int:
     print(f"coordinates no query covers: {len(unparsed)} ({len(unkeyed)} with no key from anything else)")
     if unkeyed:
         log.warning("%d records write coordinates that no query covers and have no other key, e.g. %r",
-                    len(unkeyed), unkeyed[0].get("as_written"))
+                    len(unkeyed), unkeyed[0].get("variant_as_written"))
     return 0
 
 
@@ -1351,25 +1353,27 @@ def cmd_show(a: argparse.Namespace) -> int:
         g = r["grounding"]
         prov = ", ".join(f"{k}={v}" for k, v in sorted((g.get("region_counts") or {}).items()))
         figs = len(g.get("figure_sourced") or [])
-        print(f"\n=== PMID {r['pmid']} ({ex['paper_type']}; {'abstract only' if ex['input_was_abstract_only'] else 'full text'}) "
+        print(f"\n=== PMID {r['pmid']} ({ex['paper_type']}; prompt {r['prompt_version']}) "
               f"grounded {g['grounded']}/{g['total']}"
               f"{'  quotes: ' + prov if prov else ''}"
               f"{f'  [{figs} FIGURE-SOURCED]' if figs else ''}"
               # Not the stored flag: rows before 2026-12-14 folded low confidence into it.
               f"{' REVIEW' if g.get('ungrounded') or g.get('figure_sourced') else ''}")
-        for v in ex["variants"]:
+        for v in rows_mod.variants(r):
             ph = v.get("phenotype_systems") or "none reported"
-            inh = "; ".join(f"{k.removeprefix('inh_')}×{v[k]}" for k in
-                            ("inh_de_novo_confirmed", "inh_de_novo_assumed", "inh_inherited", "inh_unknown")
-                            if v.get(k)) or "unknown"
-            mark = " [MODEL-TRANSCRIBED]" if v["as_written"] in (g.get("figure_sourced") or []) else ""
-            print(f"  {v['gene']} {v['as_written']} ({v.get('hgvs_c') or '-'} / {v.get('hgvs_p') or '-'}) type={v['variant_type']} "
-                  f"probands={v['n_probands']} families={v['n_families']}"
-                  f"{'/' + str(v['n_tested']) + ' tested' if v.get('n_tested') else ''} "
+            inh = "; ".join(f"{k.removeprefix('n_probands_')}×{v[k]}" for k in ROUTES if v.get(k)) or "not stated"
+
+            def n(k: str, v: dict = v) -> str:
+                return "-" if v[k] is None else str(v[k])
+            mark = " [MODEL-TRANSCRIBED]" if v["variant_as_written"] in (g.get("figure_sourced") or []) else ""
+            print(f"  {v['gene']} {v['variant_as_written']} ({v['variant_hgvs_c'] or '-'} / {v['variant_hgvs_p'] or '-'}) "
+                  f"type={v['variant_type'] or '-'} origin={v['variant_origin'] or '-'} "
+                  f"zygosity={v['variant_zygosity'] or '-'} probands={n('n_probands')} families={n('n_families')} "
+                  f"carriers={n('n_carriers')} unaffected={n('n_carriers_unaffected')} tested={n('n_tested')} "
                   f"inh={inh}{mark}")
             print(f"    {ph}")
-            if v.get("notes"):
-                print(f"    notes: {v['notes']}")
+            if v.get("evidence_notes"):
+                print(f"    notes: {v['evidence_notes']}")
         if ex.get("extraction_notes"):
             print(f"  paper notes: {ex['extraction_notes']}")
     return 0

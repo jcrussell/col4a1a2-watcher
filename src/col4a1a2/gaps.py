@@ -34,7 +34,7 @@ import unicodedata
 from collections import defaultdict
 
 from col4a1a2 import clinvar
-from col4a1a2.extract.rows import is_somatic
+from col4a1a2.extract.rows import identity_unsettled, is_somatic
 from col4a1a2.patterns import CLINVAR_AS_PATHOGENIC, CLINVAR_IN_PEOPLE
 
 
@@ -125,5 +125,6 @@ def annotate(evidence: list[dict], rows: list[dict], papers: dict[str, dict], re
     for r in records:
         reports[r["pmid"]] |= {h["variation_id"] for h in match(r)[1]}
     for e in evidence:
-        how, hits = match(e)
+        # A record whose variant or carrier is in doubt bears on no other record of that variant.
+        how, hits = ("", []) if identity_unsettled(e) else match(e)
         e["clinvar"] = _link(e, how, hits, papers, reports) if hits else None
