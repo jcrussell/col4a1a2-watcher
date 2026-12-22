@@ -191,3 +191,20 @@ def test_a_somatic_change_is_held_back_by_its_origin_never_by_its_prose():
     assert "somatic" in flags and completeness(verdict, flags) is None, "whatever else is empty or unsettled"
     for origin in ("germline", ""):
         assert not is_somatic(make_variant(variant_origin=origin, phenotype_details="No somatic mutation was found"))
+
+
+def test_a_c4_review_stands_unless_it_gave_the_one_verdict_c5_redefines(tmp_path):
+    from col4a1a2.extract.challenge import ChallengeCache
+
+    st = make_settings()
+    row = make_extraction_row("1", variants=[make_variant()])
+    at = dict(text_sha256=row["text_sha256"], records_digest=records_digest_for(row), challenge_prompt_version="c4")
+    kept = {**_stored(_verdict("k", "unverifiable", open_=["n_probands"])), **at}
+    redo = {**_stored(_verdict("k", "upheld"), _verdict("j", "not_a_carrier_finding")), **at}
+    for review, stands in ((kept, True), (redo, False)):
+        assert bool(current_challenges([review], st.extract_model)) == stands
+        path = tmp_path / f"{stands}.jsonl"
+        path.write_text(json.dumps(review) + "\n")
+        got = ChallengeCache(path).get(at["text_sha256"], at["records_digest"], review["requested_model"])
+        assert (got == review) if stands else (got is None), "a run asks again only where the answer could change"
+    assert not current_challenges([{**kept, "challenge_prompt_version": "c3"}], st.extract_model)

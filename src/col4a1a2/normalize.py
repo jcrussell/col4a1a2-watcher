@@ -33,6 +33,7 @@ import datetime as dt
 import re
 import unicodedata
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 
 from col4a1a2 import jsonl
@@ -209,7 +210,8 @@ def designation_keys(s: str | None, gene: str | None = None) -> set[str]:
     return {f"{g}:{k}" for k in keys}
 
 
-def reference_keys(hgvs: str | None, gene: str, form: str) -> set[str]:
+@cache  # matching asks the same few thousand ClinVar names once per record
+def reference_keys(hgvs: str | None, gene: str, form: str) -> frozenset[str]:
     """The `designation_keys` of one form ("c" or "p") of a change written on an
     accession, if the accession has the reference's numbering
     (`Reference.same_numbering`, version aside); empty on any other transcript,
@@ -221,8 +223,8 @@ def reference_keys(hgvs: str | None, gene: str, form: str) -> set[str]:
     tx, _, change = (hgvs or "").rpartition(":")
     ref = REFERENCE.get(gene)
     if ref is None or (tx and not ref.numbers_like(tx)):
-        return set()
-    return {k for k in designation_keys(change, gene) if k.split(":", 1)[1].startswith(form + ".")}
+        return frozenset()
+    return frozenset({k for k in designation_keys(change, gene) if k.split(":", 1)[1].startswith(form + ".")})
 
 
 def same_variant_groups(key_sets: list[set[str]]) -> list[list[int]]:

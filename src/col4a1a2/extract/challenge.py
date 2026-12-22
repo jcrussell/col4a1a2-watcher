@@ -71,7 +71,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger("col4a1a2")
 
-CHALLENGE_PROMPT_VERSION = "c4"
+CHALLENGE_PROMPT_VERSION = "c5"
 MAX_CHALLENGE_TOKENS = 32000
 
 # Fields the reviewer needs to judge a record. Dropping the free-text phenotype
@@ -136,6 +136,19 @@ IDENTITY_FIELDS = frozenset({"gene", "variant_as_written", "evidence_quotes"})
 NEVER_DISPUTE = frozenset({"n_tested", "n_families", "evidence_quotes"})
 
 
+def still_stands(row: dict) -> bool:
+    """A c4 review that c5 would not answer differently, so its paper is not reviewed again.
+
+    c5 changed one definition: a variant named as input to a burden test is a
+    carrier finding when the paper says which of its own people carry it. That
+    can only turn a `not_a_carrier_finding` into another verdict, so a c4 review
+    with none of those is a c5 review in all but name.
+    """
+    verdicts = (row.get("challenge") or {}).get("verdicts") or []
+    return (row.get("challenge_prompt_version") == "c4" and not row.get("error")
+            and all(v.get("verdict") != "not_a_carrier_finding" for v in verdicts))
+
+
 class RecordVerdict(BaseModel):
     record_key: str = Field(description="The record_key given in the input, copied exactly")
     verdict: Verdict = Field(description="disputed if any field is contradicted; unverifiable if none is contradicted but any is unsettled; upheld if neither; not_a_carrier_finding if this should not be a record at all")
@@ -178,7 +191,7 @@ SYSTEM = """You are reviewing variant-evidence records that another analyst extr
 
 You are given the paper text and the records. Work only from the text provided.
 
-First decide whether the record is a carrier finding at all: this variant, reported in at least one person of this paper's own. It is `not_a_carrier_finding` when the paper names the variant only as input to a gene-burden or association test, as a call that failed validation, or only from another paper or a database; or when the text never says that anyone here carries it. An unaffected carrier is still a carrier, and a variant the paper describes without naming it ("a novel COL4A1 mutation") is still a finding. Use this only when the text shows it; if you merely cannot tell, judge the fields.
+First decide whether the record is a carrier finding at all: this variant, reported in at least one person of this paper's own. It is `not_a_carrier_finding` when the paper names the variant only as a call that failed validation, or only from another paper or a database; or when the text never says that anyone here carries it, as when a variant is listed only as input to a gene-burden or association test with no carrier identified. **Being in such a list does not by itself disqualify a record:** if the paper identifies who among its own participants carries the variant, by a sample or patient ID, a row per person, or a count of carriers, it is a carrier finding, however little else is said of them; judge its fields. An unaffected carrier is still a carrier, and a variant the paper describes without naming it ("a novel COL4A1 mutation") is still a finding. Use this only when the text shows it; if you merely cannot tell, judge the fields.
 
 Otherwise judge the record field by field, under these names:
 - gene: printed in the text, a table, or a figure caption or panel label that names the gene; a deletion or duplication named only by its chromosome band states the gene only if the text says the gene lies within it.
@@ -391,6 +404,7 @@ class ChallengeCache(KeyedCache):
     identical text can in principle yield different records, so the records are
     keyed too. Records alone are not enough: a paper is re-extracted when its
     text grows, so the text hash is what usually changes between rows.
+    A c4 review that still stands answers for c5 (`still_stands`).
     """
 
     KEY = ("text_sha256", "records_digest", "challenge_prompt_version", "requested_model")
@@ -398,8 +412,13 @@ class ChallengeCache(KeyedCache):
 
     def get(self, text_sha256: str, records_digest: str, requested_model: str, *,
             refresh: bool = False) -> dict | None:
-        return self.lookup((text_sha256, records_digest, CHALLENGE_PROMPT_VERSION, requested_model),
-                           refresh=refresh)
+        found = self.lookup((text_sha256, records_digest, CHALLENGE_PROMPT_VERSION, requested_model), refresh=refresh)
+        if found is None and not refresh:
+            older = self.entries.get((text_sha256, records_digest, "c4", requested_model))
+            if older is not None and still_stands(older):
+                self.hits += 1
+                return older
+        return found
 
     def put(self, *, pmid: str, text_sha256: str, records_digest: str,
             challenge: PaperChallenge, report: ChallengeReport, usage: dict | None,

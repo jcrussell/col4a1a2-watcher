@@ -1263,28 +1263,28 @@ Machine-matched. A missing citation is not evidence about a variant. For researc
 
 **Cost of the rest.** Extraction cost 1.06 times what v1 cost on the same papers, and the review 1.22 times c3. For the other 629 papers that is about $18 and $16, or $34, before any paper whose text a new fetch changes.
 
-## Every paper under prompt v2 and review c4 (2026-12-22)
+## Every paper under prompt v2 and review c5 (2026-12-22)
 
-The 629 papers still on v1 were extracted again from the text v1 had read, and 19 new ones were fetched and read. $18.49 to extract and $15.43 to review, through the Batches API, no failures; $42.45 with the trial. No paper already read was fetched again: over 620 refetches of kept papers on 2026-12-14 and 15 one text had changed, from full text to abstract.
+The 629 papers still on v1 were extracted again from the text v1 had read, and 19 new ones were fetched and read. $18.49 to extract and $15.43 to review, through the Batches API, no failures; $42.93 with the trial and the $0.48 of c5, below. No paper already read was fetched again: over 620 refetches of kept papers on 2026-12-14 and 15 one text had changed, from full text to abstract.
 
-| | v1, c3 | v2, c4 |
+| | v1, c3 | v2, c5 |
 |---|---|---|
 | Papers read | 713 | 732 |
 | Records | 554 | 685 |
-| Released | 452 | 567 |
-| of them complete / partial | 304 / 148 | 289 / 278 |
+| Released | 452 | 600 |
+| of them complete / partial | 304 / 148 | 320 / 280 |
 | of them with the variant, gene or carrier in doubt | held back | 132 |
-| Distinct variants | 350 | 336 |
+| Distinct variants | 350 | 362 |
 
-**The evidence table grew mostly by papers that never name their variant.** 122 of the 132 records in doubt have an unsettled variant; 99 of the 132 were read from an abstract. v1 made a record for some such papers and none for others. They have no `variant_id`. Without them 435 records are released, 17 fewer than under v1.
+**The evidence table grew mostly by papers that never name their variant.** 122 of the 132 records in doubt have an unsettled variant; 99 of the 132 were read from an abstract. v1 made a record for some such papers and none for others. They have no `variant_id`. Without them 468 records are released, 16 more than under v1. No record matched to one that v1 released is held back.
 
-**Counts agree.** Of 414 records released both times, 399 have the same proband count, 15 are now empty and none has another number. Two probands moved from de novo to inherited under the rule for a parent's mosaicism, and `n_tested` differs in 5. Eight copy-number changes are now typed as gains. 31 released records count unaffected carriers, 6 are homozygous and 2 compound heterozygous. 5 records are somatic and held back.
+**Counts agree.** Of 444 records released both times, 420 have the same proband count, 15 are now empty, 9 that were empty have one, and none has another number. Two probands moved from de novo to inherited under the rule for a parent's mosaicism, and `n_tested` differs in 5. Eight copy-number changes are now typed as gains. 32 released records count unaffected carriers, 6 are homozygous and 2 compound heterozygous. 5 records are somatic and held back.
 
 **Lost.** 21 v1 records have no v2 record that matches by name or key, 8 of them released. All but two are the same variant worded differently; the two are 37977146, a cell-line study of patients published before.
 
-**29 variants left the variants table.** 23 are "not a carrier finding", all from supplementary tables of two burden tests (36973604, 39082428). 6 have quotes that do not show the variant in the carrier, and stay in the evidence table with a mark. 15 variants are new, 10 of them from the new papers.
+**6 variants left the variants table and 18 joined it.** The 6 have quotes that do not show the variant in the carrier, and stay in the evidence table with a mark. 10 of the 18 come from the new papers.
 
-**Not settled: the review's rule for burden tests holds back real carriers.** The rubric calls a variant no carrier finding when the paper names it "only as input to a gene-burden or association test". 26 of its 34 such verdicts are 36973604, whose Table S1 gives the stroke patients carrying each variant by sample ID (`STR-184`); c3 upheld these records for that reason. 35982159 gives a de novo variant in one autism proband the same way, and 34313325 the carriers' IDs. The review's explanations say no carrier is reported, which is wrong for these. In 39082428 no carrier is identified, and the verdict is right.
+**Review c5: a burden-test table can report carriers.** c4 called a variant no carrier finding when the paper names it "only as input to a gene-burden or association test". That held back 33 records in four papers that do say who carries the variant, or that their cases do: 36973604 lists the stroke patients by sample ID (`STR-184`), 35982159 autism trios and 34313325 relatives of cancer patients by theirs, and 39082428 lists the variants found in its cases. c5 asks whether the paper says that its own participants carry the variant. The change can only turn that one verdict into another, so a c4 review without it stands (`challenge.still_stands`) and only the five papers that had it were reviewed again, for $0.48. 29662108, which scores variants taken from another dataset, is still no carrier finding. The seeded test above was run on c4 and not repeated.
 
 **Two spellings** the re-extraction brought got no key and now do: alleles in table cells of their own (`13 | 110853816 | A | AG`), and a designation that is only a coding change (`c.903+39(IVS16)G>C`).
 

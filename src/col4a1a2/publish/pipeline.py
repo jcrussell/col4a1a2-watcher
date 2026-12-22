@@ -37,7 +37,7 @@ HELD_BACK = {
     "disputed": "The reviewer quoted a sentence that contradicts the record.",
     "ungrounded-quote": "A supporting quote was not found word for word in the paper.",
     "not a carrier finding": ("The reviewer judged that the paper does not report this variant in a person of its own: "
-                              "it is only an input to a statistical test, say, or cited from elsewhere."),
+                              "it is cited from elsewhere, say, or listed for a statistical test with no carrier named."),
     "duplicate": "The reviewer judged it a repeat of another record in the same paper.",
     "somatic": "The change was found in a tumor or lesion and not carried in the germline, so nobody is a carrier.",
     "person-rejected": ("A person read the paper and judged that this is not a carrier record, or repeats "

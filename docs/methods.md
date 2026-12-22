@@ -178,10 +178,10 @@ The release holds two grades of record (`extract.rows.completeness`), both in th
 
 A record is **complete** when the review upheld it, every quote grounded, and nothing flags it: not resting only on a figure transcription, not a duplicate, not read from a title alone, and not rejected by a person who read the paper (`extract.rows.is_complete`).
 
-A record is **partial** when the review found nothing wrong with it but could not settle every field. **Only something incorrect holds a record back, never an abstention.** The reviewer lists the fields the text contradicts apart from the ones it merely does not settle (`fields_contradicted`, `fields_unsettled`, review prompt c4):
+A record is **partial** when the review found nothing wrong with it but could not settle every field. **Only something incorrect holds a record back, never an abstention.** The reviewer lists the fields the text contradicts apart from the ones it merely does not settle (`fields_contradicted`, `fields_unsettled`, review prompt c5):
 
 - A contradiction, with a quote that is in the text, holds the record back. So does one whose quote is not in the text, since that review cannot be believed, and a verdict that disagrees with its own two lists. `n_tested`, `n_families` and a poor quote never contradict a record on their own.
-- "Not a carrier finding" holds it back: the paper names the variant only as input to a statistical test, or cites it from elsewhere, or never says that anyone carries it.
+- "Not a carrier finding" holds it back: the paper cites the variant from elsewhere, or never says that anyone of its own carries it, as when it is only listed as input to a statistical test.
 - An unsettled count, inheritance, origin or zygosity is published empty, never 0, and named in `unsettled`. The variants table leaves it out of its ranges and says so.
 - An unsettled gene, variant or evidence quote (`rows.identity_unsettled`) is published as extracted, with a mark. Many such papers never name the variant ("a novel COL4A1 mutation"). The record stays out of the variants table and is not compared with ClinVar.
 - A field the extractor left empty is never a fault.

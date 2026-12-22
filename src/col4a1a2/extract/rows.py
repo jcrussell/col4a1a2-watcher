@@ -20,6 +20,7 @@ from col4a1a2.extract.challenge import (
     record_key,
     records_digest,
     slim_records,
+    still_stands,
 )
 from col4a1a2.extract.prompt import PROMPT_VERSION
 from col4a1a2.extract.schema import COUNTS, ROUTES, upgrade
@@ -79,7 +80,7 @@ def records_digest_for(row: dict) -> str:
 
 
 def is_current_challenge(row: dict, model: str) -> bool:
-    return (row.get("challenge_prompt_version") == CHALLENGE_PROMPT_VERSION
+    return ((row.get("challenge_prompt_version") == CHALLENGE_PROMPT_VERSION or still_stands(row))
             and row.get("requested_model") == model)
 
 
