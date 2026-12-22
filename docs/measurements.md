@@ -1242,3 +1242,23 @@ A page listing these was built and dropped before release, since a row's details
 Machine-matched. A missing citation is not evidence about a variant. For research use; not clinical advice.
 
 **A designation that is only the gene and a protein change** (`COL4A1-P304L`, 27166760) is now asked, when nothing else in the record can be: one query, which resolved to p.Pro304Leu and matches ClinVar's variation 707708. `COL4A1-G936A` in the same paper is not, since both letters could be bases. The release went from 349 variants to 350.
+
+## Prompt v2 and review c4: the trial (2026-12-22)
+
+84 papers: the 58 of the 2026-12-16 trial, whose rows came from a different draft and are not used, the four somatic papers, the homozygous and mosaic families, papers with unaffected carriers, nine that v1 said had variants and gave no record, and ten whose records were held back only because the reviewer abstained. $4.59 to extract, $3.37 to review, $0.57 for the seeded test, through the Batches API. The draft was not changed afterwards, so the rows count toward the full run. The limits were written down before the run.
+
+| Limit | Result |
+|---|---|
+| All known somatic papers come back somatic, and no germline or mosaic carrier does | 4 of 4 (31575382, 33830670, 38321573, 40932096), and one more, 29662108, a tumor proteomics paper. No false one found in 243 records |
+| The review catches at least 16 of 20 records corrupted on purpose | 17, each with a quote that is in the text. Two gene swaps were on copy-number changes spanning both genes, so the swapped record was true. One inflated count was called unsettled, which empties it. None of 37 untouched records beside them was disputed |
+| At most 5% of the counts that became empty were stated in the paper | None of 49. 43 are 42099677, whose variants are named only in a figure and which says three pairs of carriers are siblings without saying which; the others are carriers whose number or relatedness the paper does not give |
+
+**Against v1.** 217 of v1's 226 records match a v2 record. Of the nine that do not, seven are the same variant in other words, which nothing keys (two of them, in 30413629, now carry the body's phrase instead of a label read off a figure), and two are 37977146, a cell-line study of patients published before. No proband count changed value, one family count did, and the inheritance of one proband (24628545) moved from de novo to inherited under the new rule for a parent's mosaicism. 26 records are new: the papers that never name their variant, and the second gene of copy-number changes that span both. Ungrounded quotes: none.
+
+**What the review now does.** 129 upheld, 111 with something unsettled, 2 no carrier finding (34313325, a burden-test input; 29662108), 1 disputed. Nothing is held back for an abstention. 65 records are held back: 55 rest on a figure, 5 are somatic, 3 were read from a title, one is disputed and one is no carrier finding. 43 records have a gene, variant or quote in doubt: 25 were read from an abstract or a title, most of which name no variant, and 13 from a figure.
+
+**Labels.** 42 of the 50 record labels follow their record to v2.
+
+**Limits.** The trial was chosen for hard cases, so its rates do not describe the corpus. The seeded errors are plain ones; a subtle one is likelier to pass. The emptied counts were checked against the text by Claude Code, not by a person. For research use; not clinical advice.
+
+**Cost of the rest.** Extraction cost 1.06 times what v1 cost on the same papers, and the review 1.22 times c3. For the other 629 papers that is about $18 and $16, or $34, before any paper whose text a new fetch changes.

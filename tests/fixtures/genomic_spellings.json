@@ -54,6 +54,7 @@
 {"as_written": "NC_000013.11:g.110409638C>T", "source": "corpus", "expect": {"pos": 110409638, "ref": "C", "alt": "T", "build": "GRCh38"}},
 {"as_written": "NM_001845: c.G4442A, p.R1481Q (chr13: 110814597, rs376607450)", "source": "corpus", "unparseable": "a position with no alleles"},
 {"as_written": "chr13 deletion:110,152,323-110,214,025ring chromosome 13", "source": "corpus", "unparseable": "an interval with no alleles: a copy-number change, not a point variant"},
+{"as_written": "11.56 Mb deletion ranging from 13q33.1 to 13q34 (Chr13:103542220–115,106,996)", "source": "corpus", "unparseable": "an interval with no alleles: a copy-number change, not a point variant"},
 {"as_written": "chr13:110449679‐110462186", "source": "corpus", "unparseable": "an interval with no alleles: a copy-number change, not a point variant"},
 {"as_written": "chr13:110511530‐110512456", "source": "corpus", "unparseable": "an interval with no alleles: a copy-number change, not a point variant"},
 {"as_written": "chr13:110829231:C:T | COL4A1(Splicing Acceptor/Donor Loss) | splice_donor_variant", "source": "corpus", "expect": {"pos": 110829231, "ref": "C", "alt": "T", "build": null}},
