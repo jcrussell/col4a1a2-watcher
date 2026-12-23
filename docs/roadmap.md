@@ -27,7 +27,7 @@ In place:
 
 - The review tooling for a person's labels (`docs/review.md`), with the labels so far in `docs/validation.md`, section 6.
 
-- Validation outside the pipeline, in `col4a1a2-dev`: subagent comparisons and the review rubric's gate (c2, now c3), the survey coverage audit, the audit of open copies of papers not read in full (`opencopies`), and the person's labels (`docs/validation.md`).
+- Validation outside the pipeline, in `col4a1a2-dev`: subagent comparisons and the review rubric's gate (c2, now c5), the survey coverage audit, the audit of open copies of papers not read in full (`opencopies`), and the person's labels (`docs/validation.md`).
 
 - ClinVar's own classifications beside the variants table, from its weekly bulk file, appended to `data/curated/clinvar.jsonl` as a diff (`clinvar fetch`).
 
@@ -63,7 +63,7 @@ Not yet: enough labels to state precision, the deduplication signals that would 
 
 - **The diff against Bonaventura et al. 2026 waits on its list of included articles** (`docs/validation.md`, section 9).
 
-- **Records with no variant key are never looked up in ClinVar.** 22 released records have none, most of them copy-number changes; ClinVar's records spanning both genes are not read either.
+- **Records with no variant key are never looked up in ClinVar.** 24 released records have none, most of them copy-number changes, and the 132 whose variant, gene or carrier the review could not settle are not looked up either (2026-12-22); ClinVar's records spanning both genes are not read either.
 
 ## Later, optional
 
