@@ -810,7 +810,7 @@ def record_strata(st: Settings) -> tuple[dict[str, dict], list[tuple[str, str]]]
         asked_n: dict[str, int] = {}
         abstained_n: dict[str, int] = {}
         withheld_n: dict[str, int] = {}
-        correct = 0
+        correct = silent = 0
         for k in ok:
             shown = published(records[k], challenges)
             cmp = compare(shown, by_key[k])
@@ -824,12 +824,17 @@ def record_strata(st: Settings) -> tuple[dict[str, dict], list[tuple[str, str]]]
                 asked_n[f] = asked_n.get(f, 0) + 1
                 if not right:
                     disagreements.append((k, f))
-            correct += k not in set(partial) and all(cmp.values())
+            agrees = k not in set(partial) and all(cmp.values())
+            correct += agrees
+            silent += agrees and any(by_key[k][f] for f in withheld(shown))
         lo, hi = wilson(correct, len(whole))
         strata[name] = {
             "queued": len(s[name]), "reviewed": len(keys), "unresolvable": len(keys) - len(judged),
             "with_abstentions": len(partial),
             "judgments": {j: sum(by_key[k]["judgment"] == j for k in keys) for j in schemas.JUDGMENTS},
+            # Of those, the ones that agree only because the release claims nothing: a count the person read in the
+            # paper is published empty. Said beside the figure, or leaving more empty would look like getting more right.
+            "correct_but_left_empty": silent,
             "all_fields_correct": correct, "judged_whole": len(whole), "judged_whole_keys": sorted(whole),
             "precision": correct / len(whole) if whole else None,
             "interval_95": [round(lo, 3), round(hi, 3)],

@@ -88,9 +88,9 @@ class Release:
     model: str = ""
     # The model that triaged each title and abstract.
     triage_model: str = ""
-    # (records matching the model on every field, records judged whole, the day the sample was drawn) in the
-    # person's sample of the records published that day (`labels.record_strata`); None with no sample.
-    agreement: tuple[int, int, str] | None = None
+    # (records matching the model on every field, those of them where the release leaves empty a count the person
+    # read, records judged whole, the day the sample was drawn) in the person's sample of the records published that day (`labels.record_strata`); None with no sample.
+    agreement: tuple[int, int, int, str] | None = None
     # The keys of the records that figure judged whole, to say how many of today's partial records it covers.
     sampled: frozenset[str] = frozenset()
     # Papers whose records are left out, by PMID: retracted or removed_on_request (`col4a1a2.withdrawn`).
@@ -175,11 +175,12 @@ class Release:
                    f"{'record' if of == 1 else 'records'} against {'its paper' if n == 1 else 'their papers'}"
                    if n else "No person has yet read these records against their papers")
         agreed = ""
-        if n and self.agreement and self.agreement[1]:
-            k, of_judged, drawn = self.agreement
+        if n and self.agreement and self.agreement[2]:
+            k, silent, of_judged, drawn = self.agreement
+            empty = f", though in {silent} of those it leaves empty a count the developer read" if silent else ""
             agreed = (f". Of {of_judged} {'record' if of_judged == 1 else 'records'} drawn at random on {drawn} "
                       f"from the records published that day and judged in full, {k} matched what the developer "
-                      f"read on every field this release publishes{self._unsampled()}. Agreement with a "
+                      f"read on every field this release publishes{empty}{self._unsampled()}. Agreement with a "
                       "non-specialist reader is not accuracy, which")
             checked += agreed
         tail = " has not been measured" if agreed else "; accuracy has not been measured"
@@ -326,16 +327,17 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
     return rel
 
 
-def _agreement(st: Settings) -> tuple[tuple[int, int, str] | None, frozenset[str]]:
-    """The published stratum's records matching the person on every field, of those judged whole, and the keys
-    of those judged whole; (None, empty) with no sample. One rule with `col4a1a2-dev labels score`
+def _agreement(st: Settings) -> tuple[tuple[int, int, int, str] | None, frozenset[str]]:
+    """The published stratum's records matching the person on every field, how many of them leave empty a count
+    the person read, those judged whole and the day of the draw; and the keys of those judged whole; (None, empty) with no sample. One rule with `col4a1a2-dev labels score`
     (`labels.record_strata`)."""
     from col4a1a2 import labels
 
     if not (st.labels_dir / labels.SAMPLE).exists():
         return None, frozenset()
     pub = labels.record_strata(st)[0]["published"]
-    return ((pub["all_fields_correct"], pub["judged_whole"], labels.load_sample(st)["written_at"][:10]),
+    return ((pub["all_fields_correct"], pub["correct_but_left_empty"], pub["judged_whole"],
+             labels.load_sample(st)["written_at"][:10]),
             frozenset(pub["judged_whole_keys"]))
 
 

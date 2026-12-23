@@ -572,12 +572,25 @@ def test_the_notice_states_the_agreement_score_derives(world, tmp_path):
     pub = labels.score(st)["records"]["published"]
     rel = publish.gather(st)
     drawn = labels.load_sample(st)["written_at"][:10]
-    assert rel.agreement == (pub["all_fields_correct"], pub["judged_whole"], drawn) and rel.agreement[:2] == (1, 2)
+    assert rel.agreement == (pub["all_fields_correct"], 0, pub["judged_whole"], drawn) and rel.agreement[:3] == (1, 0, 2)
     notice = rel.notice()
     assert (f"Of 2 records drawn at random on {drawn} from the records published that day and judged in full, "
             "1 matched what the developer read on every field this release publishes") in notice, \
         "the figure names the set it describes, which is not today's release"
     assert "is not accuracy, which has not been measured. For research use only; not clinical advice." in notice
+    assert "leaves empty" not in notice
+
+
+def test_the_notice_says_when_a_match_leaves_a_count_empty(world, tmp_path, monkeypatch):
+    """A count the person read and the release withholds is not scored, so it must not pass for agreement in silence."""
+    st, keys = _ready(world)
+    labels.import_labels(st, _file(tmp_path, [_record(keys[0], n_families=1), _record(keys[1], n_probands=1)]))
+    whole = labels.published
+    monkeypatch.setattr(labels, "published", lambda r, ch: {**whole(r, ch), "n_families": None})
+    pub = labels.record_strata(st)[0]["published"]
+    assert (pub["all_fields_correct"], pub["correct_but_left_empty"], pub["judged_whole"]) == (1, 1, 2)
+    assert ("1 matched what the developer read on every field this release publishes, though in 1 of those it leaves "
+            "empty a count the developer read") in publish.gather(st).notice()
 
 
 def test_the_notice_says_how_many_partial_records_the_sample_could_not_have_drawn(world, tmp_path):

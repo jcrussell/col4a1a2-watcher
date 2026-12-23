@@ -47,7 +47,7 @@ def _print_score(res: dict) -> None:
     for name, r in res["records"].items():
         p = "n/a" if r["precision"] is None else f"{r['precision']:.1%}"
         print(f"{name}: {r['reviewed']} of {r['queued']} reviewed across {r['papers']} papers; every field "
-              f"right in {r['all_fields_correct']} ({p}, 95% {r['interval_95'][0]:.0%}-"
+              f"right in {r['all_fields_correct']}, {r['correct_but_left_empty']} of them with a count left empty that the person read ({p}, 95% {r['interval_95'][0]:.0%}-"
               f"{r['interval_95'][1]:.0%}); {r['unresolvable']} unresolvable; "
               f"{r['with_abstentions']} with an abstained answer, left out of that rate")
         for fld, n in r["field_correct"].items():
