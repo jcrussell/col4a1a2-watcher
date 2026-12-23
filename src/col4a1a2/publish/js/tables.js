@@ -456,6 +456,14 @@
       return flow(ident, [el("h3", {text: "What the paper reports"}), paperCard(r, true)], clinvarSection(r.clinvar, [r]));
     }, frag);
   }
+  // A variants-table row's own id finds the records behind that row and no others: a record in doubt can carry the
+  // same normalized key and is not one of them.
+  var rowIds = {};
+  va.forEach(function (r) { rowIds[norm(r.variant_id)] = true; });
+  function evMatches(r, q) {
+    if (rowIds[q] === true) return norm(r.variant_id) === q;
+    return norm([r.variant_as_written, r.variant_hgvs_c, r.variant_hgvs_p, r.variant_key, r.protein_key, r.citation, r.pmid, r.phenotype_systems, r.phenotype_details, r.variant_type].join(" ")).indexOf(q) >= 0;
+  }
   var drawEv = makeTable("evidence", "ev", evCols, function () {
     var q = norm(evQ.value), g = evGene.value, v = evVerdict.value, c = evComplete.value;
     return ev.filter(function (r) {
@@ -463,8 +471,7 @@
       if (c && r.completeness !== c) return false;
       if (!hasAll(r, "evidence")) return false;
       if (v && r.reviewer_verdict !== v) return false;
-      if (!q) return true;
-      return norm([r.variant_as_written, r.variant_hgvs_c, r.variant_hgvs_p, r.variant_key, r.protein_key, r.citation, r.pmid, r.phenotype_systems, r.phenotype_details, r.variant_type].join(" ")).indexOf(q) >= 0;
+      return !q || evMatches(r, q);
     });
   }, evRow, "records");
   [evQ, evGene, evVerdict, evComplete].forEach(function (n) { n.addEventListener("input", drawEv); });

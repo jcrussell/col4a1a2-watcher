@@ -33,6 +33,7 @@ def _run(expr, **data):
             + ", C = {evidence: {}, variants: {}}, G = {phenotype_systems: {}};\n"
             + _between(js, "  function details() {", "  // A pill beside")
             + _between(js, "  function inheritance(r) {", "  var evCols")
+            + _between(js, "  function evMatches(", "  var drawEv")
             + _between(js, "  // A row's details, one flow", "  function vaRow(")
             + "".join(f"var {k} = {json.dumps(v)};\n" for k, v in data.items())
             + f"var out = {expr}; process.stdout.write(JSON.stringify([].concat.apply([], [].concat(out).map(lines))));")
@@ -96,3 +97,14 @@ def test_a_held_back_record_says_so_on_its_card():
     assert "disputed; held back (disputed)" in _run("paperCard(r, false, cv)", r=r, cv=CV, D={"include_all": True})
     shown = _run("paperCard(r, false, cv)", r=r, cv=CV)
     assert "ClinVar does not cite this paper" in shown and "not stated" in shown and "Review" not in shown
+
+
+def test_a_rows_own_id_finds_its_records_and_not_one_in_doubt_with_the_same_key():
+    recs = [{"variant_id": "NP_1:p.Gly1Arg", "protein_key": "NP_1:p.Gly1Arg", "pmid": "1"},
+            {"variant_id": "", "protein_key": "NP_1:p.Gly1Arg", "pmid": "2"}]
+
+    def found(q):
+        return _run(f'el("p", {{text: recs.filter(function (r) {{ return evMatches(r, "{q}"); }}).map(function (r) {{ return r.pmid; }}).join(",")}})',
+                    recs=recs, rowIds={"np_1:p.gly1arg": True})
+    assert found("np_1:p.gly1arg") == ["1"], "the button's search: the row's records only"
+    assert found("p.gly1arg") == ["1,2"], "a reader's own search still finds both"
