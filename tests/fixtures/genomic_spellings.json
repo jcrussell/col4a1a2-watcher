@@ -142,5 +142,12 @@
 {"as_written": "COL4A2-AS2;COL4A2 NM_001267044.1:Frameshift;NM_001846.4:IntronicInsertion (chr13:110457135 T>TC, rs540909253)", "expect": {"pos": 110457135, "ref": "T", "alt": "TC", "build": null}, "source": "corpus"},
 {"as_written": "Chr13 [GRCh37]: g.110828842C>T; NM_001845.4:c.2987G>A; p.(Gly996Asp)", "expect": {"pos": 110828842, "ref": "C", "alt": "T", "build": "GRCh37"}, "source": "corpus"},
 {"as_written": "chr13:110829231:C:T", "expect": {"pos": 110829231, "ref": "C", "alt": "T", "build": null}, "source": "corpus"},
-{"as_written": "chr13 | 111076796 | – | chr13 | 41271120 | + | ITX | COL4A2 | FOXO1,MIR320D1", "source": "corpus", "unparseable": "one end of a rearrangement between two positions, not a point variant"}
+{"as_written": "chr13 | 111076796 | – | chr13 | 41271120 | + | ITX | COL4A2 | FOXO1,MIR320D1", "source": "corpus", "unparseable": "one end of a rearrangement between two positions, not a point variant"},
+{"as_written": "NC_000013.11:g.110178968C>T p.Gly805Arg", "expect": {"pos": 110178968, "ref": "C", "alt": "T", "build": "GRCh38"}, "source": "corpus"},
+{"as_written": "NC_000013.11:g.110242683C>T p.Gly46Arg", "expect": {"pos": 110242683, "ref": "C", "alt": "T", "build": "GRCh38"}, "source": "corpus"},
+{"as_written": "NC_000013.11:g.110209988C>T p.Gly203Arg", "expect": {"pos": 110209988, "ref": "C", "alt": "T", "build": "GRCh38"}, "source": "corpus"},
+{"as_written": "NC_000013.11:g.110178196C>T p.Gly832Arg", "expect": {"pos": 110178196, "ref": "C", "alt": "T", "build": "GRCh38"}, "source": "corpus"},
+{"as_written": "NC_000013.11:g.110164898C>G p.Gly1372Arg", "expect": {"pos": 110164898, "ref": "C", "alt": "G", "build": "GRCh38"}, "source": "corpus"},
+{"as_written": "NC_000013.11:g.110201438C>T p.Gly362Ser", "expect": {"pos": 110201438, "ref": "C", "alt": "T", "build": "GRCh38"}, "source": "corpus"},
+{"as_written": "NC_000013.11:g.110183002C>T p.Gly696Ser", "expect": {"pos": 110183002, "ref": "C", "alt": "T", "build": "GRCh38"}, "source": "corpus"}
 ]
