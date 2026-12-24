@@ -206,7 +206,7 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
                   "abstract, or from the title alone when there is none; each carrier is recorded with quotes checked to appear verbatim in the text."),
          "parts": [],
          "notes": [(f"Triage is a quick first pass: a smaller model, Anthropic's {model_name(rel.triage_model)}, "
-                   f"reads each title and abstract and decides whether the paper might report a carrier. The current triage kept {len(kept):,}: "
+                   f"reads each title and abstract, with the passages naming either gene for open papers triaged that way (from December 2026), and decides whether the paper might report a carrier. The current triage kept {len(kept):,}: "
                    f"{kept_by['model']:,} on the model's judgment{keyword}{rescues}. {read_now:,} of those {'has' if read_now == 1 else 'have'} been read{waiting}{earlier}.")]},
         {"id": "published", "label": "In the dataset", "unit": "papers", "n": len(published), "base": papers,
          "what": f"Papers with at least one record that survived review: {plural(n_released, 'record', 'records')} "

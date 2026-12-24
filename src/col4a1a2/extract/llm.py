@@ -115,6 +115,11 @@ def system_block(text: str) -> list[dict]:
     return [{"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}]
 
 
+def account_error(e: Exception) -> bool:
+    """Is this failure the account's (no credit, a refused key), so that every later call would fail too?"""
+    return getattr(e, "status_code", None) in (401, 403) or "credit balance" in str(e)
+
+
 class SpendMeter:
     """What a run has spent, and whether it may spend more.
 
@@ -136,8 +141,11 @@ class SpendMeter:
         self.budget_usd = budget_usd
         self.spent = 0.0
         self.unpriced: set[str] = set()
+        self.blocked = False  # the account cannot call (no credit, a refused key): stop as if over budget
 
     def over_budget(self) -> bool:
+        if self.blocked:
+            return True
         # None is no budget; 0 is a real one, allowing only answers already paid for.
         return self.budget_usd is not None and (self.spent >= self.budget_usd or bool(self.unpriced))
 

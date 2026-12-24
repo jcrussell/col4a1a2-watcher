@@ -2,7 +2,7 @@
 
 How we have checked the extraction and its review against something other than themselves, what each check found, and what it decided. Each section gives the question, enough method to run it again with `col4a1a2-dev`, the result, its limits and the decision. The dated entries in [measurements](measurements.md) hold the full numbers; this page is the index to them and the argument they make together.
 
-The tools live in `col4a1a2-dev`, not in the pipeline's CLI, because they measure the pipeline rather than run it. Their outputs go to the gitignored `data/validation/` or, for the person's labels, to `data/curated/labels/`, the only validation data that is tracked and published. A dataset and the mechanism that built it are kept or dropped together: the subagent comparison rows were dropped on 2026-12-08, and the tool that made them stayed. A tool whose question is answered is removed and its write-up kept: the code of section 10 is at the tag `backup/reference-discovery-pre-squash`.
+The tools live in `col4a1a2-dev`, not in the pipeline's CLI, because they measure the pipeline rather than run it. Their outputs go to the gitignored `data/validation/` or, for the person's labels, to `data/curated/labels/`, the only validation data that is tracked and published. A dataset and the mechanism that built it are kept or dropped together: the subagent comparison rows were dropped on 2026-12-08, and the tool that made them stayed. A tool whose question is answered is removed and its write-up kept: the code of sections 10 to 13 is at the tag `backup/reference-discovery-pre-squash`.
 
 | Check | Against | Tool | Entry in measurements |
 |---|---|---|---|
@@ -15,6 +15,9 @@ The tools live in `col4a1a2-dev`, not in the pipeline's CLI, because they measur
 | 7. Open copies of papers not read in full | Europe PMC's full-text link lists | `opencopies` | 2026-12-12 |
 | 9. Other people's reviews | reference lists of two systematic reviews | one-off | 2026-12-22 |
 | 10. Our papers' reference lists | the ledger, and open papers' full text | `references`, removed | 2026-12-24 |
+| 11. A second Haiku check before extraction | papers already extracted, with and without records | `passages`, removed | 2026-12-24 |
+| 12. Gene passages at triage | the same papers, and 300 rejected ones | `passages --rejects`, removed | 2026-12-24 |
+| 13. Whole paragraphs at triage (unfinished) | the same papers | `passages`, removed | 2026-12-24 |
 
 ## 1. What the API approach misses (2026-11-04)
 
@@ -145,3 +148,77 @@ Bonaventura's search closed on 1 July 2024. Of the 209 papers with a released re
 **Limits.** The carrier judgements are a model's, made from the matching sentence or row. The body scan sees no supplements.
 
 **Decision.** Reference lists are not worth a discovery source. The full-text pool is: the gap is papers whose abstract never names the gene, and it was large enough to close. Both the search and a scan of supplementary tables joined `papers fetch` the same day (`docs/measurements.md`). Of the nine papers, that fetch kept six; `--pmid` added the other three, and 32398770, the weakest, was not extracted. This corrects section 9, which saw no sign of a discovery gap.
+
+## 11. A second Haiku check on the gene passages (2026-12-24)
+
+**Question.** Triage reads the abstract and the scans match patterns, so many papers reach extraction with no carrier in them. Can Haiku filter them from the sentences and table rows that name a gene?
+
+**Method.** `col4a1a2-dev passages --llm` shows Haiku the title, the abstract and those passages (up to 6,000 characters, a table row with its caption and header) and asks whether a person the paper itself studied carries a germline COL4A1 or COL4A2 variant: yes, no or unclear. It is scored on the 447 full-text papers already extracted, 251 with records and 196 without, split in two by a hash of the PMID. The rule was fixed before any call: on the held-out half, a "no" loses at most 1 paper with records and skips at least 40% of those without. The prompt (`p1`) was not changed between the halves.
+
+**Result.**
+
+| | First half | Held-out half | Both |
+|---|---|---|---|
+| With records: yes / unclear / no | 132 / 2 / 1 | 111 / 2 / 3 | 243 / 4 / 4 |
+| Without records, skipped (no, or no gene named) | 64 of 94 | 67 of 102 | 131 of 196 (67%) |
+
+**The check failed its rule**: 3 papers lost, not 1. Three of the four lost over both halves hold only somatic variants and have no released record (31575382, 29662108, 40932096); the question asks for germline carriers, so the question and the scoring disagree there. The fourth is a real loss with a released record: 40679356, whose patient's brother carries the variant. "Unclear" must never skip a paper: 32616040, a germline deletion, is among the four.
+
+21 of the 196 never name a gene in the text we hold, and no paper with records is like that. That rule needs no model.
+
+On the 46 kept, unextracted full-text papers of the 2026-12-24 fetch it answered 10 yes, 14 unclear, 20 no, and 2 name no gene. These have no known answer.
+
+**Limits.** The answer key is our own extraction, not a person's reading. Most of these papers came from abstract searches; the full-text search brings a different mix. The held-out half is now used, so a changed prompt needs new papers to be scored on.
+
+**Cost.** $0.12 for 468 calls, $0.00026 a paper, against about $0.066 to extract one.
+
+**Decision.** Not built. The result does not support dropping papers on a "no". Section 12 tries the same passages at triage instead.
+
+## 12. Gene passages as the first question, not a second (2026-12-24)
+
+**Question.** Rather than a second check (section 11), show the gene passages to Haiku at triage. Does better context settle the "unclear" answers, and what would it keep among papers now rejected?
+
+**Method.** The passages were rebuilt: a table once, with its whole caption and header and every matching row; a sentence either side of a mention; the section heading. Before, a period in a header cut it short, and nothing after a mention was shown. The prompt (`p2`) counts relatives and says that passages mentioning no carrier are a "no". Three runs: the new passages under the old wording, on the papers `p1` called unclear; the 447 known papers, both halves already seen in section 11, so this checks for damage and is not a fresh score; and 300 of the 2,552 open papers that the 2026-12-24 fetch rejected and whose text names a gene, chosen by a hash of the PMID (`--rejects`). Set beforehand: at most 1 paper with a germline record answered "no", at least 60% of papers without records skipped, at most 5% of the rejected answered "yes" unless they prove real.
+
+**Result.**
+
+| | `p1` | `p2` |
+|---|---|---|
+| With records (251): yes / unclear / no | 243 / 4 / 4 | 241 / 6 / 4 |
+| Without records (196): skipped | 131 (67%) | 151 (77%) |
+| Without records: unclear / yes | 43 / 20 | 8 / 35 |
+
+- **Context alone halved the unclear answers**: 47 became 21 under the old wording. With the new wording as well, 14 of the 447 are unclear.
+- **The germline limit was missed by one.** Two of the four "no" answers are on germline records: 34354814, where a supplement's wrapped lines part the gene from its sentence, and 24884844, whose patient was taken for a published test case. The other two are somatic.
+- More papers without records get a "yes": mouse carriers, reviews, COL4A4 or COL4A5 patients, common SNPs, and cohorts that count carriers and name no variant.
+- **Of 300 rejected papers, 13 got a "yes"** (4.3%), 5 "unclear". By their passages, 6 report a human carrier (30931409, 41073961, 41987549, 42188676, and copy-number changes in 34342101 and 29179725), 3 give variants with no person attached, and 4 are wrong (two on mice, a common SNP, and one whose reason says no). The scans missed them because no variant is written beside the gene, but for 41073961, whose `c.4483 C > T` is spaced in a way `patterns.BODY_VARIANT` does not read; that spelling hides 2 of the 2,552.
+
+6 in 300 suggests about 50 more carrier papers among the 2,552, with a 95% interval of roughly 20 to 110.
+
+All four "no" answers on papers with records have a variant beside the gene that the body scan's pattern finds. So a paper with such a match should go last, not be dropped, on a "no".
+
+**Limits.** The carrier judgements on rejected papers are a model's, from the passages. The known papers' answer key is our own extraction.
+
+**Cost.** $0.18: under $0.0003 a paper. Asking about the other 2,252 rejected papers would cost about $0.40, and extracting the 100 or so it would keep about $7.
+
+## 13. Whole paragraphs instead of sentences (2026-12-24, unfinished)
+
+**Question.** Section 12 showed the sentence naming a gene and one either side. Does the whole paragraph do better?
+
+**Method.** Prompt `p3`: the whole paragraph (up to 2,500 characters, cut at sentences), 12,000 characters a paper instead of 8,000, a PDF's broken lines joined, and a table's caption kept past a cell that wraps. The wording also changed, to say firmly that animals and other collagen genes do not count. Set beforehand: at most 2 "no" answers on germline records, at least 150 of 196 papers without records skipped, all 6 carriers found among the rejected papers still a "yes".
+
+**Result. It missed both limits on the known papers.**
+
+| | `p2`, sentences | `p3`, paragraphs |
+|---|---|---|
+| With records (251): yes / unclear / no | 241 / 6 / 4 | 240 / 4 / 7 |
+| The "no" answers on germline records | 2 | 3 (24884844, 26489929, 36733806) |
+| Without records (196): skipped | 151 | 146 |
+
+The other "no" answers of `p3` are three somatic variants and 37847489, whose records state no origin. Two of the seven, 36733806 and 37847489, have no variant pattern beside the gene, so they would be dropped even when such a match sends a paper last; under `p2` no paper with records would be. About 40 of the 447 answers changed, in both directions, so part of the difference is noise.
+
+**The rest did not run**: the API account ran out of credit after 177 of the 300 rejected papers. Of the 6 carriers, the 4 asked are all still a "yes"; 41987549 and 42188676 were not asked. Two "yes" answers became "no", one of them a mouse study. The run meant to separate the paragraphs from the new wording did not happen, so which of them caused the losses is unknown.
+
+**Cost.** $0.18, about a third more a paper than `p2`.
+
+**Decision.** Sentences (`p2`), as good on this evidence and cheaper. They are now how `papers fetch` triages open papers (`extract/passages.py`). Because `p2` missed its limit too, no answer drops a paper that has other evidence: "unclear", and "no" beside a variant, PubTator or ClinVar, send it last (`docs/methods.md`, Triage). `p3` is at commit `742a146`.

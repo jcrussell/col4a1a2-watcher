@@ -86,7 +86,7 @@ class Release:
     clinvar_release: str = ""
     # The model that extracted and reviewed every released record: only the configured model's rows are current.
     model: str = ""
-    # The model that triaged each title and abstract.
+    # The model that triaged the papers.
     triage_model: str = ""
     # (records matching the model on every field, those of them where the release leaves empty a count the person
     # read, records judged whole, the day the sample was drawn) in the person's sample of the records published that day (`labels.record_strata`); None with no sample.

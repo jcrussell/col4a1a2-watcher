@@ -147,7 +147,7 @@ STATUS_MEANINGS = {
     "extracted": "Read by the model, from the full text, the abstract or the title alone, and extracted",
     "kept_not_read": "Judged relevant; no open full text, so waiting to be read from its abstract",
     "kept_pending": "Judged relevant; open full text held, extraction pending",
-    "not_relevant": "Judged not relevant from title and abstract",
+    "not_relevant": "Judged not relevant, from title and abstract or from the open text's passages naming a gene",
     "not_triaged": "Not yet assessed",
     "dropped:no_pmid": "Found without a PubMed ID (mostly preprints); not assessed",
     "dropped:oa_filter": ("No open full text, and found only by an early fetch limited to papers that have one; "

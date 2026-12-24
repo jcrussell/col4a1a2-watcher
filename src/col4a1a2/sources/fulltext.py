@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 
 from lxml import etree
 
-from col4a1a2.patterns import HGVS_LIKE
+from col4a1a2.patterns import GENE_ANY_SPACING, HGVS_LIKE
 
 XLINK = "{http://www.w3.org/1999/xlink}href"
 
@@ -208,6 +208,21 @@ def jats_to_text(xml: bytes) -> PaperText:
         body_parts.append(_table_to_text(tw))
 
     return PaperText(pmid=pmid, pmcid=pmcid, title=title, abstract=abstract, body=_clean("\n\n".join(p for p in body_parts if p)), n_tables=n_tables)
+
+
+def names_gene_anywhere(xml: bytes) -> bool:
+    """Whether the article names a gene outside its references, in the parts `jats_to_text` leaves out too.
+
+    That text has no appendix, table footnote or floating figure's caption, and
+    its silence is not the paper's: 31 of 200 papers whose text named neither
+    gene did name one there (2026-12-24). A gap in the symbol ("COL4 A1") counts.
+    """
+    root = parse_jats(xml)
+    if root is None:
+        return True  # unread, so nothing can be said against it
+    for refs in root.xpath("//ref-list"):
+        _remove_keep_tail(refs)
+    return bool(GENE_ANY_SPACING.search(" ".join(root.itertext())))
 
 
 def _section_text(sec, level: int) -> str:

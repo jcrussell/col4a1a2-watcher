@@ -1362,3 +1362,30 @@ The variant counts leave out two records whose paper names no specific variant. 
 **Cost.** $3.98: triage $0.08, figure transcription $0.42, extraction $3.48 (about $0.066 a paper, against $0.052 before; these papers are longer). The 49-paper batch was capped at $2.95 and cost $3.25. The estimate assumed 3 characters a token, called low on purpose; over 844 earlier extractions of more than 10,000 characters the median is 2.45 and the 5th percentile 2.04. It now assumes 2.
 
 No person has checked these papers. For research use; not clinical advice.
+
+## A Haiku check on gene passages before extraction (2026-12-24)
+
+Asked whether a paper's own people carry a germline variant, from the passages naming a gene, Haiku said no to 4 of 251 papers with records (3 of them somatic only) and, with the 21 papers that never name a gene, would skip 131 of 196 without. It missed the rule set beforehand: 3 lost in the held-out half, where 1 was allowed. $0.12. Nothing in the pipeline changed. Details in `docs/validation.md`, section 11.
+
+## Gene passages shown at triage (2026-12-24)
+
+With whole tables, section headings and a sentence either side, "unclear" answers fell from 47 to 21 of the same papers, and to 14 of all 447 with a reworded prompt. 151 of 196 papers without records would be skipped; 4 of 251 with records got a "no", 2 of them germline, where 1 was allowed. Of 300 rejected open papers 13 got a "yes", and 6 of those report a human carrier the pipeline now misses. $0.18. Nothing in the pipeline changed. Details in `docs/validation.md`, section 12.
+
+## Whole paragraphs instead of sentences at triage (2026-12-24, unfinished)
+
+Showing Haiku the whole paragraph, with firmer wording, did no better than a sentence either side: 7 "no" answers on 251 papers with records against 4, and 146 of 196 papers without records skipped against 151. The account ran out of credit before the rejected papers were finished. $0.18. Details in `docs/validation.md`, section 13.
+
+## Gene passages built into triage, and rehearsed (2026-12-24)
+
+`papers fetch` now asks about an open paper on the passages of its text that name a gene (`p2`, the sentence version), and marks a doubtful keep to be extracted last. No Claude call was made: a full fetch on a copy of the curated data, with a dummy key and no budget, replayed the answers the experiments had paid for.
+
+| | |
+|---|---|
+| Answered from the archive: yes / unclear / no | 13 / 5 / 281 |
+| Rejected unasked, naming neither gene outside the references | 169 |
+| Left for a paid run | 2,276 |
+| Earlier keeps it turned into rejections | 0 |
+
+Building and rehearsing it turned up four faults, now fixed. The rehearsal found that 31 papers were about to be rejected as naming no gene when they name one in an appendix, a table footnote or a figure caption that our parser leaves out; they are asked about on the abstract instead. A paper naming a gene only in a table's caption or a heading would have waited for a paid run for ever. With no credit, the abstract question kept every paper it failed on; it now leaves them for later. And a batch the API refused left a marker that held its requests back until a person cleared it.
+
+The curated data did not change.

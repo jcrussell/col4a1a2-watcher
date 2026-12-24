@@ -25,6 +25,9 @@ GENE_RE = re.compile(r"\bCOL4A[12]\b", re.IGNORECASE)
 # tightening it would change which rows reach the prompt.
 GENE_IN_CELL = re.compile(r"COL4A[12]", re.IGNORECASE)
 
+# A gene symbol however it is spaced or marked up. Only to doubt that a paper names neither gene.
+GENE_ANY_SPACING = re.compile(r"COL\s*4\s*A\s*[12](?!\d)", re.IGNORECASE)
+
 # Anything that looks like HGVS. Used by the figure cost gate and by supplement
 # row filtering.
 HGVS_LIKE = re.compile(r"\bc\.\d+|\bp\.\(?[A-Z][a-z]{2}\d+|\bp\.\(?[A-Z]\d+|\b[A-Z][a-z]{2}\d+[A-Z][a-z]{2}\b")

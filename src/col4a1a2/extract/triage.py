@@ -126,6 +126,12 @@ def llm_verdict(client, cache: TriageCache, meter, policy, pmid: str, title: str
         # Data before index: the verdict is cached before the ledger records it.
         return cache.put(pmid, decision, reply.usage_row(), reply.provenance())
     except Exception as e:  # never let triage abort a fetch  # noqa: BLE001
+        from col4a1a2.extract.llm import account_error
+
+        if account_error(e):  # not this paper's failure: keeping it, and every paper after it, would be on no evidence
+            meter.blocked = True
+            log.warning("triage stopped at %s: the account cannot call Claude (%s)", pmid, str(e)[:200])
+            return None
         log.warning("triage failed for %s (%s); keeping paper", pmid, type(e).__name__)
         return {"read_full_text": True, "reason": f"triage error: {type(e).__name__}",
                 "triage_prompt_version": TRIAGE_PROMPT_VERSION}
@@ -221,6 +227,31 @@ def promote_on_supplement(tr: dict, n_units: int) -> bool:
     tr["keep"] = tr["promote"] = True
     tr["promoted_by"] = "supplement_scan"
     return True
+
+
+def judge_passages(tr: dict, verdict: dict) -> bool:
+    """Keep or not from an answer on the open text's passages, in place.
+
+    "Unclear" is kept, since papers with records are among them. The promoters
+    from beyond the text (PubTator, ClinVar) still count, and the scans that
+    follow keep a "no" with a variant written beside the gene.
+    """
+    tr["own_carrier"], tr["triage_prompt_version"] = verdict["own_carrier"], verdict.get("triage_prompt_version")
+    if verdict["own_carrier"] == "no gene":  # settled without the model, so nothing is recorded as its answer
+        tr["keep"] = bool(tr["promote"])
+        if tr["keep"]:
+            tr["promoted_by"] = "pubtator_snippet" if tr["pubtator_snippet_carrier"] else "clinvar"
+        return tr["keep"]
+    tr["llm_keep"], tr["llm_reason"] = verdict["own_carrier"] != "no", verdict.get("reason", "")
+    return decide(tr)
+
+
+def set_order(tr: dict) -> bool:
+    """Mark a kept paper whose passages did not say "yes" to be extracted last, in place; a named one never is."""
+    last = bool(tr.get("keep")) and tr.get("own_carrier") not in (None, "yes") and tr.get("promoted_by") != "named"
+    if last:
+        tr["extract_last"] = True
+    return last
 
 
 def keep_named(tr: dict) -> None:

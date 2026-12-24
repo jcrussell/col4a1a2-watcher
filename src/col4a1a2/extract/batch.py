@@ -156,8 +156,13 @@ class Batch:
                      sum(self.estimate(p, meter.price_for, archive) or 0.0 for p in part))
             marker = self.state_dir / f"{_key(part)}{schemas.SUBMITTING_SUFFIX}"
             schemas.write_document(marker, {"created_at": _now(), "digests": [p.digest for p in part]})
-            batch = client.messages.batches.create(
-                requests=[{"custom_id": p.digest, "params": p.params} for p in part])
+            try:
+                batch = client.messages.batches.create(
+                    requests=[{"custom_id": p.digest, "params": p.params} for p in part])
+            except Exception as e:
+                if 400 <= (getattr(e, "status_code", None) or 0) < 500:
+                    marker.unlink()  # the API refused it (no credit, a bad key), so no batch exists to pay for twice
+                raise
             state = {"id": batch.id, "created_at": _now(), "collected": False,
                      "requests": {p.digest: _meta(p) for p in part}}
             self._save(state)

@@ -100,6 +100,10 @@ class TriageVerdict(Row):
     # The same count over a rejected paper's supplementary tables, if the
     # supplement scan read them.
     supplement_carrier_units: int | None = None
+    # Asked on passages of the open text: yes, no, unclear, or "no gene" when the text names neither and no one was asked.
+    own_carrier: str | None = None
+    # Kept, but only after the papers the passages say hold a carrier: the answer was unclear, or no with evidence beside it.
+    extract_last: bool | None = None
     # The model was not asked, because the run's budget was spent.
     deferred: bool | None = None
 
@@ -265,6 +269,10 @@ class TriageDecisionRow(Provenance):
     pmid: str
     triage_prompt_version: str
     read_full_text: bool
+    # Asked on passages of the open text (`extract/passages.py`) rather than the abstract:
+    # yes, no or unclear, and the hash of what was shown, since a text can change.
+    own_carrier: str | None = None
+    input_sha256: str | None = None
     reason: str
     usage: Usage
 
@@ -449,6 +457,9 @@ class ManifestRow(Row):
     fulltext_query: str | None = None
     fulltext_hits: int | None = None
     fulltext_only: int | None = None
+    # Open papers asked about on their passages, by answer, and the kept ones to be extracted last.
+    passages_answers: dict[str, int] | None = None
+    extract_last: int | None = None
     named_pmids: list[str] | None = None  # `--pmid`: the only papers this run asked for
     pubtator_export_requested: int | None = None
     pubtator_export_resolved: int | None = None

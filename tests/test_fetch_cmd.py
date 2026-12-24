@@ -28,7 +28,7 @@ def _meta(pmid, date, title="COL4A1 variant in a family", **over):
 
 
 def _fetch(tmp_path, monkeypatch, *, skip_clinvar=False, date_from="2026-01-01", date_to="2026-06-30", llm=False,
-           search=None, no_body_scan=False, submissions=(), new_only=False, read=()):
+           search=None, no_body_scan=False, submissions=(), new_only=False, read=(), answer="no", fakes=()):
     st = make_settings(tmp_path, clinvar_terms=("COL4A1[gene]",), fulltext_query="")
     for pmid in read:
         Ledger(st.curated_dir / "ledger.jsonl").record(identity=pmid, stage="extracted", text_sha256="t", prompt_version="v1",
@@ -40,6 +40,9 @@ def _fetch(tmp_path, monkeypatch, *, skip_clinvar=False, date_from="2026-01-01",
     # The model turns every paper down, so whatever is kept was promoted.
     monkeypatch.setattr(cli, "make_anthropic", lambda _st: None)
     monkeypatch.setattr(cli, "llm_verdict", lambda *a: {"read_full_text": False, "reason": "no variant"})
+    monkeypatch.setattr(cli, "passages_verdict", lambda *a: {"own_carrier": answer, "reason": "r"})
+    for name, fake in dict(fakes).items():
+        monkeypatch.setattr(cli, name, fake)
     monkeypatch.setattr(europepmc, "search", lambda *a, **k: search or [_meta("10", "2026-03-01")])
     monkeypatch.setattr(europepmc, "hit_count", lambda *a, **k: 1)
     # 20 is in the window, 30 before it, and nothing is known about 40.
@@ -199,13 +202,14 @@ def test_a_text_on_disk_from_either_source_is_used_before_asking_either(monkeypa
     assert asked == [("europepmc", True), ("ncbi", True)], "no network request when the cache answers"
 
 
-def _full_text_fetch(tmp_path, monkeypatch, texts, **over):
+def _full_text_fetch(tmp_path, monkeypatch, texts, answer="no", **over):
     """A fetch whose full-text search alone finds 70 and 80; the model turns every paper down."""
     st = make_settings(tmp_path, clinvar_terms=(), fulltext_query="FT")
     monkeypatch.setattr(cli, "make_client", lambda _st: _Client())
     monkeypatch.setattr(cli, "has_api_key", lambda: True)
     monkeypatch.setattr(cli, "make_anthropic", lambda _st: None)
     monkeypatch.setattr(cli, "llm_verdict", lambda *a: {"read_full_text": False, "reason": "no variant"})
+    monkeypatch.setattr(cli, "passages_verdict", lambda *a: {"own_carrier": answer, "reason": "r"})
     found = [_meta(p, "2026-04-01", title="Exome sequencing", pmcid=f"PMC{p}", is_open_access=True) for p in ("70", "80")]
     asked = []
 
@@ -267,3 +271,88 @@ def test_an_unknown_named_paper_stops_the_run_before_it_writes(tmp_path, monkeyp
     *_, ledger, code = _full_text_fetch(tmp_path, monkeypatch, _TEXTS, pmid=["70", "999"])
     assert code == 2 and ledger == {} and "999" in capsys.readouterr().err
     assert not (tmp_path / "snap").exists()
+
+
+def _open(pmid):
+    return _meta(pmid, "2026-03-01", title="Exome sequencing", pmcid=f"PMC{pmid}", is_open_access=True)
+
+
+def _bodies(monkeypatch, rows):
+    monkeypatch.setattr(ncbi, "pmc_full_texts", lambda _c, ids, _e: {p: _BODY.format(row=rows[p]).encode() for p in ids if p in rows})
+    monkeypatch.setattr(cli, "_full_text", lambda _c, pmcid, _e: (_BODY.format(row=rows[pmcid]).encode(), "ncbi", []))
+
+
+def test_an_open_paper_is_judged_on_its_passages_and_a_doubtful_keep_goes_last(tmp_path, monkeypatch):
+    rows = {"PMC50": "One patient had a COL4A1 mutation.", "PMC60": "Patient 2 carried COL4A1 c.2263G&gt;A.",
+            "PMC70": "Only TSC2 was sequenced.", "PMC80": "COL4A1 was on the panel."}
+    _bodies(monkeypatch, rows)
+    answers, abstracts = {"50": "yes", "60": "no", "80": "no"}, []
+    search = [_open(p) for p in ("50", "60", "70", "80")] + [_meta("90", "2026-03-01")]
+    fakes = {"passages_verdict": lambda _c, _t, _m, _p, pmid, *_: {"own_carrier": answers[pmid], "reason": "r"},
+             "llm_verdict": lambda _c, _t, _m, _p, pmid, *_: abstracts.append(pmid) or {"read_full_text": True, "reason": "r"}}
+    _st, snap, manifest, ledger = _fetch(tmp_path, monkeypatch, llm=True, skip_clinvar=True, search=search, fakes=fakes)
+    assert abstracts == ["90"], "only the paper with no open text is asked about on its abstract"
+    got = {p: (s["triage"]["keep"], s["triage"].get("extract_last"), s["triage"].get("promoted_by")) for p, s in ledger.items()}
+    assert got == {"50": (True, None, None), "60": (True, True, "body_scan"), "70": (False, None, None),
+                   "80": (False, None, None), "90": (True, None, None)}
+    assert manifest["passages_answers"] == {"no": 2, "no gene": 1, "yes": 1} and manifest["extract_last"] == 1
+    assert [p.pmid for p in cli._paper_inputs(snap)][-1] == "60"
+
+
+def test_an_unclear_answer_keeps_a_paper_for_last(tmp_path, monkeypatch):
+    _bodies(monkeypatch, {"PMC50": "COL4A1 was altered in one tumor-bearing man."})
+    *_, ledger = _fetch(tmp_path, monkeypatch, llm=True, skip_clinvar=True, search=[_open("50")], answer="unclear")
+    assert ledger["50"]["triage"]["keep"] and ledger["50"]["triage"]["extract_last"]
+
+
+def test_a_paper_already_extracted_is_not_asked_again(tmp_path, monkeypatch):
+    _bodies(monkeypatch, {"PMC50": "One patient had a COL4A1 mutation."})
+    _st, _snap, manifest, _l = _fetch(tmp_path, monkeypatch, llm=True, skip_clinvar=True, search=[_open("50")], read=["50"])
+    assert manifest["passages_answers"] == {}
+
+
+def test_with_no_credit_papers_wait_instead_of_being_kept(tmp_path, monkeypatch):
+    """Every call fails: keeping each paper on no evidence would send the whole pool to extraction."""
+    from col4a1a2.extract import passages, triage
+
+    _bodies(monkeypatch, {f"PMC{p}": "One patient had a COL4A1 mutation." for p in ("50", "60")})
+    calls = []
+
+    def refuse(*a, **k):
+        calls.append(1)
+        raise RuntimeError("Your credit balance is too low to access the Anthropic API.")
+
+    class Client:
+        class messages:
+            create = staticmethod(refuse)
+
+    fakes = {"passages_verdict": passages.passages_verdict, "llm_verdict": triage.llm_verdict,
+             "make_anthropic": lambda _st: Client()}
+    _st, _snap, manifest, ledger = _fetch(tmp_path, monkeypatch, llm=True, skip_clinvar=True, fakes=fakes,
+                                          search=[_open("50"), _open("60"), _meta("90", "2026-03-01")])
+    assert len(calls) == 1, "one refusal is enough"
+    assert manifest["triage_deferred_by_budget"] == 3 and all("triage" not in s for s in ledger.values())
+
+
+def test_a_gene_named_only_in_a_caption_falls_back_to_the_abstract(tmp_path, monkeypatch):
+    """There is no passage to show, and waiting for one would leave the paper untriaged for ever."""
+    from col4a1a2.extract import passages
+
+    row = ("Exomes.</p><table-wrap><caption><p>COL4A1 panel</p></caption><table><tr><th>Gene</th></tr>"
+           "<tr><td>TSC2</td></tr></table></table-wrap><p>End.")
+    _bodies(monkeypatch, {"PMC50": row})
+    _st, _snap, manifest, ledger = _fetch(tmp_path, monkeypatch, llm=True, skip_clinvar=True, search=[_open("50")],
+                                          fakes={"passages_verdict": passages.passages_verdict})
+    assert manifest["triage_deferred_by_budget"] == 0 and ledger["50"]["triage"]["llm_reason"] == "no variant"
+
+
+def test_a_gene_named_only_in_an_appendix_is_not_a_paper_that_names_none(tmp_path, monkeypatch):
+    """The text we parse leaves appendices out, so its silence alone must not reject a paper unasked."""
+    xml = _BODY.format(row="A panel was sequenced.")
+    app = xml.replace("</article>", "<back><app-group><app><p>Genes: COL4 A1, TSC2.</p></app></app-group></back></article>")
+    ref = xml.replace("</article>", "<back><ref-list><ref><p>COL4A1 disease.</p></ref></ref-list></back></article>")
+    assert app != xml
+    monkeypatch.setattr(ncbi, "pmc_full_texts", lambda _c, ids, _e: {p: x.encode() for p, x in (("PMC50", app), ("PMC60", ref)) if p in ids})
+    _st, _snap, manifest, ledger = _fetch(tmp_path, monkeypatch, llm=True, skip_clinvar=True, search=[_open("50"), _open("60")])
+    assert manifest["passages_answers"] == {"no gene": 1} and ledger["60"]["triage"]["own_carrier"] == "no gene"
+    assert ledger["50"]["triage"]["llm_reason"] == "no variant", "asked about on its abstract"

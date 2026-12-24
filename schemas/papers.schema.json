@@ -401,6 +401,18 @@
           "default": null,
           "title": "Deferred"
         },
+        "extract_last": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Extract Last"
+        },
         "keep": {
           "anyOf": [
             {
@@ -448,6 +460,18 @@
           ],
           "default": null,
           "title": "Llm Reason"
+        },
+        "own_carrier": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Carrier"
         },
         "promote": {
           "anyOf": [

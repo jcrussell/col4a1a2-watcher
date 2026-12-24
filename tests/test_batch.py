@@ -331,3 +331,24 @@ def test_limit_on_challenges_is_the_next_papers_that_need_a_review(tmp_path, mon
         assert len({r["pmid"] for r in jsonl.read(challenges)}) == n
     assert capsys.readouterr().out.strip().splitlines()[-1].startswith(
         "3 papers: 0 challenged, 3 already done, 0 failed, $")
+
+
+def test_a_batch_the_api_refuses_leaves_no_marker(tmp_path, monkeypatch, fake_anthropic):
+    """No credit: the API answered, so no batch exists and the requests need no person's check."""
+    client = fake_anthropic(default_output=make_paper_extraction())
+    st, snap = _setup(tmp_path, monkeypatch, client, n=2)
+    real_create = client.messages.batches.create
+
+    class Refused(Exception):
+        status_code = 400
+
+    def refuse(**kw):
+        raise Refused("credit balance is too low")
+    client.messages.batches.create = refuse
+    import pytest
+
+    with pytest.raises(Refused):
+        cli.cmd_extract(cmd_args(st, snap))
+    assert not list(st.batches_dir.glob("*.submitting.json"))
+    client.messages.batches.create = real_create
+    assert cli.cmd_extract(cmd_args(st, snap)) == 0 and len(jsonl.read(st.extractions)) == 2

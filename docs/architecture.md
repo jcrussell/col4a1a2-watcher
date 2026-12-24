@@ -14,7 +14,7 @@ flowchart LR
   end
 
   FETCH["papers fetch"]
-  GATE{"triage gate<br/>Haiku, title and abstract"}
+  GATE{"triage gate<br/>Haiku, gene passages<br/>or abstract"}
   SNAP[("data/raw/&lt;date&gt;<br/>papers · full text · manifest")]
   EXTRACT["extractions run<br/>Opus, full text or abstract, batched"]
   RECS[("data/curated<br/>extractions · challenges · ledger")]
@@ -43,11 +43,11 @@ flowchart LR
   RECS -.-> REPORT
 ```
 
-Rejected candidates are still recorded in the snapshot and the ledger, with the reason, so a triage change can be evaluated against them later. Only kept papers have their full text downloaded.
+Rejected candidates are still recorded in the snapshot and the ledger, with the reason, so a triage change can be evaluated against them later. Only kept papers have their full text stored in the snapshot.
 
 ## Stages
 
-**`papers fetch`** searches Europe PMC (in date slices, recorded in `discovery.jsonl`) and PubTator 3 for a date window, adds the papers ClinVar's COL4A1 and COL4A2 records cite and the open papers whose full text names a gene and a sequencing method, takes the union of PMIDs, triages the candidates, and downloads open-access full text only for the ones that survive. It also reads the full text of rejected open-access papers through NCBI efetch, in batches, and keeps one whose body names a carrier variant (the body scan); if the body names a gene with no variant beside it, it opens the paper's supplementary tables and applies the same test (the supplement scan). `--pmid` fetches named papers instead of searching, and keeps them. For the kept papers it fetches supplementary files and figure images, from the PMC Article Datasets on AWS first and Europe PMC's bundle second, parses any supplementary tables, and transcribes figures where the text looks to be missing its variants. It writes `papers.jsonl`, the raw JATS XML and bundle members per paper, and a `manifest.json` recording the queries, window, counts, request totals, rate-limiter sleep and what the supplement and figure stages cost.
+**`papers fetch`** searches Europe PMC (in date slices, recorded in `discovery.jsonl`) and PubTator 3 for a date window, adds the papers ClinVar's COL4A1 and COL4A2 records cite and the open papers whose full text names a gene and a sequencing method, takes the union of PMIDs, and triages the candidates: open papers not yet extracted on the passages of their full text that name a gene (read through NCBI efetch, in batches), the rest on title and abstract. It keeps a rejected open-access paper whose body names a carrier variant (the body scan); if the body names a gene with no variant beside it, it opens the paper's supplementary tables and applies the same test (the supplement scan). `--pmid` fetches named papers instead of searching, and keeps them. For the kept papers it fetches supplementary files and figure images, from the PMC Article Datasets on AWS first and Europe PMC's bundle second, parses any supplementary tables, and transcribes figures where the text looks to be missing its variants. It writes `papers.jsonl`, the raw JATS XML and bundle members per paper, and a `manifest.json` recording the queries, window, counts, request totals, rate-limiter sleep and what the supplement and figure stages cost.
 
 **`extractions run`** sends each kept paper to Claude and stores one structured record per paper in the tracked `data/curated/extractions.jsonl`, naming the snapshot that holds its text, together with the served and requested model, effort, prompt version, schema version, token usage and a quote-grounding report. Papers already extracted at the current prompt version, requested model and text hash are skipped, so the command is safe to re-run; `--budget-usd` caps one run's spend.
 

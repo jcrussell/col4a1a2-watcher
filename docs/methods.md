@@ -25,28 +25,41 @@ The query is deliberately broad, and we do not tighten it. Whatever a query excl
 
 ## Triage
 
-Most candidates are irrelevant: the gate keeps about 9% of open-access candidates and about a third of closed-access ones, where clinical case reports are concentrated. Triage runs **before any full text is downloaded**, on title and abstract only, and asks one question: does this paper plausibly report a COL4A1 or COL4A2 variant carried by a specific individual?
+Most candidates are irrelevant: on abstracts alone the gate kept about 9% of open-access candidates and about a third of closed-access ones, where clinical case reports are concentrated. Triage asks Haiku whether a paper is worth reading in full, and what it shows depends on what is open:
 
-Haiku answers it for about a hundredth of a cent per paper. The prompt is explicitly recall-biased, because a false yes costs one full-text read and a false no loses the evidence permanently. Decisions are cached by triage prompt version and requested model, so re-fetching a window is free.
+- **Open text** (`extract/passages.py`): Python finds each sentence naming COL4A1 or COL4A2, with the sentence either side and its section heading, and each matching table row with its caption and header. Haiku sees those with the title and abstract, and says whether this paper's own people carry a germline variant: yes, no or unclear. An article that names neither gene anywhere outside its references is rejected without asking.
+- **No open text, or no passage to show** (the gene is only in a part we do not parse, such as an appendix): title and abstract only. The question is whether the paper plausibly reports a variant carried by a specific individual, and the prompt leans toward yes, because a false no loses the evidence.
+
+A paper already extracted is not asked about its passages. A call costs a few hundredths of a cent or less. Decisions are cached by prompt version, requested model and, for passages, the text shown, so fetching a window again is free. A call that fails for want of credit leaves its paper, and those after it, for a later run.
+
+**A doubtful paper goes last; it is not dropped.** An "unclear", or a "no" on a paper with evidence of a carrier (a variant beside the gene, PubTator or ClinVar), is kept and marked `extract_last`: `extractions run` takes it after the likely papers, so a budget reaches those first. On 251 papers with records the answer was "no" for 4 and "unclear" for 6, and this rule keeps all 10 (`docs/validation.md`, section 12).
 
 ```mermaid
 flowchart TD
-  CAND["Candidate paper<br/>title + abstract"] --> KEY{"API key available?"}
+  CAND["Candidate paper"] --> KEY{"API key available?"}
   KEY -- no --> KW{"Keyword rule:<br/>gene + clinical term"}
-  KEY -- yes --> LLM{"Haiku: variants in<br/>specific individuals?"}
-  LLM -- yes --> KEEP["Keep: download full text,<br/>queue for extraction"]
-  LLM -- no --> PRO{"Evidence beyond the abstract:<br/>PubTator snippet shows a carrier,<br/>or ClinVar cites it + clinical term?"}
-  PRO -- yes --> KEEP
+  KEY -- yes --> OPEN{"Open text?"}
+  OPEN -- "yes, names no gene" --> PRO
+  OPEN -- "yes, names a gene" --> PASS{"Haiku, on the gene passages:<br/>does this paper's own<br/>patient carry a variant?"}
+  OPEN -- no --> LLM{"Haiku, on title + abstract:<br/>variants in specific individuals?"}
+  PASS -- yes --> KEEP["Keep: download full text,<br/>queue for extraction"]
+  PASS -- unclear --> LAST["Keep, extract last"]
+  PASS -- no --> PRO{"Other evidence:<br/>PubTator snippet shows a carrier,<br/>or ClinVar cites it + clinical term?"}
+  LLM -- yes --> KEEP
+  LLM -- no --> PRO
+  PRO -- "yes, after passages" --> LAST
+  PRO -- "yes, after abstract" --> KEEP
   PRO -- no --> SCAN{"Open access: body, or else a<br/>supplementary table, names a<br/>gene beside a variant?"}
-  SCAN -- yes --> KEEP
-  SCAN -- no --> SKIP["Skip: record decision<br/>and reason, no download"]
+  SCAN -- "yes, after passages" --> LAST
+  SCAN -- "yes, after abstract" --> KEEP
+  SCAN -- no --> SKIP["Skip: record decision<br/>and reason"]
   KW -- yes --> KEEP
   KW -- no --> SKIP
 ```
 
 Refinements around the gate:
 
-- **Evidence from beyond the abstract** overrides a negative decision, because the model sees only the abstract and the papers it misses are the ones whose abstract does not mention our genes. PubTator's search returns a sentence of full text with its gene and variant annotations for each hit; `pubtator.snippet_carrier` keeps a paper when that sentence ties a human HGVS variant to COL4A1 or COL4A2, or annotates the gene beside words about patients or carriers and none about expression, association, animals, tumours or the Alport genes. Measured, it recovers 15 of 20 verified false negatives for 71 extra reads. A ClinVar citation keeps a paper when its abstract carries a clinical keyword, which separates cohorts from the guidelines submitters cite for every gene. The ledger records which promoter decided (`promoted_by`).
+- **Evidence from beyond the abstract** overrides a negative decision. It was built when the model saw only abstracts, and missed the papers whose abstract does not mention our genes; it still decides for papers with no open text. PubTator's search returns a sentence of full text with its gene and variant annotations for each hit; `pubtator.snippet_carrier` keeps a paper when that sentence ties a human HGVS variant to COL4A1 or COL4A2, or annotates the gene beside words about patients or carriers and none about expression, association, animals, tumours or the Alport genes. Measured, it recovers 15 of 20 verified false negatives for 71 extra reads. A ClinVar citation keeps a paper when its abstract carries a clinical keyword, which separates cohorts from the guidelines submitters cite for every gene. The ledger records which promoter decided (`promoted_by`).
 - **The full-text search** (`[fulltext]` in the config) adds open papers whose text names a gene and a sequencing method, which no title or abstract search finds. The model turns most of them down, and the body and supplement scans decide. It is asked over the whole window every time, since a paper's text can be indexed long after its date.
 - **The supplement scan** (`supplement_scan.py`) opens the supplementary tables of a rejected open-access paper whose body names a gene, outside expression or association, with no variant beside it, and keeps the paper if a table row names both. Each paper is opened once.
 - **A paper asked for by PMID** (`papers fetch --pmid`) is fetched without a search and kept whatever triage says.

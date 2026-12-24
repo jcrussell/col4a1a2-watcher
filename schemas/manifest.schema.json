@@ -299,6 +299,18 @@
       "title": "Europepmc Query",
       "type": "string"
     },
+    "extract_last": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Extract Last"
+    },
     "fetched_at": {
       "title": "Fetched At",
       "type": "string"
@@ -460,6 +472,21 @@
       "default": 0,
       "title": "Papers",
       "type": "integer"
+    },
+    "passages_answers": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Passages Answers"
     },
     "pmid_lookup_requested": {
       "anyOf": [

@@ -31,6 +31,7 @@ from col4a1a2.extract import rows as rows_mod
 from col4a1a2.extract.batch import Batch, Deferred, passes
 from col4a1a2.extract.challenge import records_digest
 from col4a1a2.extract.llm import Policy, ResponseArchive, SpendMeter
+from col4a1a2.extract.passages import names_no_gene, passages_verdict
 from col4a1a2.extract.prompt import PaperInput
 from col4a1a2.extract.schema import ROUTES
 from col4a1a2.extract.triage import TRIAGE_PROMPT_VERSION, TriageCache, decide, keyword_signals, llm_verdict
@@ -38,7 +39,7 @@ from col4a1a2.http import PoliteClient, TooManyFailures
 from col4a1a2.ledger import Ledger, needs_review
 from col4a1a2.sources import clinvar, europepmc, ncbi, pubtator
 from col4a1a2.sources.europepmc import citation
-from col4a1a2.sources.fulltext import TextRegion, jats_inventory, jats_to_text
+from col4a1a2.sources.fulltext import TextRegion, jats_inventory, jats_to_text, names_gene_anywhere
 
 log = logging.getLogger("col4a1a2")
 
@@ -285,10 +286,12 @@ def _enrich(
 def cmd_fetch_papers(a: argparse.Namespace) -> int:
     from col4a1a2.extract.triage import (
         body_carrier_units,
+        judge_passages,
         keep_named,
         keep_prior_promotion,
         promote_on_body,
         promote_on_supplement,
+        set_order,
         wants_supplements,
     )
     from col4a1a2.supplement_scan import ScanCache
@@ -506,6 +509,37 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
     n_triage_deferred = 0
     fig_llm = Policy(st.figure_model, st.figure_effort, archive, refresh=a.no_llm_cache)
 
+    # An open paper is asked about on the passages of its text that name a gene
+    # (`extract/passages.py`); one with no open text, on its abstract. A paper
+    # already extracted is not asked again, and one named by PMID is kept anyway.
+    scans = ScanCache(st.supplement_scans)
+    open_texts: dict[str, bytes] = {}
+    if use_llm and not a.no_body_scan and not asked_for:
+        open_texts = ncbi.pmc_full_texts(client, sorted({
+            m.pmcid for m in metas if m.pmcid and m.is_open_access and not ledger.was_extracted(m.pmid)}), email)
+    n_answers: Counter = Counter()
+    scanned: dict[str, dict | None] = {}
+
+    def scan_supplements(pmcid: str) -> dict | None:
+        """One attempt a run: a scan that fails before the question is not repeated after it."""
+        if pmcid not in scanned:
+            scanned[pmcid] = supplement_scan(client, scans, pmcid, st)
+        return scanned[pmcid]
+
+    def on_passages(m) -> dict | None:
+        """The verdict on the paper's open text, {} if it has none to ask about, None if it could not be asked."""
+        pt = jats_to_text(open_texts[m.pmcid]) if m.pmcid in open_texts else None
+        if pt is None or not pt.body.strip():
+            return {}
+        text = pt.as_prompt_text()
+        if names_no_gene(text):
+            return {} if names_gene_anywhere(open_texts[m.pmcid]) else {"own_carrier": "no gene"}
+        if not a.no_supplements and not body_carrier_units(pt.body) and wants_supplements(pt.body):
+            got = scan_supplements(m.pmcid)
+            if got and got.get("units"):
+                text += "\n\n[TABLE] Rows of the supplementary tables\n" + "\n".join(got["units"])
+        return passages_verdict(acl, tcache, meter, triage_llm, m.pmid, m.title, m.abstract, text)
+
     triaged: list[tuple[europepmc.PaperMeta, list[dict], dict]] = []
     for m in metas:
         doc = annots.get(m.pmid, {})
@@ -516,7 +550,17 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
                              snippet_carrier=pubtator.snippet_carrier(snippets.get(m.pmid, []), gene_ids),
                              clinvar_cited=m.pmid in vouched)
         if use_llm:
-            cached = llm_verdict(acl, tcache, meter, triage_llm, m.pmid, m.title, m.abstract)
+            verdict = on_passages(m)
+            prior = ledger.state(m.pmid or "").get("triage") or {}
+            if verdict == {} and prior.get("own_carrier"):
+                # This run did not read the text, so an abstract does not overrule the run that did.
+                verdict = {"own_carrier": prior["own_carrier"], "reason": prior.get("llm_reason") or ""}
+            if verdict:
+                n_answers[verdict["own_carrier"]] += 1
+                judge_passages(tr, verdict)
+                triaged.append((m, hints, tr))
+                continue
+            cached = None if verdict is None else llm_verdict(acl, tcache, meter, triage_llm, m.pmid, m.title, m.abstract)
             if cached is None:
                 # No verdict rather than a guessed one; the next run with budget
                 # asks. Evidence from beyond the abstract keeps a paper now; any
@@ -542,8 +586,11 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
     log.info("triage: %d of %d papers kept (%s); cache hits %d, new calls %d",
              n_keep_all, len(metas), "llm" if use_llm else "keyword", tcache.hits, tcache.misses)
     if n_triage_deferred:
-        log.warning("budget of $%.2f reached: %d papers left untriaged for a later run",
-                    a.budget_usd, n_triage_deferred)
+        log.warning("%s: %d papers left untriaged for a later run",
+                    "the account cannot call Claude" if meter.blocked else f"budget of ${a.budget_usd:.2f} reached"
+                    if meter.over_budget() else "calls failed", n_triage_deferred)
+    if n_answers:
+        log.info("asked on passages of the open text: %s", dict(sorted(n_answers.items())))
     # The body scan, before any verdict is recorded: a rejected open-access paper
     # whose body names a carrier variant is kept (`triage.promote_on_body`).
     # Through NCBI efetch, 20 articles a request: Europe PMC serves one per
@@ -555,11 +602,12 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
     supplement_read: set[str] = set()
     n_sup_scan = n_sup_promoted = 0
     if not a.no_body_scan:
-        scans = ScanCache(st.supplement_scans)
         scan = [(m, tr) for m, _hints, tr in triaged
                 if not tr.get("keep") and not tr.get("deferred") and m.pmcid and m.is_open_access]
         n_body_requested = len(scan)
-        texts = ncbi.pmc_full_texts(client, sorted({m.pmcid for m, _ in scan}), email) if scan else {}
+        texts = {p: open_texts[p] for p in {m.pmcid for m, _ in scan} & set(open_texts)}
+        if want := sorted({m.pmcid for m, _ in scan} - set(texts)):
+            texts |= ncbi.pmc_full_texts(client, want, email)
         for m, tr in scan:
             if m.pmcid not in texts:
                 continue
@@ -571,7 +619,7 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
             # A gene named with no variant: the variant may be in a supplementary table.
             if not tr["keep"] and not a.no_supplements and wants_supplements(body):
                 n_sup_scan += 1
-                got = supplement_scan(client, scans, m.pmcid, st)
+                got = scan_supplements(m.pmcid)
                 if got is not None:
                     supplement_read.add(m.pmid)
                     n_sup_promoted += promote_on_supplement(tr, got["n_units"])
@@ -587,6 +635,7 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
         if m.pmid and not tr.get("deferred"):
             n_keep_all += keep_prior_promotion(tr, ledger.state(m.pmid).get("triage"), body_read=m.pmid in body_read,
                                                supplement_read=m.pmid in supplement_read)
+    n_last = sum(set_order(tr) for _m, _hints, tr in triaged)
     triaged.sort(key=lambda x: (x[2]["keep"], x[2]["pubtator_gene_linked_variant"],
                                 x[2]["pubtator_search_hit"], x[0].first_pub_date or ""), reverse=True)
     # Write point 3. Recorded for every triaged candidate, including the ones
@@ -609,6 +658,7 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
             # alone are unchanged and not recorded again.
             if tr.get("promoted_by"):
                 verdict["promoted_by"] = tr["promoted_by"]
+            verdict |= {k: tr[k] for k in ("own_carrier", "extract_last") if tr.get(k)}
             ledger.record_triage(m.pmid, verdict)
     # After the candidate events: where each looked-up paper's first author
     # is, derived offline from the metadata already in hand.
@@ -742,6 +792,7 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
         "supplement_scan_promoted": n_sup_promoted,
         "fulltext_query": st.fulltext_query if not a.skip_fulltext and not asked_for else "",
         "fulltext_hits": len(fulltext), "fulltext_only": n_fulltext_only,
+        "passages_answers": dict(sorted(n_answers.items())), "extract_last": n_last,
         **({"named_pmids": asked_for} if asked_for else {}),
         "already_read": n_already_read,
         "candidates_cut_by_limit": max(0, n_triaged - a.limit) if a.limit else 0,
@@ -824,13 +875,15 @@ def _full_text(client: PoliteClient, pmcid: str, email: str) -> tuple[bytes | No
 
 def _paper_inputs(snap: Path, *, include_all: bool = False) -> list[PaperInput]:
     """A snapshot's papers as extraction inputs: those triage kept, or with
-    `include_all` every paper whose text arrived."""
+    `include_all` every paper whose text arrived. The ones triage doubts come
+    last, so a budget or a limit is spent on the likely ones first."""
+    rows = sorted(jsonl.read(snap / "papers.jsonl"), key=lambda r: bool((r.get("triage") or {}).get("extract_last")))
     return [
         PaperInput(pmid=r["pmid"], pmcid=r.get("pmcid"), title=r.get("title", ""), text=r["text"],
                    abstract_only=r["abstract_only"], pubtator_hints=r.get("pubtator_hints", []),
                    journal=r.get("journal"), pub_date=r.get("first_pub_date"),
                    regions=[TextRegion(**d) for d in r.get("regions", [])])
-        for r in jsonl.read(snap / "papers.jsonl")
+        for r in rows
         if not r.get("fulltext_failed")
         and (include_all or r.get("triage", {}).get("keep", True))
     ]
