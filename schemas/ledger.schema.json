@@ -271,6 +271,18 @@
           "default": null,
           "title": "Pubtator Snippet Carrier"
         },
+        "supplement_carrier_units": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Supplement Carrier Units"
+        },
         "title_abstract_mention": {
           "anyOf": [
             {

@@ -2,7 +2,7 @@
 
 How we have checked the extraction and its review against something other than themselves, what each check found, and what it decided. Each section gives the question, enough method to run it again with `col4a1a2-dev`, the result, its limits and the decision. The dated entries in [measurements](measurements.md) hold the full numbers; this page is the index to them and the argument they make together.
 
-The tools live in `col4a1a2-dev`, not in the pipeline's CLI, because they measure the pipeline rather than run it. Their outputs go to the gitignored `data/validation/` or, for the person's labels, to `data/curated/labels/`, the only validation data that is tracked and published. A dataset and the mechanism that built it are kept or dropped together: the subagent comparison rows were dropped on 2026-12-08, and the tool that made them stayed.
+The tools live in `col4a1a2-dev`, not in the pipeline's CLI, because they measure the pipeline rather than run it. Their outputs go to the gitignored `data/validation/` or, for the person's labels, to `data/curated/labels/`, the only validation data that is tracked and published. A dataset and the mechanism that built it are kept or dropped together: the subagent comparison rows were dropped on 2026-12-08, and the tool that made them stayed. A tool whose question is answered is removed and its write-up kept: the code of section 10 is at the tag `backup/reference-discovery-pre-squash`.
 
 | Check | Against | Tool | Entry in measurements |
 |---|---|---|---|
@@ -14,6 +14,7 @@ The tools live in `col4a1a2-dev`, not in the pipeline's CLI, because they measur
 | 6. A person's labels | one non-specialist reader | `labels` and the review page | 2026-12-05, 2026-12-08 |
 | 7. Open copies of papers not read in full | Europe PMC's full-text link lists | `opencopies` | 2026-12-12 |
 | 9. Other people's reviews | reference lists of two systematic reviews | one-off | 2026-12-22 |
+| 10. Our papers' reference lists | the ledger, and open papers' full text | `references`, removed | 2026-12-24 |
 
 ## 1. What the API approach misses (2026-11-04)
 
@@ -132,3 +133,15 @@ Bonaventura's search closed on 1 July 2024. Of the 209 papers with a released re
 **Limits.** 16 references are the ones a preview page chose to show, not a sample. A reference list is not a list of included studies. A paper first published near the closing date may still be in the review.
 
 **Decision.** The full diff waits for the list of 99, which the authors have been asked for. It would mostly measure the closed-access gap (section 5). Nothing here suggests a gap in discovery.
+
+## 10. The reference lists of the papers we read (2026-12-24)
+
+**Question.** Discovery reads titles, abstracts and index fields. Do the papers we hold cite carrier papers it missed, and are their reference lists the way to find them?
+
+**Method.** `col4a1a2-dev references` collects every reference list, subtracts the ledger, and keeps a cited paper whose citing sentence names our genes or whose own indexed text does; the pipeline's body scan then reads those PubMed Central serves. For comparison it runs the same scan over open papers whose full text names a gene and a sequencing method, with no reference list involved. The rule for acting on the result was fixed before the run.
+
+**Result.** 22,551 cited papers are not in the ledger. Nine readable ones name a COL4A1 or COL4A2 variant in their own patients, three of them only in a supplement; three more name the gene alone. The comparison found 33 such papers among 843, for 58 requests instead of about 750, and only 3 of the 33 are cited by a paper we read.
+
+**Limits.** The carrier judgements are a model's, made from the matching sentence or row. The body scan sees no supplements.
+
+**Decision.** Reference lists are not worth a discovery source. The full-text pool is: the gap is papers whose abstract never names the gene, and it was large enough to close. Both the search and a scan of supplementary tables joined `papers fetch` the same day (`docs/measurements.md`). Of the nine papers, that fetch kept six; `--pmid` added the other three, and 32398770, the weakest, was not extracted. This corrects section 9, which saw no sign of a discovery gap.

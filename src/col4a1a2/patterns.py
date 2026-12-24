@@ -52,6 +52,11 @@ BODY_VARIANT = re.compile(
 BODY_UNIT_SPLIT = re.compile(
     r"(?<!\bFig\.)(?<!\bFigs\.)(?<!\bal\.)(?<!\be\.g\.)(?<!\bi\.e\.)(?<!\bvs\.)(?<!\bRef\.)(?<!\bNo\.)"
     r"(?<=[.;])\s+|\n")
+# A body sentence about the gene in another setting (expression, association, animals, tumors). A rejected paper
+# whose every mention of the gene is one of these has no carrier table worth opening its supplements for.
+# Narrower than SNIPPET_ELSEWHERE: a kidney cohort's table names COL4A1 beside COL4A3 to COL4A5.
+BODY_ELSEWHERE = re.compile(r"GWAS|genome-wide association|\brs\d|express(?!ivity)|\bmice\b|mouse|murine|tumou?r|cancer|"
+                            r"carcinoma|mRNA", re.IGNORECASE)
 # Case-sensitive, unlike GENE_RE: a body that writes "col4a1" means the mouse gene.
 GENE_SYMBOL = re.compile(r"\bCOL4A[12]\b")
 

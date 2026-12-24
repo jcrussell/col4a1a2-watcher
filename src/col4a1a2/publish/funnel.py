@@ -34,10 +34,13 @@ TRIAGE_BRANCHES = {
     "pubtator_snippet": "Rescued by a PubTator full-text sentence",
     "pubtator_linked_variant": "Rescued by a PubTator gene-linked variant",
     "body_scan": "Rescued by its full text naming a carrier variant",
+    "supplement_scan": "Rescued by a supplementary table naming a carrier variant",
+    "named": "Asked for by PubMed ID",
     "earlier_rule": "Kept only by an earlier triage rule",
 }
 READ_LABELS = {"full": "Full text", "abstract": "Abstract only", "title": "Title only", "unknown": "Not recorded"}
-SOURCE_LABELS = {"europepmc": "Europe PMC", "pubtator": "PubTator", "clinvar": "ClinVar"}
+SOURCE_LABELS = {"europepmc": "Europe PMC", "pubtator": "PubTator", "clinvar": "ClinVar",
+                 "fulltext": "Europe PMC full text", "named": "PubMed ID"}
 VERDICT_LABELS = {"upheld": "Upheld", "unverifiable": "Could not verify", "disputed": "Disputed",
                   "not a carrier finding": "Not a carrier finding",
                   "dispute not grounded": "Dispute not grounded", "not reviewed": "Not reviewed"}
@@ -182,12 +185,12 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
         c = Counter(kind[p] for p in pmids)
         return [_part(k, READ_LABELS[k], c[k]) for k in (*READ_KINDS, "unknown") if c[k] or k != "unknown"]
 
-    found_by = ", ".join(f"{SOURCE_LABELS[k]} {totals[k]:,}" for k in SOURCE_LABELS)
+    found_by = ", ".join(f"{SOURCE_LABELS[k]} {totals[k]:,}" for k in SOURCE_LABELS if totals[k])
     read_now = read_by.total() - read_by["earlier_rule"]
     keyword = f", {kept_by['keyword']:,} by the keyword rule" if kept_by["keyword"] else ""
     waiting = f" and {len(pending):,} {'is' if len(pending) == 1 else 'are'} waiting" if pending else ""
     rescues = (f", and rescued {rescued:,} the model would have dropped, because a ClinVar record cites the "
-               "paper or PubTator finds a variant in it") if rescued else ""
+               "paper, or PubTator or the paper's own full text or tables show a variant in it") if rescued else ""
     n_earlier = read_by["earlier_rule"]
     earlier = (f"; another {n_earlier:,} {'was' if n_earlier == 1 else 'were'} read because an earlier version "
                f"of triage kept {'it' if n_earlier == 1 else 'them'}") if n_earlier else ""
@@ -273,7 +276,7 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
     pool = {"not_relevant": shown(not_relevant), **{b: shown([i for i in kept if branch[i] == b]) for b in TRIAGE_BRANCHES},
             "earlier_rule": shown([i for i in candidates if branch[i] == "earlier_rule"])}
     for b in ("not_relevant", "model", "keyword", "clinvar", "pubtator_snippet", "pubtator_linked_variant",
-              "body_scan", "earlier_rule"):
+              "body_scan", "supplement_scan", "named", "earlier_rule"):
         if pool.get(b):
             pick = _newest(pool[b], fold, prefer={i for i in pool[b] if fold[i].get("pmid") in published})[0]
             examples.append(_example(pick, fold[pick], b, outcome(pick), quote=b != "keyword"))

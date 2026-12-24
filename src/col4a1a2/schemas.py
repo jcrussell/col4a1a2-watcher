@@ -90,12 +90,16 @@ class TriageVerdict(Row):
     clinvar_cited: bool | None = None
     promote: bool | None = None
     # Which evidence kept a paper the model did not: pubtator_snippet, clinvar,
-    # body_scan (its full text names a carrier variant), or
+    # body_scan (its full text names a carrier variant), supplement_scan (a
+    # supplementary table does), named (a person asked for it by PMID), or
     # pubtator_linked_variant (a paper the budget left unasked).
     promoted_by: str | None = None
     # Body sentences or table rows naming a gene beside a variant, for a
     # rejected open-access paper the body scan read.
     body_carrier_units: int | None = None
+    # The same count over a rejected paper's supplementary tables, if the
+    # supplement scan read them.
+    supplement_carrier_units: int | None = None
     # The model was not asked, because the run's budget was spent.
     deferred: bool | None = None
 
@@ -436,6 +440,16 @@ class ManifestRow(Row):
     # text lets PMC return front matter only, which resolves and says nothing.
     body_scan_with_body: int | None = None
     body_scan_promoted: int | None = None
+    # The supplement scan: rejected papers whose body names a gene and no
+    # variant, those whose supplements could be asked for, and those it kept.
+    supplement_scan_requested: int | None = None
+    supplement_scan_resolved: int | None = None
+    supplement_scan_promoted: int | None = None
+    # The full-text search ("" when not asked), its hits, and those no other source found.
+    fulltext_query: str | None = None
+    fulltext_hits: int | None = None
+    fulltext_only: int | None = None
+    named_pmids: list[str] | None = None  # `--pmid`: the only papers this run asked for
     pubtator_export_requested: int | None = None
     pubtator_export_resolved: int | None = None
     text_affecting: dict[str, float] | None = None
@@ -744,7 +758,7 @@ class ApiResponse(Row):
 
     digest: str
     written_at: str
-    site: Literal["extract", "triage", "figure", "challenge"]
+    site: Literal["extract", "triage", "figure", "challenge", "passages"]
     requested_model: str
     effort: str | None
     max_tokens: int
@@ -752,6 +766,18 @@ class ApiResponse(Row):
     batch_id: str | None = None  # answered through the Message Batches API, billed at half price
     request: Loose
     response: Loose
+
+
+class SupplementScanRow(Row):
+    """What the supplement scan found in one paper's tables (`supplement_scan.py`); a cache, never published."""
+
+    pmcid: str
+    scan_version: int
+    written_at: str
+    n_files_read: int
+    n_files_unread: int
+    n_units: int
+    units: list[str]
 
 
 class SurveyPair(Row):
@@ -800,7 +826,7 @@ class BatchRequest(Row):
     """One request in a batch: what `llm.call` would have archived it under."""
 
     digest: str
-    site: Literal["extract", "triage", "figure", "challenge"]
+    site: Literal["extract", "triage", "figure", "challenge", "passages"]
     requested_model: str
     effort: str | None
     max_tokens: int
@@ -1292,7 +1318,8 @@ class LiteratureRow(Row):
                                                  "full text was available to read)")
     found_by: str = Field(description="Every source that found the paper, comma-separated: europepmc (title or "
                                       "abstract search), pubtator (full-text gene and variant annotations), "
-                                      "clinvar (cited by a COL4A1/COL4A2 ClinVar record)")
+                                      "clinvar (cited by a COL4A1/COL4A2 ClinVar record), fulltext (Europe PMC "
+                                      "full-text search), named (asked for by PubMed ID)")
     gate_kept: bool | None = Field(description="The triage gate judged the paper worth reading; empty if not triaged")
     gate_reason: str = Field(description="The gate's one-line reason, machine-written")
     status: str = Field(description="What became of the paper: extracted, kept_not_read, kept_pending, "
@@ -1519,6 +1546,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "paper_labels.jsonl": PaperLabelRow,
     "labels-page.json": LabelsPage,
     "survey-audit.json": SurveyAudit,
+    "supplement_scans.jsonl": SupplementScanRow,
 }
 
 # Files matched by suffix rather than name, one per call or per batch.

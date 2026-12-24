@@ -199,14 +199,17 @@ def fetch_bundle(
 
 def fetch_s3_bundle(client: PoliteClient, pmcid: str, *, deadline_s: float = BUNDLE_DEADLINE_S,
                     max_member_bytes: int = MAX_MEMBER_BYTES,
-                    max_total_uncompressed: int = MAX_TOTAL_UNCOMPRESSED) -> Bundle:
+                    max_total_uncompressed: int = MAX_TOTAL_UNCOMPRESSED, tables_only: bool = False) -> Bundle:
     """The article's media files from PMC on AWS, as a bundle. Never raises for an absent one.
+
+    `tables_only` leaves out every file no table parser reads (images, video),
+    unrequested. Such a bundle is for looking, never for `write_members`.
 
     The listing gives every size, so a file past the caps is recorded as
     skipped without being requested. Members are in key order, so two fetches
     assemble the same text.
     """
-    from col4a1a2.sources import pmc_s3
+    from col4a1a2.sources import pmc_s3, tabular
 
     b = Bundle(pmcid=pmcid, source="pmc_s3")
     try:
@@ -229,6 +232,8 @@ def fetch_s3_bundle(client: PoliteClient, pmcid: str, *, deadline_s: float = BUN
         if base is None or is_resource_fork(base):
             continue
         ext = base.rsplit(".", 1)[-1].lower() if "." in base else ""
+        if tables_only and ext != "zip" and ext not in tabular.SUPPORTED:
+            continue
         m = BundleMember(name=base, stem=base.rsplit(".", 1)[0] if "." in base else base, ext=ext, size=size)
         if size > max_member_bytes:
             m.skip_reason = f"member too large ({size} bytes)"

@@ -69,6 +69,7 @@ Each rule has one home and callers import it. Two copies of a rule drift apart, 
 | Which extraction or challenge row is current; which challenge reviewed which records; a row's records and their keys; review verdicts, flags, and what counts as complete or partial | `extract/rows.py` |
 | The names and empties of prompt v1's records | `extract/schema.py` (`upgrade`) |
 | Calling Claude: system block, schema as sent and its grammar shape, stop-reason handling, usage, provenance, spend | `extract/llm.py` |
+| Whether a passage or table row shows a carrier, and every rule that keeps a paper triage rejected | `extract/triage.py` |
 | Caches of model answers (newest `written_at` wins) | `extract/cache.py` |
 | Resume and the ledger fold | `ledger.py` (`needs_extraction`, `is_extraction`, `fold_rows`) |
 | Variant keys, the reference transcripts, and normalization flags; matching a written designation to a record (`designation_keys`, `record_keys`, gene-aware) | `normalize.py` |

@@ -1,0 +1,48 @@
+{
+  "additionalProperties": false,
+  "description": "One row of supplement_scans.jsonl. What the supplement scan found in one paper's tables (`supplement_scan.py`); a cache, never published.",
+  "properties": {
+    "n_files_read": {
+      "title": "N Files Read",
+      "type": "integer"
+    },
+    "n_files_unread": {
+      "title": "N Files Unread",
+      "type": "integer"
+    },
+    "n_units": {
+      "title": "N Units",
+      "type": "integer"
+    },
+    "pmcid": {
+      "title": "Pmcid",
+      "type": "string"
+    },
+    "scan_version": {
+      "title": "Scan Version",
+      "type": "integer"
+    },
+    "units": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Units",
+      "type": "array"
+    },
+    "written_at": {
+      "title": "Written At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "pmcid",
+    "scan_version",
+    "written_at",
+    "n_files_read",
+    "n_files_unread",
+    "n_units",
+    "units"
+  ],
+  "title": "SupplementScanRow",
+  "type": "object"
+}

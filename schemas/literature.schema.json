@@ -18,7 +18,7 @@
       "type": "string"
     },
     "found_by": {
-      "description": "Every source that found the paper, comma-separated: europepmc (title or abstract search), pubtator (full-text gene and variant annotations), clinvar (cited by a COL4A1/COL4A2 ClinVar record)",
+      "description": "Every source that found the paper, comma-separated: europepmc (title or abstract search), pubtator (full-text gene and variant annotations), clinvar (cited by a COL4A1/COL4A2 ClinVar record), fulltext (Europe PMC full-text search), named (asked for by PubMed ID)",
       "title": "Found By",
       "type": "string"
     },

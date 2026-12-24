@@ -40,11 +40,12 @@ ARTICLE_TERMS = ("Each article stays under its own copyright and license, stated
 
 SOURCES: tuple[Source, ...] = (
     Source("europepmc", "Europe PMC", "https://europepmc.org",
-           "Searching the literature; titles, abstracts, author lists and affiliations; open-access full texts; "
+           "Searching the literature, by title and abstract and by full text; titles, abstracts, author lists and affiliations; open-access full texts; "
            "and, where PMC on AWS has none, supplementary files and figure images.",
            ARTICLE_TERMS, hosts=("www.ebi.ac.uk", BUNDLE_RATE_KEY)),
     Source("pmc_s3", "PMC Article Datasets on AWS", "https://registry.opendata.aws/ncbi-pmc/",
-           "Supplementary files and figure images, before Europe PMC's.",
+           "Supplementary files and figure images, before Europe PMC's; and the supplementary tables of papers the "
+           "first screen rejected whose text names a gene.",
            "Source: the National Library of Medicine (NLM); this use implies no endorsement by NLM. "
            + ARTICLE_TERMS, hosts=("pmc-oa-opendata.s3.amazonaws.com",)),
     Source("ncbi", "NCBI E-utilities and PubMed Central", "https://www.ncbi.nlm.nih.gov/books/NBK25501/",

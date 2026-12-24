@@ -32,7 +32,14 @@ from pydantic import BaseModel, Field
 
 from col4a1a2.digest import sha256_text
 from col4a1a2.extract.cache import KeyedCache
-from col4a1a2.patterns import BODY_UNIT_SPLIT, BODY_VARIANT, CLINICAL_RE, GENE_RE, GENE_SYMBOL
+from col4a1a2.patterns import (
+    BODY_ELSEWHERE,
+    BODY_UNIT_SPLIT,
+    BODY_VARIANT,
+    CLINICAL_RE,
+    GENE_RE,
+    GENE_SYMBOL,
+)
 
 if TYPE_CHECKING:
     from col4a1a2.extract.llm import Reply
@@ -166,16 +173,34 @@ def keyword_signals(title: str, abstract: str | None, *, hints: list[dict], link
 BODY_SCAN_MIN = 1
 
 
+def carrier_units(text: str) -> list[str]:
+    """Sentences or table rows that name COL4A1 or COL4A2 beside a specific variant designation."""
+    return [u for u in BODY_UNIT_SPLIT.split(text) if GENE_SYMBOL.search(u) and BODY_VARIANT.search(u)]
+
+
+def gene_units(text: str) -> list[str]:
+    """Those that name a gene with no variant beside it: "one patient had a COL4A1 mutation" is among them."""
+    return [u for u in BODY_UNIT_SPLIT.split(text) if GENE_SYMBOL.search(u) and not BODY_VARIANT.search(u)]
+
+
+def wants_supplements(body: str) -> bool:
+    """Is a rejected paper's supplement worth reading: does its body name a gene outside expression or association?
+
+    A cohort's main text often lists the genes found and leaves the variants to
+    a supplementary table (37645600, 40183601), which the body scan cannot see.
+    """
+    return any(not BODY_ELSEWHERE.search(u) for u in gene_units(body))
+
+
 def body_carrier_units(body: str) -> int:
-    """Sentences or table rows of an article body that name COL4A1 or COL4A2
-    beside a specific variant designation.
+    """How many of an article body's sentences or table rows name a gene beside a variant.
 
     Triage reads the abstract, so a cohort screen built around another gene,
     whose COL4A1/COL4A2 carriers appear only in a results table, is rejected.
     This reads the body for that case. The body alone: the abstract has had its
     say, and a variant there would have been seen.
     """
-    return sum(1 for unit in BODY_UNIT_SPLIT.split(body) if GENE_SYMBOL.search(unit) and BODY_VARIANT.search(unit))
+    return len(carrier_units(body))
 
 
 def promote_on_body(tr: dict, n_units: int, *, minimum: int = BODY_SCAN_MIN) -> bool:
@@ -188,18 +213,39 @@ def promote_on_body(tr: dict, n_units: int, *, minimum: int = BODY_SCAN_MIN) -> 
     return True
 
 
-def keep_body_promotion(tr: dict, prior: dict | None) -> bool:
-    """Carry a body-scan promotion forward when this run did not scan the paper, in place.
+def promote_on_supplement(tr: dict, n_units: int) -> bool:
+    """Keep a rejected paper whose supplementary tables name a carrier variant, in place."""
+    tr["supplement_carrier_units"] = n_units
+    if tr.get("keep") or not n_units:
+        return False
+    tr["keep"] = tr["promote"] = True
+    tr["promoted_by"] = "supplement_scan"
+    return True
+
+
+def keep_named(tr: dict) -> None:
+    """Keep a paper a person asked for by PMID, whatever the model said, in place."""
+    tr.pop("deferred", None)
+    if not tr.get("keep"):
+        tr["keep"] = tr["promote"] = True
+        tr["promoted_by"] = "named"
+
+
+def keep_prior_promotion(tr: dict, prior: dict | None, *, body_read: bool, supplement_read: bool) -> bool:
+    """Carry a promotion forward when this run did not look again at what it rested on, in place.
 
     Triage is rebuilt every run and promoted only if that run's scan reads the
     text, so a run with `--no-body-scan`, or one whose efetch chunk failed,
     would record the paper as rejected again: a run's selection would become
-    the paper's fate. Only a scan that reads the text may decide otherwise.
+    the paper's fate. Only a scan that reads the text may decide otherwise,
+    and nothing a run reads undoes a person's request for the paper.
     """
-    if tr.get("keep") or (prior or {}).get("promoted_by") != "body_scan":
+    by = (prior or {}).get("promoted_by")
+    stands = {"body_scan": not body_read, "supplement_scan": not supplement_read, "named": True}
+    if tr.get("keep") or not stands.get(by):
         return False
     tr["keep"] = tr["promote"] = True
-    tr["promoted_by"] = "body_scan"
+    tr["promoted_by"] = by
     return True
 
 

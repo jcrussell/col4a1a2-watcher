@@ -95,6 +95,8 @@ class Settings:
 
     # ClinVar searches whose records' cited papers are discovery candidates.
     clinvar_terms: tuple[str, ...] = ()
+    # A Europe PMC search over full text, whose papers the body scan gates. Empty: not asked.
+    fulltext_query: str = ""
 
     figures_max_per_paper: int = MAX_FIGURES_PER_PAPER
     figures_max_tokens: int = MAX_FIGURE_TOKENS
@@ -143,6 +145,11 @@ class Settings:
     def lock_file(self) -> Path:
         """Held by any command that writes, so two runs never interleave."""
         return self.curated_dir.parent / ".lock"
+
+    @property
+    def supplement_scans(self) -> Path:
+        """What the supplement scan found per paper: derived, and rebuilt by scanning again."""
+        return self.cache_dir / "supplement_scans.jsonl"
 
     @property
     def triage_cache(self) -> Path:
@@ -254,6 +261,7 @@ def load_settings(
         pubtator_gene_ids=frozenset(str(g) for g in pt.get("gene_ids", ())),
         pubtator_page_size=int(pt.get("page_size", 100)),
         clinvar_terms=tuple(cv.get("terms", ())),
+        fulltext_query=raw.get("fulltext", {}).get("query", ""),
         rates=_check_rates(raw.get("rates", {}), path),
         cache_dir=_resolve(root, str(cache_dir)) if cache_dir else _resolve(root, paths.get("cache_dir", "data/cache")),
         snapshot_root=_resolve(root, paths.get("snapshot_root", "data/raw")),

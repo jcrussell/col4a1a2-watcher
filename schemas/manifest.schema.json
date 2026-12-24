@@ -371,6 +371,42 @@
       "default": null,
       "title": "Full Text Failed"
     },
+    "fulltext_hits": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Fulltext Hits"
+    },
+    "fulltext_only": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Fulltext Only"
+    },
+    "fulltext_query": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Fulltext Query"
+    },
     "ledger_events": {
       "anyOf": [
         {
@@ -394,6 +430,21 @@
       ],
       "default": null,
       "title": "Limit"
+    },
+    "named_pmids": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Named Pmids"
     },
     "network_requests": {
       "default": 0,
@@ -508,6 +559,42 @@
       ],
       "default": null,
       "title": "Supplement Files Parsed"
+    },
+    "supplement_scan_promoted": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Supplement Scan Promoted"
+    },
+    "supplement_scan_requested": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Supplement Scan Requested"
+    },
+    "supplement_scan_resolved": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Supplement Scan Resolved"
     },
     "text_affecting": {
       "anyOf": [

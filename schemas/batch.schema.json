@@ -35,7 +35,8 @@
             "extract",
             "triage",
             "figure",
-            "challenge"
+            "challenge",
+            "passages"
           ],
           "title": "Site",
           "type": "string"

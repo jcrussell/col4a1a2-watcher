@@ -13,9 +13,10 @@ contact_email = "joncrussell@gmail.com"
 user_agent = "col4a1a2-watcher/{version} ({repository}; joncrussell@gmail.com)"
 
 [europepmc]
-# Title or abstract, never full text: a full-text match on COL4A1 pulls in ten
+# Title or abstract, not full text: a full-text match on COL4A1 pulls in ten
 # times as many papers, mostly cancer, fibrosis and omics work that lists the
-# gene in passing.
+# gene in passing, and triage reads only the abstract. The full-text search is
+# [fulltext] below, whose papers the body and supplement scans decide.
 #
 # Beyond the two gene symbols this matches the three disease names, because the
 # symbol query has a measured blind spot: 16 papers say "Gould syndrome",
@@ -53,6 +54,15 @@ user_agent = "col4a1a2-watcher/{version} ({repository}; joncrussell@gmail.com)"
 #
 query = '(TITLE:COL4A1 OR TITLE:COL4A2 OR ABSTRACT:COL4A1 OR ABSTRACT:COL4A2 OR TITLE:"Gould syndrome" OR ABSTRACT:"Gould syndrome" OR TITLE:PADMAL OR ABSTRACT:PADMAL OR TITLE:"HANAC syndrome" OR ABSTRACT:"HANAC syndrome" OR CHEM:COL4A1 OR CHEM:COL4A2 OR KW:COL4A1 OR KW:COL4A2 OR TITLE:"collagen IV A1" OR ABSTRACT:"collagen IV A1" OR TITLE:"collagen IV A2" OR ABSTRACT:"collagen IV A2" OR TITLE:"collagen type IV alpha 1" OR ABSTRACT:"collagen type IV alpha 1" OR TITLE:"collagen type IV alpha 2" OR ABSTRACT:"collagen type IV alpha 2" OR ABSTRACT:"collagen type IV genes" OR TITLE:"retinal arteriolar tortuosity" OR ABSTRACT:"retinal arteriolar tortuosity" OR TITLE:"retinal arterial tortuosity" OR ABSTRACT:"retinal arterial tortuosity")'
 page_size = 100
+
+[fulltext]
+# Open papers whose full text names a gene and a sequencing method: cohorts that
+# name our genes only in a results table, which no title or abstract query can
+# find. Measured 2026-12-24 (docs/measurements.md): 1,603 papers, 843 of them not
+# in the ledger, 45 with a variant beside a gene in the body. Without the
+# sequencing words there are 5,901 more, and reading them added 3 carrier papers.
+# An empty query turns the search off.
+query = '(COL4A1 OR COL4A2) AND OPEN_ACCESS:y AND (exome OR "genome sequencing" OR "gene panel" OR "targeted sequencing" OR "Sanger")'
 
 [pubtator]
 # Papers where PubTator 3 tagged the gene and at least one variant mention.

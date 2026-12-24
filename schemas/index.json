@@ -149,6 +149,11 @@
     "model": "LabelSample",
     "schema": "schemas/sample.schema.json"
   },
+  "supplement_scans.jsonl": {
+    "format": "jsonl",
+    "model": "SupplementScanRow",
+    "schema": "schemas/supplement_scans.schema.json"
+  },
   "suppressed.json": {
     "format": "json",
     "model": "SuppressedDoc",

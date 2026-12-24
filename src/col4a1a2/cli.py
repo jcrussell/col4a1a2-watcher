@@ -283,10 +283,27 @@ def _enrich(
 
 
 def cmd_fetch_papers(a: argparse.Namespace) -> int:
+    from col4a1a2.extract.triage import (
+        body_carrier_units,
+        keep_named,
+        keep_prior_promotion,
+        promote_on_body,
+        promote_on_supplement,
+        wants_supplements,
+    )
+    from col4a1a2.supplement_scan import ScanCache
+    from col4a1a2.supplement_scan import scan as supplement_scan
+
     st: Settings = a.settings
     client = make_client(st)
-    snap = snapshot_dir(a.snapshot, a.settings)
     email = st.contact_email
+    # `--pmid`: these papers and no search. Asked for before anything is written.
+    asked_for = list(dict.fromkeys(a.pmid or []))
+    named_metas = europepmc.lookup_pmids(client, asked_for) if asked_for else {}
+    if unknown := [p for p in asked_for if p not in named_metas]:
+        print(f"Europe PMC knows no paper with PMID {', '.join(unknown)}; nothing fetched", file=sys.stderr)
+        return 2
+    snap = snapshot_dir(a.snapshot, a.settings)
 
     # Time-sliced discovery. A sealed slice is never queried again, so a monthly
     # run stops re-downloading the whole historical sweep (303 cached search
@@ -294,7 +311,7 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
     dlog = DiscoveryLog(st.curated_dir / "discovery.jsonl")
     todo, sealed = plan_slices(a.date_from or "2000-01-01",
                                a.date_to or dt.date.today().isoformat(),
-                               st.europepmc_query, dlog, rediscover=a.rediscover)
+                               st.europepmc_query, dlog, rediscover=a.rediscover) if not asked_for else ([], [])
     # Every slice is still queried, so the candidate set never shrinks. What
     # sealing changes is the cache lifetime: a sealed slice's query is immutable
     # -- a closed date range against a fixed query string -- so its answer is
@@ -329,10 +346,19 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
                     hits_fetched=len(got), complete=complete)
         if available is not None and not complete:
             log.warning("slice %s: fetched %d of %d available", sl.key, len(got), available)
+    # The search over full text, for a paper whose title and abstract name neither gene. Asked over the whole
+    # window every time and never sealed: a paper's text can be indexed years after its date.
+    fulltext: list[europepmc.PaperMeta] = []
+    if st.fulltext_query and not a.skip_fulltext and not asked_for:
+        fulltext = europepmc.search(client, st.fulltext_query, date_from=a.date_from or "2000-01-01",
+                                    date_to=a.date_to, page_size=st.europepmc_page_size, max_results=a.max_search)
+    by_search = {m.pmid for m in epmc}
+    for m in fulltext:
+        m.source = "fulltext"
     ledger = Ledger(st.curated_dir / "ledger.jsonl")
     by_pmid: dict[str, europepmc.PaperMeta] = {}
     n_no_pmid = 0
-    for m in epmc:
+    for m in epmc + fulltext:
         if m.pmid:
             by_pmid.setdefault(m.pmid, m)
         else:
@@ -343,21 +369,27 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
             ledger.record_candidate(
                 pmid=None, doi=m.doi, title=m.title, journal=m.journal,
                 first_pub_date=m.first_pub_date, is_open_access=m.is_open_access,
-                has_pmcid=bool(m.pmcid), found_by={"europepmc"},
+                has_pmcid=bool(m.pmcid), found_by={"fulltext" if m.source == "fulltext" else "europepmc"},
                 dropped_at="no_pmid", snapshot=snap.name,
             )
-    log.info("Europe PMC: %d results, %d with PMID", len(epmc), len(by_pmid))
+    log.info("Europe PMC: %d results and %d by full text, %d papers with a PMID", len(epmc), len(fulltext), len(by_pmid))
 
     # Every source that returned each PMID, so the ledger can say "both" and
     # the marginal yield of each source can be measured.
-    found: dict[str, set[str]] = {p: {"europepmc"} for p in by_pmid}
+    found: dict[str, set[str]] = {p: {"europepmc"} for p in by_pmid if p in by_search}
+    for m in fulltext:
+        if m.pmid:
+            found.setdefault(m.pmid, set()).add("fulltext")
+    for pmid, m in named_metas.items():
+        m.source = "named"
+        by_pmid[pmid], found[pmid] = m, {"named"}
     pubtator_hits: dict[str, dict] = {}
     # Each search hit carries a sentence of full text with PubTator's
     # annotations; triage reads it, since it is the only full-text evidence
     # for a paper that has not been downloaded.
     snippets: dict[str, list[str]] = {}
     n_lookup_requested = n_lookup_resolved = 0
-    if not a.skip_pubtator:
+    if not a.skip_pubtator and not asked_for:
         for q in st.pubtator_queries:
             res = pubtator.search(client, q, page_size=st.pubtator_page_size, max_results=a.max_search)
             for r in res:
@@ -378,7 +410,7 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
     # Those a ClinVar record links or a laboratory says report the variant, which triage's model does not overrule.
     vouched: set[str] = set()
     clinvar_counts: dict = {}
-    if st.clinvar_terms and not a.skip_clinvar:
+    if st.clinvar_terms and not a.skip_clinvar and not asked_for:
         clinvar_pmids, clinvar_counts = clinvar.cited_pmids(client, st.clinvar_terms, email)
         from col4a1a2.clinvar import named_in_submissions
 
@@ -426,6 +458,7 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
                                             metadata_source="pubtator_only" if r else "clinvar_only")
     for pmid in clinvar_pmids:
         found.setdefault(pmid, set()).add("clinvar")
+    n_fulltext_only = sum(v == {"fulltext"} for v in found.values())
     n_lookup_requested, n_lookup_resolved = len(missing), len(resolved)
 
     metas = list(by_pmid.values())
@@ -500,6 +533,9 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
             tr["keep"] = tr["keyword_keep"]
         triaged.append((m, hints, tr))
 
+    if asked_for:
+        for _m, _hints, tr in triaged:
+            keep_named(tr)
     triaged.sort(key=lambda x: (x[2]["keep"], x[2]["pubtator_gene_linked_variant"],
                                 x[2]["pubtator_search_hit"], x[0].first_pub_date or ""), reverse=True)
     n_keep_all = sum(1 for _, _, tr in triaged if tr["keep"])
@@ -516,9 +552,10 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
     # with no expiry, so a later fetch with the same rejects asks nothing.
     n_body_requested = n_body_resolved = n_body_with_body = n_body_promoted = 0
     body_read: set[str] = set()
+    supplement_read: set[str] = set()
+    n_sup_scan = n_sup_promoted = 0
     if not a.no_body_scan:
-        from col4a1a2.extract.triage import body_carrier_units, promote_on_body
-
+        scans = ScanCache(st.supplement_scans)
         scan = [(m, tr) for m, _hints, tr in triaged
                 if not tr.get("keep") and not tr.get("deferred") and m.pmcid and m.is_open_access]
         n_body_requested = len(scan)
@@ -531,18 +568,25 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
             body = jats_to_text(texts[m.pmcid]).body
             n_body_with_body += bool(body.strip())
             n_body_promoted += promote_on_body(tr, body_carrier_units(body))
+            # A gene named with no variant: the variant may be in a supplementary table.
+            if not tr["keep"] and not a.no_supplements and wants_supplements(body):
+                n_sup_scan += 1
+                got = supplement_scan(client, scans, m.pmcid, st)
+                if got is not None:
+                    supplement_read.add(m.pmid)
+                    n_sup_promoted += promote_on_supplement(tr, got["n_units"])
         log.info("body scan: %d of %d rejected open-access papers read (%d with a body), %d kept",
                  n_body_resolved, n_body_requested, n_body_with_body, n_body_promoted)
         if n_body_requested >= 20 and n_body_resolved < n_body_requested / 2:
             log.warning("body scan: only %d of %d full texts arrived; the scan saw too little to trust",
                         n_body_resolved, n_body_requested)
-        n_keep_all += n_body_promoted
-    # A promotion an earlier run recorded stands unless this run read the text.
-    from col4a1a2.extract.triage import keep_body_promotion
-
+        log.info("supplement scan: %d of %d papers asked for, %d kept", len(supplement_read), n_sup_scan, n_sup_promoted)
+        n_keep_all += n_body_promoted + n_sup_promoted
+    # A promotion an earlier run recorded stands unless this run looked again at what it rests on.
     for m, _hints, tr in triaged:
-        if m.pmid and m.pmid not in body_read and not tr.get("deferred"):
-            n_keep_all += keep_body_promotion(tr, ledger.state(m.pmid).get("triage"))
+        if m.pmid and not tr.get("deferred"):
+            n_keep_all += keep_prior_promotion(tr, ledger.state(m.pmid).get("triage"), body_read=m.pmid in body_read,
+                                               supplement_read=m.pmid in supplement_read)
     triaged.sort(key=lambda x: (x[2]["keep"], x[2]["pubtator_gene_linked_variant"],
                                 x[2]["pubtator_search_hit"], x[0].first_pub_date or ""), reverse=True)
     # Write point 3. Recorded for every triaged candidate, including the ones
@@ -694,6 +738,11 @@ def cmd_fetch_papers(a: argparse.Namespace) -> int:
         "body_scan_requested": n_body_requested, "body_scan_resolved": n_body_resolved,
         "body_scan_with_body": n_body_with_body,
         "body_scan_promoted": n_body_promoted,
+        "supplement_scan_requested": n_sup_scan, "supplement_scan_resolved": len(supplement_read),
+        "supplement_scan_promoted": n_sup_promoted,
+        "fulltext_query": st.fulltext_query if not a.skip_fulltext and not asked_for else "",
+        "fulltext_hits": len(fulltext), "fulltext_only": n_fulltext_only,
+        **({"named_pmids": asked_for} if asked_for else {}),
         "already_read": n_already_read,
         "candidates_cut_by_limit": max(0, n_triaged - a.limit) if a.limit else 0,
         "candidates_before_filters": n_candidates_before_filters,
@@ -1506,6 +1555,9 @@ def build_parser() -> argparse.ArgumentParser:
     f.add_argument("--oa-only", action="store_true", help="keep only open-access papers with a PMCID")
     f.add_argument("--skip-pubtator", action="store_true")
     f.add_argument("--skip-clinvar", action="store_true", help="do not add the papers ClinVar records cite")
+    f.add_argument("--skip-fulltext", action="store_true", help="do not add papers found by the full-text search")
+    f.add_argument("--pmid", action="append",
+                   help="fetch this paper alone, with no search, and keep it whatever triage says; repeat for several")
     f.add_argument("--fetch-all-texts", action="store_true", help="download full text even for triage-rejected papers")
     f.add_argument("--no-body-scan", action="store_true",
                    help="do not read the full text of rejected open-access papers for a carrier variant")

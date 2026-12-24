@@ -1289,3 +1289,76 @@ The 629 papers still on v1 were extracted again from the text v1 had read, and 1
 **Two spellings** the re-extraction brought got no key and now do: alleles in table cells of their own (`13 | 110853816 | A | AG`), and a designation that is only a coding change (`c.903+39(IVS16)G>C`).
 
 Machine-checked; no person has read the new records. For research use; not clinical advice.
+
+## Reference lists as a discovery source, and a better one beside them (2026-12-24)
+
+Do the papers we read cite carrier papers we never found? `col4a1a2-dev references` read the reference lists of the 732 papers read (438 from stored full texts, 275 of 338 asked of Europe PMC), subtracted the ledger, and kept a cited paper if a sentence citing it names our genes beside a clinical word, or if Europe PMC finds a gene symbol in its record or indexed text. About 830 requests, no Claude API calls.
+
+| | |
+|---|---|
+| Distinct papers cited | 23,222 |
+| Not in the ledger | 22,551 |
+| Candidates: by citing sentence / by gene search / either | 355 / 254 / 566 |
+| Candidates whose body PubMed Central serves | 278 of 410 asked |
+| Bodies naming a gene / naming it beside a variant | 143 / 7 |
+
+**What reading them found.** Claude Code read the sentences and table rows, not a person. 88 open candidates with a clinical title were also checked for supplementary tables, a one-off that is not in the tool.
+
+- **9 papers name the variant in their own patients.** In the text: 28252636, 30266093, 38444904, 29582070 (two patients), 36564356 (pathology of COL4A1 `c.*32G>A`). Only in a supplement: 37645600 (two), 40183601 (two), 42614610 (a VUS). 32398770 lists COL4A1 among one patient's rare variants and is the weakest.
+- **3 name the gene as a patient's diagnosis and no variant**: 25735936, 27959697, 31957018.
+- **4 closed papers look strong from the citing sentence**: 25666757, 28574861 (COL4A2 `c.3896G>A`), 33475165, 37776659. The first and last have a copy outside PubMed Central. Of the 218 candidates with a citing sentence whose body we could not read, 41 do.
+- At least 3 of these variants may be patients we already have: Gly764Asp, Gly960Val and `c.*32G>A` are released from other papers.
+
+**The rule set before the run** was 10 or more readable papers for a new source, 3 to 9 for adding them once. It did not say whether a paper that names only the gene counts, and the answer turns on that: 9 without them, 12 with. An extraction record needs a variant, so 9 is the number used.
+
+**Control.** Of 317 papers with a released record, 193 are cited by another paper we read; the citing-sentence rule flags 120 of the 193 (62%). These are papers we already found, so the rate for the ones we miss is probably lower.
+
+**The comparison did better.** Europe PMC's full-text index holds 9,139 open papers naming either gene. 1,603 with a PMID also name exome, genome, panel, targeted or Sanger sequencing. 843 of those are not in the ledger. The body scan that `papers fetch` already runs on rejected papers was run on all 843, in 58 requests:
+
+| | Papers |
+|---|---|
+| Body names a variant beside a gene | 45 |
+| Own patients or relatives, by the matching row | 33 |
+| Uncertain (association, burden or review context) | 5: 36641423, 38808331, 39399103, 40869941, 41393855 |
+| Not a carrier paper (tumours, reviews, a variant of another gene) | 7: 29970176, 32854191, 37745687, 38002998, 39066986, 40908116, 42279281 |
+
+Only 3 of the 33 are cited by a paper we read, so reference lists would have missed 30. 38 of the 45 are from 2023 on: new papers have had little time to be cited. The 33 include variants of uncertain significance.
+
+**Limits.** The body scan reads no supplements, and three of the nine papers above carry the variant only there, so 45 is a floor. The other 7,500 or so open papers naming a gene were not scanned. 232 cited papers with a DOI and no PMID were not searched, and 872 references had neither. Machine-read; no person has checked these papers. For research use; not clinical advice.
+
+## The full-text search and the supplement scan, run (2026-12-24)
+
+The pool measured above became a discovery source (`[fulltext]` in the config), rejected papers' supplementary tables are now scanned after their bodies, and `papers fetch --pmid` keeps a paper asked for by number.
+
+**Before building.** The supplement scan was piloted on 100 of 533 eligible papers. It had to find the three supplement-only papers known from the reference lists and at least two more; it found those three, three more carrier papers (43096744, 43219471, 43156548) and one tumor table (39215000). Dropping the sequencing words from the search was tried too: 5,881 of the 5,901 further open papers were read and 11 matched, about 3 of them own carriers by the matching row. The narrow query stayed.
+
+**The fetch**, over the whole window (2000 on):
+
+| | |
+|---|---|
+| Papers the full-text search returned / no other source did | 1,672 / 844 |
+| New triage calls | 841, $0.08 |
+| Rejected open papers whose body was read / kept | 2,982 / 70 |
+| Of those, supplements asked for / kept | 1,845 / 23 |
+| Kept papers not already read | 96, 88 found by the full-text search alone |
+
+The body and supplement counts include papers earlier runs had kept. The supplement scan took about 100 minutes of rate-limited requests; each paper is opened once, so a later run opens only new ones. The first run reached a two-hour limit after its ledger events and before its snapshot was written; a second run finished the snapshot from the caches, with no Claude spend.
+
+**Extraction.** 53 papers: 49 of the 96, picked by Claude Code because a matching row or sentence showed a COL4A1 or COL4A2 variant in what looked like the paper's own patients, and 4 of 5 fetched by PMID (40653787, 37264783, 36564356, 29582070; not 32398770).
+
+| | |
+|---|---|
+| Papers with a record | 52 of 53 |
+| Records | 80 (70 COL4A1, 10 COL4A2) |
+| Quotes grounded | all |
+| Distinct variants / not in any earlier record | 72 / 41 |
+
+The variant counts leave out two records whose paper names no specific variant. The paper without a record, 42684449, cites its COL4A1 variant from an earlier study. 41202470 writes seven variants as GRCh38 coordinates with a protein change; Ensembl gives the same protein change for all seven.
+
+**None of the 80 is released**: the review was not run, to stay inside the month's budget, and a record no review has upheld is held back. Many are variants of uncertain significance, and some patients may be ones an earlier paper already reported.
+
+**Left unextracted: 47 of the 96**, and 32398770. Mostly somatic variants in tumors, reviews, and panels that list a gene with no variant in a patient. A few may hold a carrier: 38808331, 39399103, 42135206, 29895856.
+
+**Cost.** $3.98: triage $0.08, figure transcription $0.42, extraction $3.48 (about $0.066 a paper, against $0.052 before; these papers are longer). The 49-paper batch was capped at $2.95 and cost $3.25. The estimate assumed 3 characters a token, called low on purpose; over 844 earlier extractions of more than 10,000 characters the median is 2.45 and the 5th percentile 2.04. It now assumes 2.
+
+No person has checked these papers. For research use; not clinical advice.
