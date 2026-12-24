@@ -59,9 +59,11 @@ log = logging.getLogger("col4a1a2")
 # A batch's results are billed at this fraction of the model's standard rates.
 BATCH_PRICE_FACTOR = 0.5
 POLL_SECONDS = 30.0
-# Characters per input token, for pricing a request before it is sent. Low on
+# Characters per input token, for pricing a request before it is sent. The 5th
+# percentile of 844 extractions (median 2.45; 3.0 let a run pass its cap by 10%
+# on 2026-12-24), since tables tokenize densely. Low on
 # purpose: an estimate that errs high keeps a batch inside its budget.
-CHARS_PER_TOKEN = 3.0
+CHARS_PER_TOKEN = 2.0
 # The API takes at most 100,000 requests or 256 MB per batch; split below both.
 MAX_REQUESTS = 100_000
 MAX_BYTES = 200 * 1024 * 1024
