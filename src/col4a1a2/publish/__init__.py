@@ -36,6 +36,10 @@ from col4a1a2.publish import geography as geography_mod
 from col4a1a2.publish import sources as sources_mod
 from col4a1a2.publish import variants as variants_mod
 
+# The day partial records joined the release (docs/measurements.md, 2026-12-14). A sample drawn before it could not
+# have drawn one, however many of its records are partial now.
+PARTIAL_SINCE = "2026-12-14"
+
 LICENSE = {"name": "CC-BY-4.0", "path": "https://creativecommons.org/licenses/by/4.0/",
            "title": "Creative Commons Attribution 4.0, except the excerpt columns"}
 # Columns that carry other people's words: the papers', and the laboratories' that
@@ -166,6 +170,9 @@ class Release:
             return ""
         n = sum(k in self.sampled for k in partial)
         many = f"this release's {len(partial)} partial records" if len(partial) > 1 else "this release's partial record"
+        if self.agreement and self.agreement[3] < PARTIAL_SINCE:
+            return (f". That sample was drawn before partial records were published, so it does not describe {many}"
+                    + (f" ({n} of them {'was' if n == 1 else 'were'} in it, published as complete then)" if n else ""))
         return (f"; none of {many} {'was' if len(partial) == 1 else 'were'} among them" if not n
                 else f"; {n} of {many} {'was' if n == 1 else 'were'} among them")
 

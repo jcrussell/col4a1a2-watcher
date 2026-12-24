@@ -602,6 +602,10 @@ def test_the_notice_says_how_many_partial_records_the_sample_could_not_have_draw
     assert "; none of this release's partial record was among them." in rel.notice()
     rel.sampled = frozenset({rel.evidence[0]["record_key"]})
     assert "; 1 of this release's partial record was among them." in rel.notice()
+    # A sample older than partial records says so, rather than leaving a reader to wonder at the small number.
+    rel.agreement = (*rel.agreement[:3], "2026-12-04")
+    assert ("drawn before partial records were published, so it does not describe this release's partial record "
+            "(1 of them was in it, published as complete then). Agreement with") in rel.notice()
 
 
 def test_a_record_a_person_rejects_is_held_back_everywhere(world, tmp_path):
