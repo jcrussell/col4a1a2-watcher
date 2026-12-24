@@ -94,6 +94,11 @@
     "model": "LedgerEvent",
     "schema": "schemas/ledger.schema.json"
   },
+  "licenses.jsonl": {
+    "format": "jsonl",
+    "model": "LicenseRow",
+    "schema": "schemas/licenses.schema.json"
+  },
   "literature.jsonl": {
     "format": "jsonl",
     "model": "LiteratureRow",

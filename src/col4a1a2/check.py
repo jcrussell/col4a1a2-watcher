@@ -44,14 +44,14 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from col4a1a2 import jsonl, schemas, withdrawn
+from col4a1a2 import jsonl, licenses, schemas, withdrawn
 from col4a1a2.config import Settings
 from col4a1a2.extract import rows as rows_mod
 
 LABEL_LOGS = ("labels/record_labels.jsonl", "labels/missed_labels.jsonl", "labels/paper_labels.jsonl")
 APPEND_ONLY = ("ledger.jsonl", "triage.jsonl", "figures.jsonl", "challenges.jsonl", "discovery.jsonl",
                "extractions.jsonl", "normalized.jsonl", "affiliations.jsonl", "clinvar.jsonl", withdrawn.RETRACTIONS,
-               *LABEL_LOGS)
+               licenses.LICENSES, *LABEL_LOGS)
 TRIAGE_LABELS = "labels/triage.json"
 ALLOW_REWRITE = "COL4A1A2_ALLOW_REWRITE"
 
@@ -138,7 +138,9 @@ class Checker:
         self.no_op_appends(cur / "affiliations.jsonl", data["affiliations.jsonl"])
 
         self.duplicates(cur / withdrawn.RETRACTIONS, data[withdrawn.RETRACTIONS])
-        for name in ("triage.jsonl", "challenges.jsonl", "affiliations.jsonl", withdrawn.RETRACTIONS):
+        self.duplicates(cur / licenses.LICENSES, data[licenses.LICENSES])
+        for name in ("triage.jsonl", "challenges.jsonl", "affiliations.jsonl", withdrawn.RETRACTIONS,
+                     licenses.LICENSES):
             orphans = sorted({r["pmid"] for r in data[name]} - identities)
             if orphans:
                 self.add("ERROR", "dangling-pmid", cur / name,

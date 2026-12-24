@@ -267,13 +267,18 @@
       "description": "Carriers found by screening at least 1,000 people (cohorts and biobanks), counted apart from clinical probands; 0 when no screen reports the variant, empty when screens do and none of their counts was settled",
       "title": "Screened Carriers"
     },
+    "variant_class": {
+      "description": "Where the change falls and what it does to the protein, derived from variant_id: repeat_glycine (a glycine of the Gly-X-Y repeat), helix_missense (any other substitution in the triple-helical region), nc1_missense, truncating (nonsense or frameshift), splice (as reported, or at a splice site), utr or other. A description, not a prediction of severity",
+      "title": "Variant Class",
+      "type": "string"
+    },
     "variant_id": {
       "description": "The grouping key: protein HGVS on the reference protein, or coding-DNA HGVS on the reference transcript when there is no protein change",
       "title": "Variant Id",
       "type": "string"
     },
     "variant_types": {
-      "description": "Variant classes assigned at extraction",
+      "description": "Variant types assigned at extraction, from the papers' wording. missense_glycine is any replaced glycine, in the repeat or not",
       "items": {
         "type": "string"
       },
@@ -288,6 +293,7 @@
     "protein_position",
     "coding_keys",
     "grch38",
+    "variant_class",
     "variant_types",
     "n_records",
     "n_papers",

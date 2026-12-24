@@ -852,3 +852,40 @@ def test_a_model_id_is_named_as_a_reader_would_name_it():
     assert model_name("claude-haiku-4-5-20251001") == "Haiku 4.5"
     assert model_name("claude-opus-4-20250514") == "Opus 4"
     assert model_name("something-else") == "something-else"
+
+
+def test_a_record_carries_its_article_s_license(world):
+    from types import SimpleNamespace
+
+    from col4a1a2 import licenses
+
+    st, _ = world
+    assert {e["article_license"] for e in publish.gather(st).evidence} == {""}, "never asked is empty, not a guess"
+    found = {"1": SimpleNamespace(extra={"license": "cc by-nc"})}
+    rows = licenses.changes([], ["1", "2"], found, now="2027-03-01T00:00:00+00:00")
+    assert [(r["pmid"], r["resolved"], r["license"]) for r in rows] == [("1", True, "cc by-nc"), ("2", False, "")]
+    for r in rows:
+        jsonl.append(st.curated_dir / "licenses.jsonl", r)
+    rel = publish.gather(st)
+    assert {e["article_license"] for e in rel.evidence if e["pmid"] == "1"} == {"cc by-nc"}
+    assert rel.data_as_of == "2027-03-01"
+    # Asked again: nothing new to say, and a miss never overwrites an answer.
+    assert licenses.changes(rows, ["1", "2"], found) == [] == licenses.changes(rows, ["1"], {})
+    assert [r["license"] for r in licenses.changes(rows, ["1", "2"], {**found, "2": SimpleNamespace(extra={})})] == [""]
+
+
+def test_published_papers_with_no_variant_row_are_counted_by_why(world):
+    """Every one is counted once, so the parts sum to the papers the About page says cannot be grouped."""
+    from col4a1a2.publish import funnel
+
+    st, _ = world
+    rel = publish.gather(st)
+    for e in rel.evidence:
+        e["unsettled"], e["variant_id"] = "variant_as_written", ""
+    ledger = jsonl.read(st.curated_dir / "ledger.jsonl")
+    from col4a1a2.ledger import fetched_texts, fold_rows
+
+    fold = fold_rows(ledger)
+    doc = funnel.build(fold, fetched_texts(ledger), rel, funnel.paper_sets(fold, rel))
+    [b] = [b for b in doc["breakdowns"] if b["id"] == "ungrouped"]
+    assert {p["id"]: p["n"] for p in b["parts"]} == {"unnamed": len({e["pmid"] for e in rel.evidence})}

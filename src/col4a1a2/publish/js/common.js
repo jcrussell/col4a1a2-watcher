@@ -26,7 +26,6 @@
       return b;
     });
   }
-  function isGlycine(r) { return (r.variant_types || [r.variant_type]).indexOf("missense_glycine") >= 0; }
   function systems(s) { return s ? s.split(",").map(function (x) { return x.trim(); }) : []; }
   function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
 

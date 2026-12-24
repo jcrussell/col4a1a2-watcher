@@ -87,13 +87,19 @@ h3 { font-size: 1.05rem; line-height: 1.3; font-weight: 700; margin: 20px 0 6px;
 .map .head { fill: var(--trichrome); }
 .map .gly .stem { stroke: var(--eosin); }
 .map .gly .head { fill: var(--eosin); }
+.map .cut .stem { stroke: var(--mid); }
+.map .cut .head { fill: var(--mid); }
+.map .rest .stem { stroke: var(--muted); }
+.map .rest .head { fill: var(--muted); }
 .map .mark { cursor: pointer; }
 .map .mark:hover .head, .map .mark.on .head { r: 5.5; }
 .map .mark:hover .stem, .map .mark.on .stem { stroke-width: 2.6; }
 .map-key { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--muted); font-size: 0.88em; margin: 4px 0 18px; max-width: var(--measure); }
 .map-key i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
 .map-key .k-gly i { background: var(--eosin); }
-.map-key .k-other i { background: var(--trichrome); }
+.map-key .k-sub i { background: var(--trichrome); }
+.map-key .k-cut i { background: var(--mid); border-radius: 0; }
+.map-key .k-rest i { background: var(--muted); }
 .summary { margin: 0 0 22px; max-width: var(--measure); }
 
 /* About page: below the map, the ways in as one row of equal columns, so the page

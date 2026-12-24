@@ -38,6 +38,11 @@ TRIAGE_BRANCHES = {
     "named": "Asked for by PubMed ID",
     "earlier_rule": "Kept only by an earlier triage rule",
 }
+# Why a published paper has no row in the variants table, first match first.
+UNGROUPED = {"cnv": "A copy-number change, which has no single position",
+             "unnamed": "The text we read does not settle which variant it is",
+             "carrier": "The text we read does not settle that a person carries it",
+             "notation": "A notation we could not place on the reference sequence"}
 READ_LABELS = {"full": "Full text", "abstract": "Abstract only", "title": "Title only", "unknown": "Not recorded"}
 SOURCE_LABELS = {"europepmc": "Europe PMC", "pubtator": "PubTator", "clinvar": "ClinVar",
                  "fulltext": "Europe PMC full text", "named": "PubMed ID"}
@@ -226,6 +231,19 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
                        + ", with proband counts as ranges.", variants_mod.unkeyed_note(shown)) if x)]},
     ]
 
+    # Papers the evidence table holds and the variants table does not, each counted once, under the reason of its
+    # most telling record.
+    grouped = {e["pmid"] for e in shown if variants_mod.group_key(e)}
+    why: dict[str, set[str]] = {}
+    for e in shown:
+        if e["pmid"] not in grouped:
+            why.setdefault(e["pmid"], set()).add(
+                "unnamed" if {"variant_as_written", "gene"} & set(e["unsettled"].split(", "))
+                else "carrier" if rows_mod.identity_unsettled(e)
+                else "cnv" if variants_mod.why_ungrouped(e) == "cnv" else "notation")
+    ungrouped = Counter(next(k for k in UNGROUPED if k in w) for w in why.values())
+    not_full = sum(1 for p in why if kind[p] in ("abstract", "title"))
+
     breakdowns = [
         {"id": "set_aside", "label": "Set aside before triage", "parts": [
             _part("no_pmid", "No PubMed ID (mostly preprints)", dropped_by["no_pmid"]),
@@ -263,6 +281,12 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
                     f"{'is' if n_partial == 1 else 'are'} published as partial, with what it could not settle left empty "
                     "or marked, since not being able to tell is not an error: "
                     f"{plural(n_released, 'record', 'records')} in all.")]},
+        *([{"id": "ungrouped", "label": "Published papers not in the variants table, by why", "parts": [
+            _part(k, UNGROUPED[k], ungrouped[k]) for k in UNGROUPED if ungrouped[k]],
+            "notes": [(f"{plural(len(why), 'paper has', 'papers have')} only records that cannot be grouped by variant. "
+                       f"{not_full:,} of them {'was' if not_full == 1 else 'were'} read from the abstract or title "
+                       "alone, where a variant is often mentioned and not named; the full text may name it. Their "
+                       "records are in the evidence table, marked.")]}] if why else []),
         {"id": "published_from", "label": "Published records, by what was read", "parts": [
             _part(k, READ_LABELS[k], conf_reads[k]) for k in (*READ_KINDS, "unknown") if conf_reads[k]],
          "notes": []},

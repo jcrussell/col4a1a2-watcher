@@ -218,6 +218,11 @@
       "description": "The paper's full text was not available, so the record was read from its title and abstract alone; empty if not recorded",
       "title": "Abstract Only"
     },
+    "article_license": {
+      "description": "The article's license as Europe PMC records it, such as cc by or cc by-nc-nd: what the excerpts may be reused under. Empty when it records none or the paper was not checked, which is not permission",
+      "title": "Article License",
+      "type": "string"
+    },
     "citation": {
       "description": "Short citation: first author, journal, year, PMID, DOI",
       "title": "Citation",
@@ -565,6 +570,7 @@
     "quotes_grounded",
     "figure_sourced",
     "abstract_only",
+    "article_license",
     "reviewer_verdict",
     "reviewer_problem",
     "completeness",

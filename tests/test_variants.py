@@ -1,7 +1,7 @@
 """The per-variant table: counts are ranges, reviews are pointers, screens are apart."""
 
 from col4a1a2.extract.schema import COUNTS, ROUTES
-from col4a1a2.publish.variants import PROTEINS, SCREEN_MIN, protein_position, roll_up
+from col4a1a2.publish.variants import PROTEINS, REPEAT_RUNS, SCREEN_MIN, protein_position, roll_up
 
 
 def _e(pmid, n=1, fam=1, unsettled=(), **kw):
@@ -160,6 +160,9 @@ def test_positions_fall_inside_the_drawn_proteins():
     assert protein_position("NM_001845.6:c.4G>A") == 2
     for gene, p in PROTEINS.items():
         assert all(1 <= r["start"] < r["end"] <= p["length"] for r in p["regions"]), gene
+        helix, nc1 = p["regions"]
+        runs = REPEAT_RUNS[gene]
+        assert (helix["start"], helix["end"]) == (runs[0][0], runs[-1][1] + 2) and helix["end"] < nc1["start"]
 
 
 def test_an_unsettled_inheritance_is_not_counted_as_no_case():
@@ -229,3 +232,26 @@ def test_a_record_whose_variant_or_carrier_is_in_doubt_is_in_no_group():
         assert roll_up([{**_e("1"), "unsettled": f"n_probands, {f}"}]) == [], f
     [v] = roll_up([{**_e("1"), "unsettled": "n_probands"}])
     assert v["n_records"] == 1
+
+
+def test_only_a_glycine_of_the_repeat_is_called_one():
+    """The papers' wording calls every replaced glycine the same; ten released ones are outside the repeat."""
+    from col4a1a2.publish.variants import VARIANT_CLASSES, variant_class
+
+    def cls(change, gene="COL4A1", types=("missense_glycine",)):
+        return variant_class(gene, f"{'NP_001836.3' if change[0] == 'p' else 'NM_001845.6'}:{change}", list(types))
+
+    assert cls("p.Gly498Val") == cls("p.Gly1239Arg") == "repeat_glycine"
+    assert cls("p.Gly609Asp") == "helix_missense", "a glycine in an interruption"
+    assert cls("p.Gly35Asp") == "other" and cls("p.Gly1580Arg") == "nc1_missense"
+    assert cls("p.Pro304Leu", types=["missense_other"]) == "helix_missense"
+    assert cls("p.Arg161Ter", types=["nonsense"]) == cls("p.Gly10ValfsTer3", types=["frameshift"]) == "truncating"
+    assert cls("c.*32G>A", types=["utr"]) == "utr" and cls("c.1121-1G>A", types=["splice"]) == "splice"
+    assert cls("c.3207+1del", types=["frameshift"]) == "splice" and cls("c.3326-7dup", types=["intronic"]) == "other"
+    assert cls("c.903+15G>C", types=["intronic"]) == "other"
+    assert cls("p.Met1?", types=["other"]) == cls("p.Gly5_Pro7del", types=["inframe_indel"]) == "other"
+    assert {g: sum((b - a) // 3 + 1 for a, b in runs) for g, runs in REPEAT_RUNS.items()} == {"COL4A1": 437, "COL4A2": 426}
+    for runs in REPEAT_RUNS.values():
+        assert all((b - a) % 3 == 0 for a, b in runs)
+        assert all(runs[i][1] + 3 < runs[i + 1][0] for i in range(len(runs) - 1)), "a gap between runs is not a multiple"
+    assert all(c in VARIANT_CLASSES for c in ("repeat_glycine", "other"))

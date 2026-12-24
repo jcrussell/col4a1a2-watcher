@@ -1,0 +1,32 @@
+{
+  "additionalProperties": false,
+  "description": "One row of licenses.jsonl. The license Europe PMC records for a paper with extraction records (`col4a1a2.licenses`).",
+  "properties": {
+    "license": {
+      "description": "Europe PMC's license field, verbatim; empty when it records none",
+      "title": "License",
+      "type": "string"
+    },
+    "pmid": {
+      "title": "Pmid",
+      "type": "string"
+    },
+    "resolved": {
+      "description": "Europe PMC returned a record for the PMID",
+      "title": "Resolved",
+      "type": "boolean"
+    },
+    "written_at": {
+      "title": "Written At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "pmid",
+    "resolved",
+    "license",
+    "written_at"
+  ],
+  "title": "LicenseRow",
+  "type": "object"
+}

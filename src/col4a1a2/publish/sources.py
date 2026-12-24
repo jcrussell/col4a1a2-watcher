@@ -78,10 +78,10 @@ SOURCES: tuple[Source, ...] = (
            cite="as Ensembl asks: https://www.ensembl.org/info/about/publications.html",
            hosts=("rest.ensembl.org",)),
     Source("pfam", "Pfam", "https://www.ebi.ac.uk/interpro/entry/pfam/",
-           "The protein domains drawn along each gene on the Data page, as Ensembl release 116 reports them.",
+           "The NC1 domain drawn along each gene on the About page, as Ensembl release 116 reports them.",
            "Pfam is an EMBL-EBI resource. EMBL-EBI's terms of use (revised 2026-10-14): “EMBL-EBI itself places "
            "no additional restrictions on the use or redistribution of the data”, and it “expects attribution”. "
-           "A Pfam-specific license statement has not been read. Only two domains' residue numbers are drawn.",
+           "A Pfam-specific license statement has not been read. Only the NC1 domains' residue numbers are drawn.",
            drawn=True),
     Source("map", "Natural Earth and world-atlas", "https://www.naturalearthdata.com",
            "The world map on the Pipeline page.",

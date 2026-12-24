@@ -1389,3 +1389,25 @@ Showing Haiku the whole paragraph, with firmer wording, did no better than a sen
 Building and rehearsing it turned up four faults, now fixed. The rehearsal found that 31 papers were about to be rejected as naming no gene when they name one in an appendix, a table footnote or a figure caption that our parser leaves out; they are asked about on the abstract instead. A paper naming a gene only in a table's caption or a heading would have waited for a paid run for ever. With no credit, the abstract question kept every paper it failed on; it now leaves them for later. And a batch the API refused left a marker that held its requests back until a person cleared it.
 
 The curated data did not change.
+
+## Variant classes, licenses and the papers with no variant row (2026-12-24)
+
+Prompted by an outside review of the v0.5.0 landing page. No Claude calls.
+
+**The map's key was wrong for 24 variants.** It drew every `missense_glycine` as breaking the Gly-X-Y repeat. 10 of those 146 are not at a repeat glycine: five sit in NC1, three in a natural interruption, two before the helix. And 14 changes at a repeat glycine had no extracted type, so they were drawn as "any other change". The class now comes from the variant's key and the repeat as read off the reference proteins (437 glycines in COL4A1, 426 in COL4A2).
+
+| Class | Variants |
+|---|---|
+| Repeat glycine | 150 |
+| Other substitution in the helix | 95 |
+| NC1 substitution | 35 |
+| Splice | 27 |
+| Truncating | 21 |
+| UTR | 6 |
+| Other | 28 |
+
+**Published papers with no variant row**: 119 of 317. In 103 the text we read does not settle which variant it is, 9 report copy-number changes, 5 use a notation we could not place, and in 2 the carrier is unsettled. 84 of the 119 were read from an abstract or title alone.
+
+**Licenses.** Europe PMC returned 779 of the 785 papers with an extraction. Of the 600 released records, 248 come from CC BY articles, 1 from CC0, 138 from CC BY-NC variants, and 213 from articles with no license recorded. Where Europe PMC and the article's stored XML both name a Creative Commons license, they agree.
+
+**The agreement figure.** 3 of 280 partial records were in the sample of 38 because it was drawn on 2026-12-04, ten days before partial records were published. The notice now says so.

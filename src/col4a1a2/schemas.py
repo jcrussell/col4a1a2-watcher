@@ -1125,6 +1125,19 @@ class ClinvarLink(ClinvarMatch):
                                                            "submitters' own, not CC BY")
 
 
+class LicenseRow(Row):
+    """The license Europe PMC records for a paper with extraction records (`col4a1a2.licenses`).
+
+    Appended the first time a paper is asked about and whenever the answer
+    changes, so the newest row per PMID is its license.
+    """
+
+    pmid: str
+    resolved: bool = Field(description="Europe PMC returned a record for the PMID")
+    license: str = Field(description="Europe PMC's license field, verbatim; empty when it records none")
+    written_at: str
+
+
 class EvidenceRow(Row):
     """One published record: a variant reported in carriers in one paper."""
 
@@ -1209,6 +1222,9 @@ class EvidenceRow(Row):
                                              "named only there")
     abstract_only: bool | None = Field(description="The paper's full text was not available, so the record was "
                                                    "read from its title and abstract alone; empty if not recorded")
+    article_license: str = Field(description="The article's license as Europe PMC records it, such as cc by or "
+                                             "cc by-nc-nd: what the excerpts may be reused under. Empty when it "
+                                             "records none or the paper was not checked, which is not permission")
     reviewer_verdict: str = Field(description="Outcome of the adversarial review, checked against the text: upheld, "
                                               "disputed, unverifiable (nothing is wrong, but the text does not settle "
                                               "every field), not a carrier finding, dispute not grounded, or not "
@@ -1261,7 +1277,13 @@ class VariantRow(Row):
     coding_keys: list[str] = Field(description="Every coding-DNA change in the group; several mean different "
                                                "nucleotide changes with the same protein consequence")
     grch38: list[str] = Field(description="GRCh38 positions of the coding changes, forward strand, as Ensembl VEP places them")
-    variant_types: list[str] = Field(description="Variant classes assigned at extraction")
+    variant_class: str = Field(description="Where the change falls and what it does to the protein, derived from "
+                                           "variant_id: repeat_glycine (a glycine of the Gly-X-Y repeat), "
+                                           "helix_missense (any other substitution in the triple-helical region), "
+                                           "nc1_missense, truncating (nonsense or frameshift), splice (as reported, or at a splice site), "
+                                           "utr or other. A description, not a prediction of severity")
+    variant_types: list[str] = Field(description="Variant types assigned at extraction, from the papers' wording. "
+                                                 "missense_glycine is any replaced glycine, in the repeat or not")
     n_records: int = Field(description="Evidence records in the group")
     n_papers: int = Field(description="Papers reporting the variant, reviews included")
     n_primary_papers: int = Field(description="Papers reporting the variant that are not reviews")
@@ -1542,6 +1564,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "retractions.jsonl": RetractionRow,
     "retractions_manifest.json": RetractionsManifest,
     "suppressed.json": SuppressedDoc,
+    "licenses.jsonl": LicenseRow,
     "evidence.jsonl": EvidenceRow,
     "variants.jsonl": VariantRow,
     "literature.jsonl": LiteratureRow,

@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from col4a1a2 import __repository__, __version__, jsonl, normalize, schemas
+from col4a1a2 import licenses as licenses_mod
 from col4a1a2 import withdrawn as withdrawn_mod
 from col4a1a2.config import Settings
 from col4a1a2.extract import rows as rows_mod
@@ -228,6 +229,8 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
     judgments = _judgments(st)
     retraction_rows = jsonl.read_tolerant(st.curated_dir / withdrawn_mod.RETRACTIONS, what="retractions")
     withdrawn = withdrawn_mod.withdrawn(st.curated_dir, retraction_rows)
+    license_rows = jsonl.read_tolerant(st.curated_dir / licenses_mod.LICENSES, what="licenses")
+    licenses = licenses_mod.fold(license_rows)
 
     evidence: list[dict] = []
     verdicts: dict[str, int] = {}
@@ -271,6 +274,7 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
                 "quotes_grounded": v["variant_as_written"] not in ungrounded,
                 "figure_sourced": rows_mod.is_figure_sourced(v, g),
                 "abstract_only": facts.get("abstract_only"),
+                "article_license": (licenses.get(r["pmid"]) or {}).get("license", ""),
                 "reviewer_verdict": verdict,
                 "reviewer_problem": ((verdict_by_key.get(key) or {}).get("explanation")
                                      if verdict in ("disputed", rows_mod.NOT_A_CARRIER) else None),
@@ -303,7 +307,7 @@ def gather(st: Settings, *, include_all: bool = False) -> Release:
     stamps = [r.get("written_at", "") for r in ledger_rows] + [r["written_at"] for r in extractions] \
         + [c.get("written_at", "") for c in challenges.values()] + [a["written_at"] for a in answers.values()] \
         + [r["written_at"] for r in countries.values()] + [r["written_at"] for r in clinvar_rows] \
-        + [r["written_at"] for r in retraction_rows] \
+        + [r["written_at"] for r in retraction_rows] + [r["written_at"] for r in license_rows] \
         + [p["written_at"] for p in withdrawn_mod.suppressed(st.curated_dir)] \
         + [m["written_at"] for m in [withdrawn_mod.manifest(st.curated_dir)] if m]
     statuses = withdrawn_mod.fold(retraction_rows)
@@ -537,7 +541,7 @@ def home(rel: Release) -> str:
     """The About page: what this is, the protein map, and where to go next."""
     from html import escape
 
-    keep = ("variant_id", "gene", "protein_position", "n_papers", "probands_min", "probands_max", "variant_types")
+    keep = ("variant_id", "gene", "protein_position", "n_papers", "probands_min", "probands_max", "variant_class")
     payload = {"variants": [{k: v[k] for k in keep} for v in rel.variants], "proteins": variants_mod.PROTEINS}
     return render("about", rel, title="COL4A1/COL4A2 variant evidence",
                   heading='<span class="gene">COL4A1</span> and <span class="gene">COL4A2</span> variants in the '
@@ -581,7 +585,8 @@ def site(rel: Release) -> str:
         "columns": {name: {f: info.description or "" for f, info in schemas.flat_fields(model).items()}
                     for name, model in (("variants", schemas.VariantRow), ("evidence", schemas.EvidenceRow),
                                         ("literature", schemas.LiteratureRow))},
-        "glossary": {"phenotype_systems": PHENOTYPE_SYSTEMS, "variant_types": VARIANT_TYPES},
+        "glossary": {"phenotype_systems": PHENOTYPE_SYSTEMS, "variant_types": VARIANT_TYPES,
+                     "variant_class": variants_mod.VARIANT_CLASSES},
         "statuses": STATUS_MEANINGS,
         "literature": [{k: r[k] for k in keep} for r in rel.literature],
     }

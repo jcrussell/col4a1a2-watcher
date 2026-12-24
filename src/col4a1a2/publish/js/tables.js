@@ -149,6 +149,16 @@
   // ---------------------------------------------------------------- variants
   document.getElementById("va-note").textContent = D.variants_note;
   var vaQ = document.getElementById("va-q"), vaGene = document.getElementById("va-gene"), vaComplete = document.getElementById("va-complete");
+  var vaClass = document.getElementById("va-class"), vaClinvar = document.getElementById("va-clinvar");
+  Object.keys(G.variant_class).forEach(function (c) {
+    var n = va.filter(function (r) { return r.variant_class === c; }).length;
+    if (n) vaClass.appendChild(el("option", {value: c, title: G.variant_class[c], text: words(c).replace(/nc1/, "NC1") + " (" + n + ")"}));
+  });
+  // ClinVar's own words sorted into the filter's groups. Uncertain wins where a row matches several variations.
+  function clinvarGroup(r) {
+    var c = r.clinvar && r.clinvar.classification;
+    return !c ? "none" : /uncertain|conflicting/i.test(c) ? "uncertain" : /pathogenic/i.test(c) ? "pathogenic" : /benign/i.test(c) ? "benign" : "other";
+  }
   var vaCols = [
     {key: "gene", label: "Gene", fields: ["gene"], value: function (r) { return r.gene; }},
     {key: "variant", label: "Variant", fields: ["variant_id"], value: function (r) { return r.protein_position == null ? 1e9 : r.protein_position; }},
@@ -224,6 +234,7 @@
       .concat((r.evidence_quotes || []).map(function (q) { return el("blockquote", {text: q}); })));
     var kind = [words(r.paper_type) + (r.paper_type === "review" ? ", not counted" : "")];
     if (r.abstract_only) kind.push("read from the abstract alone");
+    if (r.article_license) kind.push("article under " + r.article_license.toUpperCase());
     if (r.figure_sourced) kind.push("read from a figure");
     return el("article", {class: "paper"}, [
       el("p", {class: "paper-head"}, [pubmed(r.pmid, r.citation || r.pmid)]),
@@ -351,23 +362,25 @@
       });
       var recs = ev.filter(function (e) { return e.gene === r.gene && e.variant_id === r.variant_id; });
       var ident = identity([["Variant", r.variant_id, V.variant_id], ["Coding changes", r.coding_keys.join(", "), V.coding_keys],
-        ["GRCh38", r.grch38.join(", "), V.grch38], ["Type", el("span", null, chips(r.variant_types, G.variant_types)), V.variant_types],
+        ["GRCh38", r.grch38.join(", "), V.grch38], ["Class", G.variant_class[r.variant_class], V.variant_class], ["Type", el("span", null, chips(r.variant_types, G.variant_types)), V.variant_types],
         ["Normalization flags", r.normalization_flags, V.normalization_flags]]);
       return flow(ident, [el("h3", {text: "What " + plural(r.n_papers, "paper reports", "papers report")})]
                     .concat(recs.map(function (e) { return paperCard(e, false, r.clinvar); }), [go]), clinvarSection(r.clinvar, recs));
     }, frag);
   }
   var drawVa = makeTable("variants", "va", vaCols, function () {
-    var q = norm(vaQ.value), g = vaGene.value, c = vaComplete.value;
+    var q = norm(vaQ.value), g = vaGene.value, c = vaComplete.value, k = vaClass.value, cv = vaClinvar.value;
     return va.filter(function (r) {
       if (g && r.gene !== g) return false;
       if (c && r.completeness !== c) return false;
+      if (k && r.variant_class !== k) return false;
+      if (cv && clinvarGroup(r) !== cv) return false;
       if (!hasAll(r, "variants")) return false;
       if (!q) return true;
-      return norm([r.variant_id, r.coding_keys.join(" "), r.grch38.join(" "), r.pmids.join(" "), r.phenotype_systems, r.variant_types.join(" "), r.clinvar && r.clinvar.classification].join(" ")).indexOf(q) >= 0;
+      return norm([r.variant_id, r.coding_keys.join(" "), r.grch38.join(" "), r.pmids.join(" "), r.phenotype_systems, words(r.variant_class), r.variant_types.join(" "), r.clinvar && r.clinvar.classification].join(" ")).indexOf(q) >= 0;
     });
   }, vaRow, "variants");
-  [vaQ, vaGene, vaComplete].forEach(function (n) { n.addEventListener("input", drawVa); });
+  [vaQ, vaGene, vaComplete, vaClass, vaClinvar].forEach(function (n) { n.addEventListener("input", drawVa); });
 
   // ---------------------------------------------------------------- evidence
   var evQ = document.getElementById("ev-q"), evGene = document.getElementById("ev-gene"), evVerdict = document.getElementById("ev-verdict"), evComplete = document.getElementById("ev-complete");
@@ -516,11 +529,14 @@
   // ---------------------------------------------------------------- tabs and the URL
   var TABS = {variants: [vaQ, null, drawVa], evidence: [evQ, null, drawEv],
               literature: [litQ, litStatus, drawLit]};
+  // The Variants tab's other filters, by their name in the URL, so a filtered view can be linked to.
+  var VA_FILTERS = {gene: vaGene, complete: vaComplete, "class": vaClass, clinvar: vaClinvar};
   var current = "variants";
   function remember() {
     var p = {tab: current}, t = TABS[current];
     if (t[0].value) p.q = t[0].value;
     if (t[1] && t[1].value !== "kept") p.status = t[1].value;
+    if (current === "variants") Object.keys(VA_FILTERS).forEach(function (k) { if (VA_FILTERS[k].value) p[k] = VA_FILTERS[k].value; });
     if (PHENO[current] && PHENO[current].length) p.pheno = PHENO[current].join(",");
     history.replaceState(null, "", "#" + new URLSearchParams(p).toString());
   }
@@ -534,7 +550,12 @@
   }
   function fromHash() {
     var p = hashParams(), tab = TABS[p.get("tab")] ? p.get("tab") : "variants", t = TABS[tab];
-    if (p.has("q")) t[0].value = p.get("q");
+    t[0].value = p.get("q") || "";
+    // Set or cleared together: a link to one variant must not land behind a filter left from before.
+    if (tab === "variants") Object.keys(VA_FILTERS).forEach(function (k) {
+      var n = VA_FILTERS[k], v = p.get(k) || "";
+      n.value = [].some.call(n.options, function (o) { return o.value === v; }) ? v : "";
+    });
     if (t[1] && p.has("status")) {
       // A link made before the filter changed can name a status no option has; send it to the nearest one.
       var st = {kept_not_read: "waiting", kept_pending: "waiting"}[p.get("status")] || p.get("status");
@@ -547,6 +568,7 @@
     document.getElementById("tab-" + k).addEventListener("click", function () { show(k); });
     TABS[k].filter(function (n) { return n && n.tagName; }).forEach(function (n) { n.addEventListener("input", remember); });
   });
+  Object.keys(VA_FILTERS).forEach(function (k) { VA_FILTERS[k].addEventListener("input", remember); });
   window.addEventListener("hashchange", fromHash);
 
   drawVa(); drawEv(); drawLit();

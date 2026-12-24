@@ -83,6 +83,7 @@ def _to_meta(r: dict) -> PaperMeta:
             for a in ((r.get("authorList") or {}).get("author") or [])
         ],
         extra={"record_source": r.get("source"),
+               "license": r.get("license"),
                "pubType": r.get("pubTypeList", {}).get("pubType") if isinstance(r.get("pubTypeList"), dict) else None,
                # "Retraction in", "Expression of concern in", "Erratum in", ...: how `withdrawn` reads a retraction.
                "corrections": [f"{c.get('type') or ''} {c.get('id') or c.get('reference') or ''}".strip()

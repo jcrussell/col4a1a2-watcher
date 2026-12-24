@@ -144,6 +144,9 @@ def body(rel, data: Path) -> str:
                      else "A paper with a title and no abstract releases nothing.")),
                  ("<code>reported_family_before</code> yes means the paper says these patients were published "
                   "before, so their counts may repeat another row's."),
+                 ("<code>article_license</code> is the article's license as Europe PMC records it. Most articles that are "
+                  "free to read permit no reuse, and an empty value is not permission: before republishing the "
+                  "excerpts, filter on it."),
                  ("The <code>clinvar_</code> columns say whether ClinVar has the variant and knows this paper. "
                   "Filter on <code>clinvar_knows_paper</code> false for papers it does not cite, which is a missing "
                   "citation, not evidence about the variant.")]),

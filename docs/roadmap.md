@@ -35,6 +35,10 @@ In place:
 
 - Retracted papers leave the release (`papers retractions`, Europe PMC's markers, recorded on change), and so do papers removed on request (`data/curated/suppressed.json`); the Sources page says where to ask.
 
+- Each variant's class, derived from its key (`variant_class`): a glycine of the Gly-X-Y repeat, another substitution in the helix, NC1, truncating, splice, UTR. It colors the map and filters the Variants tab, as does ClinVar's classification, and a filtered view has its own link. The Pipeline page says why published papers have no variant row.
+
+- The license Europe PMC records for each article, beside its quotes (`papers licenses`).
+
 Not yet: enough labels to state precision, the deduplication signals that would narrow the ranges, and `report`.
 
 ## Milestones
@@ -58,7 +62,7 @@ Not yet: enough labels to state precision, the deduplication signals that would 
 - **Deduplication reports ranges, not verdicts.** The variants table brackets overlap between papers; the signals that would narrow a range (allele frequency, author and centre overlap, resolved prior-report claims) are designed in `docs/methods.md` and not built.
 - **14 papers were never triaged.** An early `--oa-only` fetch found them through PubTator and set them aside for having no open full text; no search since has returned them, so no later fetch cleared the mark. Their titles suggest little is lost (GWAS, omics, two from before 1995), but nobody has assessed them. The release lists them as `dropped:oa_filter`.
 - Reviews contribute pointers, never counts, by design.
-- **Article licences are not recorded.** `sources/fulltext.py` drops the JATS `<license>` element at parse time, so the release cannot say which quotes come from CC BY text and which from an abstract the publisher owns; about 90 published records come from papers that are not open access, 59 of them from the abstract alone. Next: keep the licence as an `article_license` column, quote only text whose licence permits it (abstracts under a length cap), and check publishers' text-and-data-mining reservations. The licence can be read from the stored XML as metadata, leaving the text sent to Claude and its hash alone, so it needs no re-extraction. Raised by the stress test of 2026-12-16, with renaming "complete" (a model review upheld it, which a reader can take for "verified").
+- **Quotes are published whatever the article's license**, by decision (2026-12-24): short, cited, and labeled with `article_license` where Europe PMC records one (`papers licenses`). Still to check: publishers' text-and-data-mining reservations. Also open, from the stress test of 2026-12-16: renaming "complete" (a model review upheld it, which a reader can take for "verified").
 - **An AWS bundle with images only can lock out Europe PMC's data files** (`supplements.fetch_bundle`) when Europe PMC's request fails that run; and a body-scan answer holding only a publisher's front matter is cached with no expiry, so a body published later is never scanned. Both from the v0.4.0 pre-release review.
 - **The completeness pill is hidden below 640 px**, and its explanation is hover text, which touch screens do not show.
 

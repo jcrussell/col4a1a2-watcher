@@ -1457,6 +1457,31 @@ def cmd_retractions(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_licenses(a: argparse.Namespace) -> int:
+    """Ask Europe PMC what license each paper with extraction records is under; append what is new or changed."""
+    from col4a1a2 import licenses
+
+    st: Settings = a.settings
+    pmids = sorted({r["pmid"] for r in rows_mod.latest_extractions(st.extractions, st.extract_model)},
+                   key=lambda p: (len(p), p))
+    path = st.curated_dir / licenses.LICENSES
+    old = jsonl.read(path) if path.exists() else []
+    client = make_client(st)
+    found = europepmc.lookup_pmids(client, pmids, ttl=3600)
+    appended = licenses.changes(old, pmids, found)
+    for r in appended:
+        jsonl.append(path, r)
+    now = licenses.fold(old + appended)
+    counts = Counter(now[p]["license"] or ("none recorded" if now[p]["resolved"] else "unresolved") for p in pmids)
+    print(f"Europe PMC: {len(found)} of {len(pmids)} papers extracted resolved "
+          f"({client.network_requests} requests, {client.cache_hits} from cache)")
+    print("license: " + ", ".join(f"{k} {v}" for k, v in counts.most_common()) + f"; {len(appended)} rows appended")
+    if pmids and len(found) < len(pmids) * europepmc.MIN_RESOLUTION:
+        log.warning("Europe PMC resolved only %d of %d PMIDs; check the lookup before trusting the licenses",
+                    len(found), len(pmids))
+    return 0
+
+
 def cmd_check(a: argparse.Namespace) -> int:
     from col4a1a2 import check
 
@@ -1519,7 +1544,8 @@ def cmd_list(a: argparse.Namespace) -> int:
 # appends or race on a resume decision, and so `release build` never reads a log
 # another run is halfway through appending; read-only verbs skip it.
 WRITING_VERBS = frozenset({"papers fetch", "papers affiliations", "extractions run", "challenges run",
-                           "variants normalize", "clinvar fetch", "papers retractions", "release build"})
+                           "variants normalize", "clinvar fetch", "papers retractions", "papers licenses",
+                           "release build"})
 
 
 class LockHeld(RuntimeError):
@@ -1630,6 +1656,8 @@ def build_parser() -> argparse.ArgumentParser:
          "record each paper's first-author country from the snapshots already fetched (offline)")
     verb(papers, "papers", "retractions", cmd_retractions, [common],
          "ask Europe PMC which extracted papers are retracted (retractions.jsonl); run before a release")
+    verb(papers, "papers", "licenses", cmd_licenses, [common],
+         "ask Europe PMC what license each extracted paper is under (licenses.jsonl); run before a release")
     verb(papers, "papers", "list", cmd_list, [common, snap_opt],
          "list papers in a snapshot with triage flags (T=gene in title/abstract, C=clinical keyword, "
          "P=PubTator gene+variant, S=PubTator search hit)")
