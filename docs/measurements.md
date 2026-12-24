@@ -1411,3 +1411,31 @@ Prompted by an outside review of the v0.5.0 landing page. No Claude calls.
 **Licenses.** Europe PMC returned 779 of the 785 papers with an extraction. Of the 600 released records, 248 come from CC BY articles, 1 from CC0, 138 from CC BY-NC variants, and 213 from articles with no license recorded. Europe PMC's answer is published as it gives it. Where the article's stored XML links a Creative Commons license, the two agree. Two that state theirs in words do not: 41089465 says CC BY where Europe PMC says cc by-nc, and 39215698, which is in the release, says only that text mining and fair use are allowed where Europe PMC says cc by-nc-nd.
 
 **The agreement figure.** 3 of 280 partial records were in the sample of 38 because it was drawn on 2026-12-04, before partial records were (the code landed on 2026-12-14, and v0.4.0 first published them). The notice now says so.
+
+## Prompt caching, measured (2026-12-24)
+
+Anthropic suggested our caching was poor. Measured over all 7,464 archived responses since 2026-11-03. No Claude calls, and nothing changed as a result.
+
+**The shared prefix is cached.** Every call site marks its system prompt (`llm.system_block`). 7,407 requests (99.2%) read it from the cache and the other 57 wrote it; in each of the 12 batches of 100 or more, at least 99% read it. But only 31% of input tokens are cache reads, because the rest is almost all paper text, which differs in every request. That is probably what the suggestion saw.
+
+| Spend | USD |
+|---|---|
+| Uncached input, mostly paper text | 96.09 |
+| Output | 39.41 |
+| Cache reads | 2.20 |
+| Cache writes | 0.48 |
+
+These sum to $138.18; `col4a1a2 spend` gives $138.42 because it also counts attempts a fallback replaced.
+
+**Little is left to gain.** A longer TTL or pre-warming could save at most the $0.48 of writes. The one large repeat is a paper's text, read by the extraction and again by its review. Reading it twice costs, in units of the standard input price:
+
+| Route | Cost |
+|---|---|
+| Two batch requests, no caching (today) | 1.00 |
+| Batch, 1-hour cache, the second read a hit | 1.025 |
+| Synchronous, 5-minute cache | 1.30 |
+| Batch, 5-minute cache, the second read a hit | 0.65 |
+
+The last cannot be relied on: the review needs the extraction's answer, so it goes in a later batch, normally more than five minutes on. Sharing would also need one system prompt, schema and effort for both calls, since a change to `output_config.format` or to effort invalidates the cached text.
+
+**A caching change is not free to try.** `cache_control` is part of the request digest (`llm.request_digest`), so changing it stops every archived answer from replaying.
