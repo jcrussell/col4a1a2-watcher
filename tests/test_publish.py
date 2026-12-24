@@ -182,7 +182,7 @@ def test_every_output_carries_the_notice(world, tmp_path):
         assert "No person has yet read these records" in text and "accuracy has not been measured" in text
     # CC BY covers our fields; the quotes stay under each article's copyright.
     for text in (pkg["licenses"][0]["description"], *pages, readme):
-        assert "CC BY 4.0" in text and "copyright, not CC BY" in text
+        assert "CC BY 4.0" in text and "does not cover the quotes" in text
     fields = schemas.flat_fields(schemas.EvidenceRow)
     assert set(publish.EXCERPT_COLUMNS) == {c for c, f in fields.items() if "not CC BY" in (f.description or "")}
     assert [f["name"] for f in pkg["resources"][0]["schema"]["fields"]] == list(schemas.flat_fields(schemas.EvidenceRow))
@@ -428,7 +428,7 @@ def test_the_downloads_page_explains_every_file_and_column(world, tmp_path):
     written = publish.write(rel, tmp_path / "s")
     page = (tmp_path / "s" / "downloads.html").read_text()
     assert tmp_path / "s" / "downloads.html" in written
-    assert "Machine-extracted" in page and "not clinical advice" in page and "copyright, not CC BY" in page
+    assert "Machine-extracted" in page and "not clinical advice" in page and "does not cover the quotes" in page
     for model in (schemas.VariantRow, schemas.EvidenceRow, schemas.LiteratureRow):
         for name in schemas.flat_fields(model):
             assert f"<td>{name}</td>" in page, name

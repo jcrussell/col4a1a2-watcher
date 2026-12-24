@@ -126,6 +126,8 @@ class Checker:
         suppressed = self.document(cur / withdrawn.SUPPRESSED) if (cur / withdrawn.SUPPRESSED).exists() else None
         if (cur / withdrawn.MANIFEST).exists():
             self.document(cur / withdrawn.MANIFEST)
+        if (cur / licenses.MANIFEST).exists():
+            self.document(cur / licenses.MANIFEST)
 
         fold = fold_rows(data["ledger.jsonl"])
         identities = set(fold)

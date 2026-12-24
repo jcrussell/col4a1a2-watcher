@@ -1,6 +1,6 @@
 /* Collagen IV is seen in a stained section, so the palette is a slide's:
    cool glass, trichrome blue-green for collagen and structure, and eosin for
-   the one thing that must stand out, a glycine substitution. Each color
+   the one thing that must stand out, a replaced glycine of the repeat. Each color
    carries one meaning. */
 :root {
   /* Each color once, light then dark: light-dark() follows color-scheme, which is the
@@ -12,7 +12,7 @@
   --head: light-dark(#e6eceb, #1c2a2d);
   --trichrome: light-dark(#1e6e73, #63bfc4); --trichrome-wash: light-dark(#e2eeed, #1a3134);
   --on-trichrome: light-dark(#ffffff, #0e1719);
-  --eosin: light-dark(#b8336a, #f07fa8); --eosin-wash: light-dark(#f6e3eb, #3a1d29);
+  --eosin: light-dark(#b8336a, #f07fa8);
   --note-bg: light-dark(#f6efd9, #2a2412); --note-ink: light-dark(#4f3f10, #ecdba6); --note-rule: light-dark(#c9a94a, #7d6a2c);
   --good: light-dark(#2d6a3e, #8fcf9e); --bad: light-dark(#9b2c2c, #f0a3a3); --mid: light-dark(#7a5a00, #e2c46f);
   /* The pipeline bars' fill, and five bins, low to high, for the map, in one hue;
@@ -171,7 +171,6 @@ tr.detail td { background: var(--slide); cursor: auto; padding: 12px 10px 16px; 
 .variant.none { font-family: var(--serif); color: var(--muted); }
 .chip { display: inline-block; border: 1px solid var(--rule); border-radius: 3px; padding: 0 6px; margin: 1px 3px 1px 0;
   font-size: 0.85em; white-space: nowrap; cursor: help; }
-.chip.gly { border-color: var(--eosin); color: var(--eosin); background: var(--eosin-wash); }
 button.chip { font: inherit; font-size: 0.85em; color: inherit; background: transparent; cursor: pointer; }
 button.chip.pick:hover { border-color: var(--trichrome); color: var(--trichrome); }
 .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -2px 0 10px; }

@@ -428,8 +428,9 @@ def datapackage(rel: Release) -> dict:
 
 def licence_notice() -> str:
     """What CC BY covers and what it cannot: one wording for every output."""
-    return ("Our data are released under CC BY 4.0; quotes from the papers and from laboratories' submissions stay "
-            "under their authors' copyright, not CC BY.")
+    return ("Our data are released under CC BY 4.0. That does not cover the quotes: those from papers stay under "
+            "their authors' copyright and each article's own license, and those from laboratories' submissions under "
+            "the laboratories' copyright.")
 
 
 def readme(rel: Release) -> str:

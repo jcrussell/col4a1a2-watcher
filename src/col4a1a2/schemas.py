@@ -1138,6 +1138,18 @@ class LicenseRow(Row):
     written_at: str
 
 
+class LicensesManifest(Row):
+    """What the last `papers licenses` run asked Europe PMC and what came back; each run rewrites it."""
+
+    requested: int = Field(description="Extracted papers asked about")
+    resolved: int = Field(description="Of those, how many Europe PMC returned a record for")
+    licenses: dict[str, int] = Field(description="Papers asked about, by current license")
+    appended: int = Field(description="Rows this run appended to licenses.jsonl")
+    network_requests: int
+    cache_hits: int
+    written_at: str
+
+
 class EvidenceRow(Row):
     """One published record: a variant reported in carriers in one paper."""
 
@@ -1223,8 +1235,10 @@ class EvidenceRow(Row):
     abstract_only: bool | None = Field(description="The paper's full text was not available, so the record was "
                                                    "read from its title and abstract alone; empty if not recorded")
     article_license: str = Field(description="The article's license as Europe PMC records it, such as cc by or "
-                                             "cc by-nc-nd: what the excerpts may be reused under. Empty when it "
-                                             "records none or the paper was not checked, which is not permission")
+                                             "cc by-nc-nd: the terms of evidence_quotes and "
+                                             "reported_classification, never of clinvar_unreported, which is a "
+                                             "laboratory's. Empty when it records none or the paper was not "
+                                             "checked, which is not permission. Check the article before reusing")
     reviewer_verdict: str = Field(description="Outcome of the adversarial review, checked against the text: upheld, "
                                               "disputed, unverifiable (nothing is wrong, but the text does not settle "
                                               "every field), not a carrier finding, dispute not grounded, or not "
@@ -1565,6 +1579,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "retractions_manifest.json": RetractionsManifest,
     "suppressed.json": SuppressedDoc,
     "licenses.jsonl": LicenseRow,
+    "licenses_manifest.json": LicensesManifest,
     "evidence.jsonl": EvidenceRow,
     "variants.jsonl": VariantRow,
     "literature.jsonl": LiteratureRow,

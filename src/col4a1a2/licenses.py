@@ -16,6 +16,8 @@ from __future__ import annotations
 import datetime as dt
 
 LICENSES = "licenses.jsonl"
+# What the last `papers licenses` run asked and got back, rewritten by each run.
+MANIFEST = "licenses_manifest.json"
 
 
 def fold(rows: list[dict]) -> dict[str, dict]:

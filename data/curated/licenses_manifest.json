@@ -1,0 +1,17 @@
+{
+  "requested": 785,
+  "resolved": 779,
+  "licenses": {
+    "cc by": 266,
+    "cc by-nc": 53,
+    "cc by-nc-nd": 101,
+    "cc by-nc-sa": 7,
+    "cc0": 1,
+    "none recorded": 351,
+    "unresolved": 6
+  },
+  "appended": 0,
+  "network_requests": 0,
+  "cache_hits": 16,
+  "written_at": "2026-12-24T20:39:35.470221+00:00"
+}

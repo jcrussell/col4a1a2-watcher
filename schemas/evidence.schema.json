@@ -219,7 +219,7 @@
       "title": "Abstract Only"
     },
     "article_license": {
-      "description": "The article's license as Europe PMC records it, such as cc by or cc by-nc-nd: what the excerpts may be reused under. Empty when it records none or the paper was not checked, which is not permission",
+      "description": "The article's license as Europe PMC records it, such as cc by or cc by-nc-nd: the terms of evidence_quotes and reported_classification, never of clinvar_unreported, which is a laboratory's. Empty when it records none or the paper was not checked, which is not permission. Check the article before reusing",
       "title": "Article License",
       "type": "string"
     },

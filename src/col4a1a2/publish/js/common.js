@@ -18,7 +18,7 @@
   function chips(list, glossary, onPick) {
     return (list || []).map(function (p) {
       p = p.trim();
-      var cls = (p === "missense_glycine" ? "chip gly" : "chip") + (onPick ? " pick" : "");
+      var cls = "chip" + (onPick ? " pick" : "");
       if (!onPick) return el("span", {class: cls, text: words(p), title: glossary[p]});
       var b = el("button", {type: "button", class: cls, text: words(p),
                             title: (glossary[p] ? glossary[p] + ". " : "") + "Click to show only rows with it."});

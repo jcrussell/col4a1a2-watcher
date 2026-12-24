@@ -1,0 +1,52 @@
+{
+  "additionalProperties": false,
+  "description": "The whole document licenses_manifest.json. What the last `papers licenses` run asked Europe PMC and what came back; each run rewrites it.",
+  "properties": {
+    "appended": {
+      "description": "Rows this run appended to licenses.jsonl",
+      "title": "Appended",
+      "type": "integer"
+    },
+    "cache_hits": {
+      "title": "Cache Hits",
+      "type": "integer"
+    },
+    "licenses": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "description": "Papers asked about, by current license",
+      "title": "Licenses",
+      "type": "object"
+    },
+    "network_requests": {
+      "title": "Network Requests",
+      "type": "integer"
+    },
+    "requested": {
+      "description": "Extracted papers asked about",
+      "title": "Requested",
+      "type": "integer"
+    },
+    "resolved": {
+      "description": "Of those, how many Europe PMC returned a record for",
+      "title": "Resolved",
+      "type": "integer"
+    },
+    "written_at": {
+      "title": "Written At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "requested",
+    "resolved",
+    "licenses",
+    "appended",
+    "network_requests",
+    "cache_hits",
+    "written_at"
+  ],
+  "title": "LicensesManifest",
+  "type": "object"
+}

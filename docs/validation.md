@@ -2,7 +2,7 @@
 
 How we have checked the extraction and its review against something other than themselves, what each check found, and what it decided. Each section gives the question, enough method to run it again with `col4a1a2-dev`, the result, its limits and the decision. The dated entries in [measurements](measurements.md) hold the full numbers; this page is the index to them and the argument they make together.
 
-The tools live in `col4a1a2-dev`, not in the pipeline's CLI, because they measure the pipeline rather than run it. Their outputs go to the gitignored `data/validation/` or, for the person's labels, to `data/curated/labels/`, the only validation data that is tracked and published. A dataset and the mechanism that built it are kept or dropped together: the subagent comparison rows were dropped on 2026-12-08, and the tool that made them stayed. A tool whose question is answered is removed and its write-up kept: the code of sections 10 to 13 is at the tag `backup/reference-discovery-pre-squash`.
+The tools live in `col4a1a2-dev`, not in the pipeline's CLI, because they measure the pipeline rather than run it. Their outputs go to the gitignored `data/validation/` or, for the person's labels, to `data/curated/labels/`, the only validation data that is tracked and published. A dataset and the mechanism that built it are kept or dropped together: the subagent comparison rows were dropped on 2026-12-08, and the tool that made them stayed. A tool whose question is answered is removed and its write-up kept, so the commands those sections name no longer run: the code of sections 10 to 13 is at the tag `backup/reference-discovery-pre-squash`.
 
 | Check | Against | Tool | Entry in measurements |
 |---|---|---|---|

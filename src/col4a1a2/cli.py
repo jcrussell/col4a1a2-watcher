@@ -1473,6 +1473,11 @@ def cmd_licenses(a: argparse.Namespace) -> int:
         jsonl.append(path, r)
     now = licenses.fold(old + appended)
     counts = Counter(now[p]["license"] or ("none recorded" if now[p]["resolved"] else "unresolved") for p in pmids)
+    # Data before index: the rows, then the manifest.
+    schemas.write_document(st.curated_dir / licenses.MANIFEST, {
+        "requested": len(pmids), "resolved": len(found), "licenses": dict(sorted(counts.items())),
+        "appended": len(appended), "network_requests": client.network_requests, "cache_hits": client.cache_hits,
+        "written_at": dt.datetime.now(dt.UTC).isoformat()})
     print(f"Europe PMC: {len(found)} of {len(pmids)} papers extracted resolved "
           f"({client.network_requests} requests, {client.cache_hits} from cache)")
     print("license: " + ", ".join(f"{k} {v}" for k, v in counts.most_common()) + f"; {len(appended)} rows appended")

@@ -529,14 +529,15 @@
   // ---------------------------------------------------------------- tabs and the URL
   var TABS = {variants: [vaQ, null, drawVa], evidence: [evQ, null, drawEv],
               literature: [litQ, litStatus, drawLit]};
-  // The Variants tab's other filters, by their name in the URL, so a filtered view can be linked to.
-  var VA_FILTERS = {gene: vaGene, complete: vaComplete, "class": vaClass, clinvar: vaClinvar};
+  // Each tab's other filters, by their name in the URL, so a filtered view can be linked to.
+  var FILTERS = {variants: {gene: vaGene, complete: vaComplete, "class": vaClass, clinvar: vaClinvar},
+                 evidence: {gene: evGene, complete: evComplete, verdict: evVerdict}, literature: {}};
   var current = "variants";
   function remember() {
     var p = {tab: current}, t = TABS[current];
     if (t[0].value) p.q = t[0].value;
     if (t[1] && t[1].value !== "kept") p.status = t[1].value;
-    if (current === "variants") Object.keys(VA_FILTERS).forEach(function (k) { if (VA_FILTERS[k].value) p[k] = VA_FILTERS[k].value; });
+    Object.keys(FILTERS[current]).forEach(function (k) { var v = FILTERS[current][k].value; if (v) p[k] = v; });
     if (PHENO[current] && PHENO[current].length) p.pheno = PHENO[current].join(",");
     history.replaceState(null, "", "#" + new URLSearchParams(p).toString());
   }
@@ -552,13 +553,13 @@
     var p = hashParams(), tab = TABS[p.get("tab")] ? p.get("tab") : "variants", t = TABS[tab];
     t[0].value = p.get("q") || "";
     // Set or cleared together: a link to one variant must not land behind a filter left from before.
-    if (tab === "variants") Object.keys(VA_FILTERS).forEach(function (k) {
-      var n = VA_FILTERS[k], v = p.get(k) || "";
+    Object.keys(FILTERS[tab]).forEach(function (k) {
+      var n = FILTERS[tab][k], v = p.get(k) || "";
       n.value = [].some.call(n.options, function (o) { return o.value === v; }) ? v : "";
     });
-    if (t[1] && p.has("status")) {
+    if (t[1]) {
       // A link made before the filter changed can name a status no option has; send it to the nearest one.
-      var st = {kept_not_read: "waiting", kept_pending: "waiting"}[p.get("status")] || p.get("status");
+      var st = {kept_not_read: "waiting", kept_pending: "waiting"}[p.get("status")] || p.get("status") || "kept";
       t[1].value = [].some.call(t[1].options, function (o) { return o.value === st; }) ? st : "kept";
     }
     if (PHENO[tab]) { PHENO[tab] = p.get("pheno") ? p.get("pheno").split(",") : []; show(tab); refilter(tab); return; }
@@ -568,7 +569,9 @@
     document.getElementById("tab-" + k).addEventListener("click", function () { show(k); });
     TABS[k].filter(function (n) { return n && n.tagName; }).forEach(function (n) { n.addEventListener("input", remember); });
   });
-  Object.keys(VA_FILTERS).forEach(function (k) { VA_FILTERS[k].addEventListener("input", remember); });
+  Object.keys(FILTERS).forEach(function (t) {
+    Object.keys(FILTERS[t]).forEach(function (k) { FILTERS[t][k].addEventListener("input", remember); });
+  });
   window.addEventListener("hashchange", fromHash);
 
   drawVa(); drawEv(); drawLit();

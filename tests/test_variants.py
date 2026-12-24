@@ -1,5 +1,8 @@
 """The per-variant table: counts are ranges, reviews are pointers, screens are apart."""
 
+import json
+from pathlib import Path
+
 from col4a1a2.extract.schema import COUNTS, ROUTES
 from col4a1a2.publish.variants import PROTEINS, REPEAT_RUNS, SCREEN_MIN, protein_position, roll_up
 
@@ -242,7 +245,8 @@ def test_only_a_glycine_of_the_repeat_is_called_one():
         return variant_class(gene, f"{'NP_001836.3' if change[0] == 'p' else 'NM_001845.6'}:{change}", list(types))
 
     assert cls("p.Gly498Val") == cls("p.Gly1239Arg") == "repeat_glycine"
-    assert cls("p.Gly609Asp") == "helix_missense", "a glycine in an interruption"
+    assert cls("p.Gly609Asp") == "repeat_glycine", "a run starting straight after a one-residue interruption"
+    assert cls("p.Gly671Ser", "COL4A2") == "helix_missense", "a glycine in an interruption"
     assert cls("p.Gly35Asp") == "other" and cls("p.Gly1580Arg") == "nc1_missense"
     assert cls("p.Pro304Leu", types=["missense_other"]) == "helix_missense"
     assert cls("p.Arg161Ter", types=["nonsense"]) == cls("p.Gly10ValfsTer3", types=["frameshift"]) == "truncating"
@@ -250,8 +254,21 @@ def test_only_a_glycine_of_the_repeat_is_called_one():
     assert cls("c.3207+1del", types=["frameshift"]) == "splice" and cls("c.3326-7dup", types=["intronic"]) == "other"
     assert cls("c.903+15G>C", types=["intronic"]) == "other"
     assert cls("p.Met1?", types=["other"]) == cls("p.Gly5_Pro7del", types=["inframe_indel"]) == "other"
-    assert {g: sum((b - a) // 3 + 1 for a, b in runs) for g, runs in REPEAT_RUNS.items()} == {"COL4A1": 437, "COL4A2": 426}
-    for runs in REPEAT_RUNS.values():
-        assert all((b - a) % 3 == 0 for a, b in runs)
-        assert all(runs[i][1] + 3 < runs[i + 1][0] for i in range(len(runs) - 1)), "a gap between runs is not a multiple"
+    assert {g: sum((b - a) // 3 + 1 for a, b in runs) for g, runs in REPEAT_RUNS.items()} == {"COL4A1": 444, "COL4A2": 429}
     assert all(c in VARIANT_CLASSES for c in ("repeat_glycine", "other"))
+
+
+def test_the_repeat_runs_are_the_reference_proteins_own():
+    """Each run is glycine at every third residue and cannot be extended; every run of 3 or more is listed."""
+    proteins = json.loads((Path(__file__).parent / "fixtures" / "reference_proteins.json").read_text())
+    for gene, runs in REPEAT_RUNS.items():
+        seq = proteins[gene]
+        assert len(seq) == PROTEINS[gene]["length"]
+        gly = {i for i, aa in enumerate(seq, 1) if aa == "G"}
+        found = []
+        for start in sorted(g for g in gly if g - 3 not in gly):
+            end = start
+            while end + 3 in gly:
+                end += 3
+            found.append((start, end))
+        assert tuple(r for r in found if r[1] - r[0] >= 6) == runs

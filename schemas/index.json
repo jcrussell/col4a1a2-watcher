@@ -99,6 +99,11 @@
     "model": "LicenseRow",
     "schema": "schemas/licenses.schema.json"
   },
+  "licenses_manifest.json": {
+    "format": "json",
+    "model": "LicensesManifest",
+    "schema": "schemas/licenses_manifest.schema.json"
+  },
   "literature.jsonl": {
     "format": "jsonl",
     "model": "LiteratureRow",

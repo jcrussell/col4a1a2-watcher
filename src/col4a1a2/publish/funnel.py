@@ -42,6 +42,7 @@ TRIAGE_BRANCHES = {
 UNGROUPED = {"cnv": "A copy-number change, which has no single position",
              "unnamed": "The text we read does not settle which variant it is",
              "carrier": "The text we read does not settle that a person carries it",
+             "pending": "Not yet normalized",
              "notation": "A notation we could not place on the reference sequence"}
 READ_LABELS = {"full": "Full text", "abstract": "Abstract only", "title": "Title only", "unknown": "Not recorded"}
 SOURCE_LABELS = {"europepmc": "Europe PMC", "pubtator": "PubTator", "clinvar": "ClinVar",
@@ -240,7 +241,7 @@ def build(fold: dict[str, dict], texts: dict[tuple[str, str], dict], rel, sets: 
             why.setdefault(e["pmid"], set()).add(
                 "unnamed" if {"variant_as_written", "gene"} & set(e["unsettled"].split(", "))
                 else "carrier" if rows_mod.identity_unsettled(e)
-                else "cnv" if variants_mod.why_ungrouped(e) == "cnv" else "notation")
+                else {"cnv": "cnv", "pending": "pending"}.get(variants_mod.why_ungrouped(e), "notation"))
     ungrouped = Counter(next(k for k in UNGROUPED if k in w) for w in why.values())
     not_full = sum(1 for p in why if kind[p] in ("abstract", "title"))
 
