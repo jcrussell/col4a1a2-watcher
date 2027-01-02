@@ -4467,3 +4467,13 @@
 {"pmid": "36564356", "written_at": "2026-12-24T09:01:42.411392+00:00", "geo_version": "1", "country": "US", "matched": "USA", "method": "alias", "status": "resolved"}
 {"pmid": "32398770", "written_at": "2026-12-24T09:01:42.411542+00:00", "geo_version": "1", "country": "DE", "matched": "Germany", "method": "alias", "status": "resolved"}
 {"pmid": "29582070", "written_at": "2026-12-24T09:01:42.411667+00:00", "geo_version": "1", "country": "US", "matched": "Connecticut", "method": "us_state", "status": "resolved"}
+{"pmid": "43250327", "written_at": "2027-01-02T06:02:47.819048+00:00", "geo_version": "1", "country": "CN", "matched": "China", "method": "alias", "status": "resolved"}
+{"pmid": "43241405", "written_at": "2027-01-02T06:02:47.821058+00:00", "geo_version": "1", "country": "CN", "matched": "China", "method": "alias", "status": "resolved"}
+{"pmid": "43241391", "written_at": "2027-01-02T06:02:47.821534+00:00", "geo_version": "1", "country": "CN", "matched": "China", "method": "alias", "status": "resolved"}
+{"pmid": "43238215", "written_at": "2027-01-02T06:02:47.821872+00:00", "geo_version": "1", "country": "PL", "matched": "Poland", "method": "alias", "status": "resolved"}
+{"pmid": "43242221", "written_at": "2027-01-02T06:02:47.822254+00:00", "geo_version": "1", "country": "JP", "matched": "Japan", "method": "alias", "status": "resolved"}
+{"pmid": "43256095", "written_at": "2027-01-02T06:02:47.822457+00:00", "geo_version": "1", "country": "CN", "matched": "China", "method": "alias", "status": "resolved"}
+{"pmid": "43098366", "written_at": "2027-01-02T06:02:47.822936+00:00", "geo_version": "1", "country": "AU", "matched": "Australia", "method": "alias", "status": "resolved"}
+{"pmid": "42697718", "written_at": "2027-01-02T06:02:47.823410+00:00", "geo_version": "1", "country": "GB", "matched": "UK", "method": "alias", "status": "resolved"}
+{"pmid": "42103736", "written_at": "2027-01-02T06:02:47.827203+00:00", "geo_version": "1", "country": "CN", "matched": "China", "method": "alias", "status": "resolved"}
+{"pmid": "43244868", "written_at": "2027-01-02T06:02:47.829915+00:00", "geo_version": "1", "country": "CN", "matched": "China", "method": "alias", "status": "resolved"}
