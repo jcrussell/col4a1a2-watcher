@@ -343,9 +343,11 @@ def parse_genomic(s: str | None) -> Genomic | None:
             if not seq or len(seq) != (end or pos) - pos + 1:
                 return None  # the sequence is not written, or does not span the interval
             ref, alt = seq, ("-" if op["op"] == "del" else seq + seq)
-        elif end is None and (al := GENOMIC_ALLELES.match(s, loc.end())):
+        elif al := GENOMIC_ALLELES.match(s, loc.end()):
             ref, alt = ((al["ref"], al["alt"]) if al["ref"] else (al["cref"], al["calt"]) if al["cref"] else (al["sref"], al["salt"]) if al["sref"]
                         else (al["lref"].upper(), al["lalt"].upper()))
+            if end is not None and len(ref) != end - pos + 1:
+                continue  # an interval the reference allele does not span
         else:
             continue
         if ref == alt:

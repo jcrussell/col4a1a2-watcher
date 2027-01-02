@@ -86,7 +86,8 @@ CLINICAL_RE = re.compile(
 # "chr13110804862" are not read as chromosome 13.
 GENOMIC_LOCUS = re.compile(
     r"(?<![A-Za-z0-9.])(?:NC_0*13\.(?P<nc_version>\d+)(?:\([^)]*\))?|(?:g\.)?(?i:chr)?13(?=[\s:_|\[-]))"
-    r"(?:\s*\[[^\]]*\])?[\s:_|-]*(?:g\.)?(?P<pos>\d{1,3}(?:,\d{3}){2,}|\d{6,})(?:_(?P<end>\d{6,}))?")
+    r"(?:\s*\[[^\]]*\])?[\s:_|-]*(?:g\.)?(?P<pos>\d{1,3}(?:,\d{3}){2,}|\d{6,})(?:[_:](?P<end>\d{6,}))?")
+# The end follows "_" as HGVS writes it, or ":" as a mutation table does ("chr13:110428567:110428567:G:A").
 # HGVS deletion or duplication attached to the position: "g.110174539dupT".
 GENOMIC_HGVS_OP = re.compile(r"(?P<op>del|dup)(?P<seq>[ACGT]*)(?![A-Za-z0-9])")
 # Alleles after the position, optionally after a "Ref/Alt:" label: a written
