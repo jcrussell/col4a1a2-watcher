@@ -253,6 +253,7 @@ def test_only_a_glycine_of_the_repeat_is_called_one():
     assert cls("c.*32G>A", types=["utr"]) == "utr" and cls("c.1121-1G>A", types=["splice"]) == "splice"
     assert cls("c.3207+1del", types=["frameshift"]) == "splice" and cls("c.3326-7dup", types=["intronic"]) == "other"
     assert cls("c.903+15G>C", types=["intronic"]) == "other"
+    assert cls("p.Ter1670GlnextTer17", types=["other"]) == "other", "a lost stop is not a premature one"
     assert cls("p.Met1?", types=["other"]) == cls("p.Gly5_Pro7del", types=["inframe_indel"]) == "other"
     assert {g: sum((b - a) // 3 + 1 for a, b in runs) for g, runs in REPEAT_RUNS.items()} == {"COL4A1": 444, "COL4A2": 429}
     assert all(c in VARIANT_CLASSES for c in ("repeat_glycine", "other"))

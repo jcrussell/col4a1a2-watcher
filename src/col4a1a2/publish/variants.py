@@ -77,7 +77,7 @@ VARIANT_CLASSES = {
     "splice": "Reported as changing splicing, or within two bases of an exon's edge in the intron. The product can be a shortened chain or none",
     "utr": "In an untranslated region",
     "other": "Everything else: in-frame insertions and deletions, other intronic changes, silent changes, the "
-             "start codon, and substitutions outside the helix and NC1",
+             "start or stop codon, and substitutions outside the helix and NC1",
 }
 
 _RESIDUE = re.compile(r":p\.[A-Z][a-z]{2}(\d+)")
@@ -108,7 +108,8 @@ def variant_class(gene: str, key: str, types: list[str]) -> str:
     """
     if types == ["splice"] or re.search(r":c\.\d+[+-][12](?!\d)", key):
         return "splice"
-    if re.search(r"fs|Ter\d*$", key.partition(":p.")[2]):
+    protein = key.partition(":p.")[2]
+    if "ext" not in protein and re.search(r"fs|Ter\d*$", protein):  # an extension ends in "extTer17" and loses a stop
         return "truncating"
     if re.search(r":c\.[*-]", key):
         return "utr"
