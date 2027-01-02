@@ -98,7 +98,7 @@ def test_a_count_the_paper_does_not_state_is_empty_and_named(world):
     st, _ = world
     v = make_variant(variant_as_written="c.7G>A", n_probands=3, n_families=None, n_tested=None, n_carriers=0)
     row = make_extraction_row("1", variants=[v])
-    jsonl.append(st.extractions, {**row, "written_at": "2027-01-01T00:00:00+00:00"})
+    jsonl.append(st.extractions, {**row, "written_at": "2999-01-01T00:00:00+00:00"})
     jsonl.append(st.curated_dir / "challenges.jsonl", _challenge(row, {record_key("1", 0, v): "upheld"}))
     [e] = [e for e in publish.gather(st).evidence if e["pmid"] == "1"]
     assert e["completeness"] == "complete", "not stated is the paper's gap, not the review's"
@@ -231,9 +231,9 @@ def test_the_data_date_moves_when_only_challenges_change(world):
     st, _ = world
     before = publish.gather(st).data_as_of
     rows = jsonl.read(st.curated_dir / "challenges.jsonl")
-    rows[0]["written_at"] = "2027-01-01T00:00:00+00:00"
+    rows[0]["written_at"] = "2999-01-01T00:00:00+00:00"
     jsonl.write(st.curated_dir / "challenges.jsonl", rows)
-    assert publish.gather(st).data_as_of == "2027-01-01" != before
+    assert publish.gather(st).data_as_of == "2999-01-01" != before
 
 
 def test_the_data_date_moves_when_only_clinvar_changes(world):
@@ -241,12 +241,12 @@ def test_the_data_date_moves_when_only_clinvar_changes(world):
     st, _ = world
     before = publish.gather(st).data_as_of
     jsonl.append(st.curated_dir / "clinvar.jsonl", {
-        "clinvar_release": "2027-02-01", "variation_id": "1", "allele_id": "1", "gene": "COL4A1",
+        "clinvar_release": "2999-02-01", "variation_id": "1", "allele_id": "1", "gene": "COL4A1",
         "name": "NM_001845.6(COL4A1):c.1G>A", "variant_type": "single nucleotide variant",
         "classification": "Pathogenic", "review_status": "reviewed by expert panel", "stars": 3,
         "n_submitters": 1, "last_evaluated": "", "grch38": "", "hgvs_c": "NM_001845.6:c.1G>A", "hgvs_p": "",
-        "present": True, "written_at": "2027-02-02T00:00:00+00:00"})
-    assert publish.gather(st).data_as_of == "2027-02-02" != before
+        "present": True, "written_at": "2999-02-02T00:00:00+00:00"})
+    assert publish.gather(st).data_as_of == "2999-02-02" != before
 
 
 def test_an_object_is_columns_in_the_csv_and_the_jsonl_says_so(world, tmp_path):
@@ -268,7 +268,7 @@ def test_an_object_is_columns_in_the_csv_and_the_jsonl_says_so(world, tmp_path):
     assert "notes" not in pkg["literature"]
 
 
-def _retraction(pmid, status, written_at="2027-03-01T00:00:00+00:00"):
+def _retraction(pmid, status, written_at="2999-03-01T00:00:00+00:00"):
     return {"pmid": pmid, "status": status, "pub_types": ["Retracted Publication"] if status == "retracted" else [],
             "corrections": [], "written_at": written_at}
 
@@ -281,15 +281,15 @@ def test_a_retracted_paper_leaves_the_release_and_says_so(world, tmp_path):
     jsonl.append(st.curated_dir / "retractions.jsonl", _retraction("2", "none"))
     rel = publish.gather(st)
     assert rel.evidence == [], "paper 1's complete and partial records are both held back"
-    assert rel.data_as_of == "2027-03-01", "a retraction changes the release, so it dates it"
+    assert rel.data_as_of == "2999-03-01", "a retraction changes the release, so it dates it"
     lit = {r["pmid"]: r for r in rel.literature}
     assert lit["1"]["withdrawn"] == "retracted" and lit["1"]["n_records"] == 0 and lit["1"]["status"] == "extracted"
     assert lit["2"]["withdrawn"] == ""
     assert "checked against Europe PMC for 2 of the 2 papers read; 1 is retracted" in rel.selection()
     schemas.write_document(st.curated_dir / "retractions_manifest.json", {
         "requested": 2, "resolved": 2, "statuses": {"none": 1, "retracted": 1}, "appended": 0,
-        "network_requests": 1, "cache_hits": 0, "written_at": "2027-03-02T00:00:00+00:00"})
-    assert "checked against Europe PMC on 2027-03-02 for 2 of the 2" in publish.gather(st).selection(), \
+        "network_requests": 1, "cache_hits": 0, "written_at": "2999-03-02T00:00:00+00:00"})
+    assert "checked against Europe PMC on 2999-03-02 for 2 of the 2" in publish.gather(st).selection(), \
         "the note says when the check ran"
     jsonl.append(st.curated_dir / "retractions.jsonl", _retraction("2", "concern"))
     assert "1 carries a journal's expression of concern" in publish.gather(st).selection()
@@ -305,9 +305,9 @@ def test_a_retracted_paper_leaves_the_release_and_says_so(world, tmp_path):
 def test_a_paper_removed_on_request_leaves_the_release(world):
     st, _ = world
     schemas.write_document(st.curated_dir / "suppressed.json", {"papers": [
-        {"pmid": "1", "reason": "an author's request", "written_at": "2027-04-01T00:00:00+00:00"}]})
+        {"pmid": "1", "reason": "an author's request", "written_at": "2999-04-01T00:00:00+00:00"}]})
     rel = publish.gather(st)
-    assert rel.evidence == [] and rel.data_as_of == "2027-04-01"
+    assert rel.evidence == [] and rel.data_as_of == "2999-04-01"
     assert {r["pmid"]: r["withdrawn"] for r in rel.literature}["1"] == "removed_on_request"
     assert "1 paper was removed on request." in rel.selection()
 
@@ -322,7 +322,7 @@ def test_a_withdrawn_paper_is_marked_on_the_page_and_never_an_example(world, tmp
                                  "pubtator_gene_linked_variant": False})
     assert next(e for e in publish.gather(st).funnel["examples"] if e["branch"] == "not_relevant")["pmid"] == "7"
     schemas.write_document(st.curated_dir / "suppressed.json", {"papers": [
-        {"pmid": "7", "reason": "an author's request", "written_at": "2027-04-01T00:00:00+00:00"}]})
+        {"pmid": "7", "reason": "an author's request", "written_at": "2999-04-01T00:00:00+00:00"}]})
     rel = publish.gather(st)
     assert next(e for e in rel.funnel["examples"] if e["branch"] == "not_relevant")["pmid"] == "8", \
         "a paper removed on request is not shown as the pipeline's example"
@@ -862,13 +862,13 @@ def test_a_record_carries_its_article_s_license(world):
     st, _ = world
     assert {e["article_license"] for e in publish.gather(st).evidence} == {""}, "never asked is empty, not a guess"
     found = {"1": SimpleNamespace(extra={"license": "cc by-nc"})}
-    rows = licenses.changes([], ["1", "2"], found, now="2027-03-01T00:00:00+00:00")
+    rows = licenses.changes([], ["1", "2"], found, now="2999-03-01T00:00:00+00:00")
     assert [(r["pmid"], r["resolved"], r["license"]) for r in rows] == [("1", True, "cc by-nc"), ("2", False, "")]
     for r in rows:
         jsonl.append(st.curated_dir / "licenses.jsonl", r)
     rel = publish.gather(st)
     assert {e["article_license"] for e in rel.evidence if e["pmid"] == "1"} == {"cc by-nc"}
-    assert rel.data_as_of == "2027-03-01"
+    assert rel.data_as_of == "2999-03-01"
     # Asked again: nothing new to say, and a miss never overwrites an answer.
     assert licenses.changes(rows, ["1", "2"], found) == [] == licenses.changes(rows, ["1"], {})
     assert [r["license"] for r in licenses.changes(rows, ["1", "2"], {**found, "2": SimpleNamespace(extra={})})] == [""]
