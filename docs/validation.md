@@ -201,6 +201,8 @@ All four "no" answers on papers with records have a variant beside the gene that
 
 **Cost.** $0.18: under $0.0003 a paper. Asking about the other 2,252 rejected papers would cost about $0.40, and extracting the 100 or so it would keep about $7.
 
+**Since.** Built into triage and run over the corpus on 2027-01-02: 79 "yes" and 62 "unclear" of 2,749 papers, and 47 released papers that nothing earlier had kept, in line with the estimate (`docs/measurements.md`).
+
 ## 13. Whole paragraphs instead of sentences (2026-12-24, unfinished)
 
 **Question.** Section 12 showed the sentence naming a gene and one either side. Does the whole paragraph do better?

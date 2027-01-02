@@ -1439,3 +1439,39 @@ These sum to $138.18; `col4a1a2 spend` gives $138.42 because it also counts atte
 The last cannot be relied on: the review needs the extraction's answer, so it goes in a later batch, normally more than five minutes on. Sharing would also need one system prompt, schema and effort for both calls, since a change to `output_config.format` or to effort invalidates the cached text.
 
 **A caching change is not free to try.** `cache_control` is part of the request digest (`llm.request_digest`), so changing it stops every archived answer from replaying.
+
+## Triage on gene passages, run on the corpus (2027-01-02)
+
+The passage question of 2026-12-24 asked about every open paper, with a new search over the whole window, then extraction and review. The 53 papers extracted on 2026-12-24 were reviewed first.
+
+**Triage.**
+
+| | |
+|---|---|
+| Passage answers: yes / unclear / no / names no gene | 79 / 62 / 2,439 / 169 |
+| Papers kept and not already read | 155 |
+| Of those, kept on 2026-12-24 and set aside then | 32 of 47 |
+| Left untriaged | 0 |
+
+"Yes" was 3% of answers, under the 10% set beforehand as the point to stop, and all six carrier papers known from the sample were kept. The run reached its $2 cap in figure transcription, so figures of 14 papers were not read; a figure-sourced record is never released.
+
+**Extraction and review.** All 155 kept papers, and three asked for by PMID because an earlier reading found a patient in them (32398770, 27959697, 31957018).
+
+| | 53 of 2026-12-24 | 155 from triage | 3 by PMID |
+|---|---|---|---|
+| Papers with a record | 52 | 67 | 3 |
+| Records | 80 | 98 | 3 |
+| Upheld / unverifiable / disputed / not a carrier finding | 50 / 29 / 1 / 0 | 40 / 54 / 0 / 4 | 0 / 3 / 0 / 0 |
+| Papers released | 52 | 54 | 3 |
+| Records released: complete / partial | 50 / 29 | 35 / 46 | 0 / 3 |
+| Variants no earlier paper gave | 41 | 20 | 0 |
+
+No judgement was fabricated. Of the 54 released papers from triage, 45 had answered "yes" (of 79) and 8 "unclear" (of 62). 7 are among the 47 set aside on 2026-12-24 and 47 are kept by this triage alone, against the 20 to 110 the sample predicted. Most partial records name the gene and not the variant, as cohort tables often do, so the gain in variants is smaller than the gain in papers.
+
+**The release would hold** 763 records from 426 papers, from 600 and 317, and 423 variants.
+
+**One spelling added.** 38943082 writes `chr13:start:end:ref:alt`, which the parser did not read; its five COL4A2 variants would have had no row.
+
+**Cost.** $20.96: the December papers' review $2.91, triage and figures $2.01, extraction $8.55, review $7.48. One extraction batch waited over two hours with no request done, then finished.
+
+Claude Code read the new records' quotes before the review; no person has checked these papers. For research use; not clinical advice.
