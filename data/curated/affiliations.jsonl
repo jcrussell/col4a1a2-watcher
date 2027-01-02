@@ -4477,3 +4477,5 @@
 {"pmid": "42697718", "written_at": "2027-01-02T06:02:47.823410+00:00", "geo_version": "1", "country": "GB", "matched": "UK", "method": "alias", "status": "resolved"}
 {"pmid": "42103736", "written_at": "2027-01-02T06:02:47.827203+00:00", "geo_version": "1", "country": "CN", "matched": "China", "method": "alias", "status": "resolved"}
 {"pmid": "43244868", "written_at": "2027-01-02T06:02:47.829915+00:00", "geo_version": "1", "country": "CN", "matched": "China", "method": "alias", "status": "resolved"}
+{"pmid": "31957018", "written_at": "2027-01-02T08:35:32.148867+00:00", "geo_version": "1", "country": "US", "matched": "Massachusetts", "method": "us_state", "status": "resolved"}
+{"pmid": "27959697", "written_at": "2027-01-02T08:35:32.150173+00:00", "geo_version": "1", "country": "US", "matched": "Houston", "method": "city", "status": "resolved"}
